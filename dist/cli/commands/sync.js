@@ -6,7 +6,7 @@ import { loadFacts } from "../core/facts.js";
 import { readRulesState } from "../core/rules-state.js";
 import { loadRuleSet } from "../core/rules-audit.js";
 import { readText } from "../core/fsx.js";
-import { filesFor, mergeClaudeSettings, wireClaude, wireOpenCode, TOOLS } from "../../src/adapters/index.js";
+import { filesFor, mergeClaudeSettings, wireClaude, wireOpenCode, opencodeWiringProblems, claudeWiringProblems, claudeSettingsProblems, TOOLS } from "../../src/adapters/index.js";
 import { projectRoot } from "./common.js";
 /** `rulesmith sync [--check]`: regenerate the tool files; `--check` fails on drift. */
 export function runSync(ctx, args) {
@@ -20,13 +20,19 @@ export function runSync(ctx, args) {
     const targets = tool === 'both' ? ['opencode', 'claude-code'] : [tool];
     const writes = targets.flatMap((t) => filesFor(t, ctx.kitRoot, ctx.cliPath, facts).map((f) => ({ ...f, tool: t })));
     if (args.check) {
-        const drift = writes.filter((w) => { const p = path.join(root, w.path); return !fs.existsSync(p) || readText(p) !== w.content; });
+        const drift = writes.filter((w) => { const p = path.join(root, w.path); return !fs.existsSync(p) || readText(p) !== w.content; }).map((w) => `${w.path} differs from the kit`);
+        if (targets.includes('opencode'))
+            drift.push(...opencodeWiringProblems(root));
+        if (targets.includes('claude-code')) {
+            drift.push(...claudeWiringProblems(root, [...rs.ruleFiles.keys()]));
+            drift.push(...claudeSettingsProblems(path.join(root, '.claude', 'settings.json')));
+        }
         return {
             title: 'rulesmith sync --check',
-            steps: drift.map((d) => `DRIFT ${d.path}`),
-            result: drift.length ? `${drift.length} generated file(s) differ from the kit` : `${writes.length} generated file(s) are up to date`,
+            steps: drift.map((d) => `DRIFT ${d}`),
+            result: drift.length ? `${drift.length} item(s) differ from what sync would write` : `${writes.length} generated file(s) and the wiring are up to date`,
             next: drift.length ? 'rulesmith sync' : undefined,
-            data: { drift: drift.map((d) => d.path) }, exit: drift.length ? EXIT.CHECK_FAILED : EXIT.OK,
+            data: { drift }, exit: drift.length ? EXIT.CHECK_FAILED : EXIT.OK,
         };
     }
     for (const w of writes) {

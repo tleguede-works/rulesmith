@@ -126,3 +126,31 @@ export function wireOpenCode(root: string): string {
   writeAtomic(file, JSON.stringify(json, null, 2) + '\n');
   return added ? `opencode.json: ${glob} added to the instructions.` : 'opencode.json already wired.';
 }
+
+/** What `sync` would change in the wiring, without changing it. Empty when the wiring is current. */
+export function opencodeWiringProblems(root: string): string[] {
+  const file = path.join(root, 'opencode.json');
+  if (!fs.existsSync(file)) return ['opencode.json is missing (the rule files would load nowhere)'];
+  let json: any;
+  try { json = JSON.parse(readText(file)); } catch { return ['opencode.json is not valid JSON']; }
+  const ins: string[] = Array.isArray(json.instructions) ? json.instructions.map(String) : [];
+  return ins.includes(`${RULES_DIR}/*.md`) ? [] : [`opencode.json does not load ${RULES_DIR}/*.md`];
+}
+
+/** What `sync` would change in CLAUDE.md, without changing it. */
+export function claudeWiringProblems(root: string, files: string[]): string[] {
+  const file = path.join(root, 'CLAUDE.md');
+  if (!fs.existsSync(file)) return ['CLAUDE.md is missing (the rule files would load nowhere)'];
+  const have = new Set([...readText(file).matchAll(/^@(\S+)\s*$/gm)].map((m) => m[1]));
+  return ['AGENTS.md', ...files].filter((f) => !have.has(f)).map((f) => `CLAUDE.md does not import ${f}`);
+}
+
+/** What `sync` would change in .claude/settings.json, without changing it. */
+export function claudeSettingsProblems(file: string): string[] {
+  if (!fs.existsSync(file)) return ['.claude/settings.json is missing (the guard is not installed)'];
+  let json: any;
+  try { json = JSON.parse(readText(file)); } catch { return ['.claude/settings.json is not valid JSON']; }
+  const pre: any[] = Array.isArray(json.hooks?.PreToolUse) ? json.hooks.PreToolUse : [];
+  const ours = pre.some((e) => Array.isArray(e?.hooks) && e.hooks.some((h: any) => typeof h?.command === 'string' && h.command.includes('guard')));
+  return ours ? [] : ['.claude/settings.json has no PreToolUse guard entry'];
+}

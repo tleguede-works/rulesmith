@@ -37,6 +37,27 @@ test('sync --tool claude-code writes the agent, the command and the guard hook, 
   assert.match(settings.hooks.PreToolUse[0].hooks[0].command, /guard/);
 });
 
+test('sync --check reports wiring drift, not only generated files', async () => {
+  const d = await readyProject();
+  assert.equal((await cli(['sync'], d)).code, 0);
+  const j = JSON.parse(read(d, 'opencode.json'));
+  j.instructions = [];
+  fs.writeFileSync(path.join(d, 'opencode.json'), JSON.stringify(j, null, 2));
+  const r = await cli(['sync', '--check'], d);
+  assert.equal(r.code, 1);
+  assert.match(r.err, /opencode\.json does not load/);
+});
+
+test('sync --tool claude-code --check reports a missing @ import', async () => {
+  const d = await readyProject();
+  assert.equal((await cli(['sync', '--tool', 'claude-code'], d)).code, 0);
+  assert.equal((await cli(['sync', '--tool', 'claude-code', '--check'], d)).code, 0);
+  fs.writeFileSync(path.join(d, 'CLAUDE.md'), '# no imports\n');
+  const r = await cli(['sync', '--tool', 'claude-code', '--check'], d);
+  assert.equal(r.code, 1);
+  assert.match(r.err, /CLAUDE\.md does not import AGENTS\.md/);
+});
+
 test('doctor passes on an approved project and names the first missing piece on a bare one', async () => {
   const d = await witness();
   await ready(d);
