@@ -1,6 +1,17 @@
 # Changelog
 
-## 0.1.0 — unreleased
+## 0.1.1
+
+- `rulesmith map`: a Flutter project maps one module, not its `android/` and `ios/`
+  platform folders. Their `build.gradle.kts` was read as two extra projects with their own
+  commands.
+- `review_exempt` in `.rulesmith/config.yaml`: generated or vendored paths (a design
+  export, a lockfile) are not read by the reviewer, and the record still binds to the whole
+  tree.
+- The reviewer agent states the exemption, and `patchOf` restricts the bundle to the files
+  under review.
+
+## 0.1.0 — 2026-11-30
 
 - First extraction of the `forge-rules` skill as a standalone skill: `SKILL.md`, 12
   references, 31 templates.
@@ -11,7 +22,5 @@
   `verify`, `sync`, `doctor`.
 - `sync --check` reports wiring drift in `opencode.json`, `CLAUDE.md` and
   `.claude/settings.json`.
-- `review_exempt` in `.rulesmith/config.yaml`: generated or vendored paths are not read by
-  the reviewer, and the record still binds to the whole tree.
 - Published to GitHub Packages as `@tleguede-works/rulesmith`: `X.Y.Z-dev.<run>` on
   main, `X.Y.Z` on a `v*` tag.
