@@ -27,6 +27,11 @@ jobs:
       - name: The committed bundle matches the sources
         if: matrix.os == 'ubuntu-latest' && matrix.node == 22
         run: git diff --exit-code dist/
+      - name: docs/cli.md matches the CLI
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          node dist/bin/rulesmith.js help --json > /tmp/cli.md
+          diff -u docs/cli.md /tmp/cli.md
       - run: npm test
       - name: The CLI contract (cli-design audit)
         if: matrix.os == 'ubuntu-latest'
