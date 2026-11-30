@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { cli, yes } from './helpers.ts';
-import { witness, ready, put } from './rules-fixture.ts';
+import { witness, ready, put, read } from './rules-fixture.ts';
 
 async function gated(): Promise<string> {
   const d = await witness();
@@ -92,4 +92,27 @@ test('review context prints the rule files, the patch and the tree hash the reco
   assert.match(r.out, /Tree hash: [0-9a-f]{40}/);
   assert.match(r.out, /export const x: number = 1/);
   assert.match(r.out, /rulesmith review submit --staged/);
+});
+
+test('a config exemption keeps generated files out of the review, and the record still binds to the whole tree', async () => {
+  const d = await gated();
+  const cfg = read(d, '.rulesmith/config.yaml');
+  put(d, '.rulesmith/config.yaml', `${cfg.trimEnd()}\nreview_exempt: [docs/**]\n`);
+  const { execFileSync } = await import('node:child_process');
+  put(d, 'docs/design/screen.html', '<html></html>\n');
+  put(d, 'src/app.ts', 'export const x: number = 1;\n');
+  execFileSync('git', ['add', 'src/app.ts', 'docs/design/screen.html'], { cwd: d });
+
+  const ctx = await cli(['review', 'context', '--staged'], d);
+  assert.equal(ctx.code, 0, ctx.err);
+  assert.match(ctx.out, /exempt from review/);
+  assert.doesNotMatch(ctx.out, /<html><\/html>/, 'the exempt file content is not in the bundle');
+
+  const r = await submit(d, { reviewer: 'rules-reviewer', findings: [], areas_read: [{ file: 'src/app.ts', lines: '1-1' }] });
+  assert.equal(r.code, 0, r.out + r.err);
+  assert.equal((await cli(['check', '--staged'], d)).code, 0);
+
+  put(d, 'docs/design/screen.html', '<html><body>changed</body></html>\n');
+  execFileSync('git', ['add', 'docs/design/screen.html'], { cwd: d });
+  assert.equal((await cli(['check', '--staged'], d)).code, 4, 'the record binds to the whole tree, exempt files included');
 });

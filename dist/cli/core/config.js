@@ -3,7 +3,10 @@ import fs from 'node:fs';
 import { parseYaml, stringifyYaml } from "./yaml.js";
 import { readText, writeAtomic } from "./fsx.js";
 import { configPath } from "./paths.js";
+import { globToRegExp } from "./glob.js";
 import { RulesmithError, EXIT } from "./output.js";
+/** True when a changed path is exempt from the reviewer's per-file read. */
+export const reviewExempt = (c, p) => (c.review_exempt ?? []).some((g) => globToRegExp(g).test(p));
 export function readConfig(root) {
     const p = configPath(root);
     if (!fs.existsSync(p))

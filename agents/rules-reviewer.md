@@ -26,11 +26,15 @@ If the CLI is not on `PATH`, use the path recorded in `.rulesmith/local/cli`:
 If a file you need is missing or unreadable, name it in `unreadable_without` and stop: a
 review that guesses is refused.
 
+A file the bundle marks **exempt from review** is generated or vendored material: do not read
+it, and do not list it in `areas_read`. The record still binds to the whole tree, so an edit to
+an exempt file asks for a new review.
+
 ## Procedure
 
 1. Read the rule files that govern the changed areas **before** you read the diff.
-2. Read every changed file in full. Record the lines you read, including files with no
-   finding.
+2. Read every changed file that is not exempt, in full. Record the lines you read, including
+   files with no finding.
 3. For each rule that applies, find the evidence in the diff. A finding names the rule
    file and section in `rule`, and what breaks it in `message`.
 4. Mark a finding `blocking` only when it breaks a rule that carries a command, a

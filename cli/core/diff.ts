@@ -65,11 +65,13 @@ export function readDiff(root: string, scope: Scope, base?: string | null): Diff
   return { scope, base: b, files: parseStatus(raw(root, args(['--name-status']))), added: parseAdded(raw(root, args(['-U0']))) };
 }
 
-/** The patch text itself, for a reviewer that needs it. */
-export function patchOf(root: string, scope: Scope, base?: string | null): string {
-  if (scope === 'staged') return raw(root, ['diff', '--cached', '--no-renames']);
+/** The patch text itself, for a reviewer that needs it. `paths` restricts it (an empty list gives an empty patch). */
+export function patchOf(root: string, scope: Scope, base?: string | null, paths?: string[]): string {
+  if (paths && paths.length === 0) return '';
+  const spec = paths ? ['--', ...paths] : [];
+  if (scope === 'staged') return raw(root, ['diff', '--cached', '--no-renames', ...spec]);
   const b = base ?? defaultBase(root);
-  return raw(root, b ? ['diff', `${b}...HEAD`, '--no-renames'] : ['diff', EMPTY_TREE, 'HEAD', '--no-renames']);
+  return raw(root, b ? ['diff', `${b}...HEAD`, '--no-renames', ...spec] : ['diff', EMPTY_TREE, 'HEAD', '--no-renames', ...spec]);
 }
 
 /** The content a changed file will have once the change lands: the index, or HEAD. */

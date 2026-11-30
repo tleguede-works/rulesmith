@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import { parseYaml, stringifyYaml } from './yaml.ts';
 import { readText, writeAtomic } from './fsx.ts';
 import { configPath } from './paths.ts';
+import { globToRegExp } from './glob.ts';
 import { RulesmithError, EXIT } from './output.ts';
 
 export interface Commands { build: string | null; lint: string | null; typecheck: string | null; test: string | null }
@@ -18,7 +19,12 @@ export interface Config {
   confirmed: boolean;
   modules: { name: string; path: string; commands: Commands }[];
   indicators?: Indicator[];
+  /** Globs the reviewer does not read: generated exports, vendored code, binary assets. The record still binds to the whole tree. */
+  review_exempt?: string[];
 }
+
+/** True when a changed path is exempt from the reviewer's per-file read. */
+export const reviewExempt = (c: Config, p: string): boolean => (c.review_exempt ?? []).some((g) => globToRegExp(g).test(p));
 
 export function readConfig(root: string): Config {
   const p = configPath(root);

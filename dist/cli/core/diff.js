@@ -68,12 +68,15 @@ export function readDiff(root, scope, base) {
     const args = (extra) => (range ? ['diff', range, '--no-renames', ...extra] : ['diff', EMPTY_TREE, 'HEAD', '--no-renames', ...extra]);
     return { scope, base: b, files: parseStatus(raw(root, args(['--name-status']))), added: parseAdded(raw(root, args(['-U0']))) };
 }
-/** The patch text itself, for a reviewer that needs it. */
-export function patchOf(root, scope, base) {
+/** The patch text itself, for a reviewer that needs it. `paths` restricts it (an empty list gives an empty patch). */
+export function patchOf(root, scope, base, paths) {
+    if (paths && paths.length === 0)
+        return '';
+    const spec = paths ? ['--', ...paths] : [];
     if (scope === 'staged')
-        return raw(root, ['diff', '--cached', '--no-renames']);
+        return raw(root, ['diff', '--cached', '--no-renames', ...spec]);
     const b = base ?? defaultBase(root);
-    return raw(root, b ? ['diff', `${b}...HEAD`, '--no-renames'] : ['diff', EMPTY_TREE, 'HEAD', '--no-renames']);
+    return raw(root, b ? ['diff', `${b}...HEAD`, '--no-renames', ...spec] : ['diff', EMPTY_TREE, 'HEAD', '--no-renames', ...spec]);
 }
 /** The content a changed file will have once the change lands: the index, or HEAD. */
 export function contentAfter(root, scope, file) {

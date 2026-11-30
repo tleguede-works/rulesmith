@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { RulesmithError, EXIT } from "../core/output.js";
-import { readConfig } from "../core/config.js";
+import { readConfig, reviewExempt } from "../core/config.js";
 import { loadFacts } from "../core/facts.js";
 import { loadRuleSet } from "../core/rules-audit.js";
 import { readRulesState } from "../core/rules-state.js";
@@ -9,16 +9,16 @@ import { contentAfter, patchOf, readDiff } from "../core/diff.js";
 import { evaluateReview, saveReview, nextAttempt } from "../core/review-store.js";
 import { sha256 } from "../core/fsx.js";
 import { projectRoot, stdin } from "./common.js";
-/** The identifier a record binds to: the staged tree, or the patch of a range. */
-function targetHash(root, scope, base) {
-    return scope === 'staged' ? indexTree(root) : sha256(patchOf(root, 'range', base));
-}
 function load(ctx) {
     const root = projectRoot(ctx);
     const cfg = readConfig(root);
     const facts = loadFacts(ctx.kitRoot);
     const rs = loadRuleSet(root, cfg, facts, readRulesState(root).domains);
-    return { root, facts, rs };
+    return { root, cfg, facts, rs };
+}
+/** The identifier a record binds to: the staged tree, or the patch of a range. */
+function targetHash(root, scope, base) {
+    return scope === 'staged' ? indexTree(root) : sha256(patchOf(root, 'range', base));
 }
 /** The rule files a reviewer needs for these changed paths: by name first, the whole set when nothing matches. */
 function ruleFilesFor(rs, files) {
@@ -33,31 +33,34 @@ function ruleFilesFor(rs, files) {
 export function runReviewContext(ctx, args) {
     if (!args.staged && !args.range)
         throw new RulesmithError('E-USAGE-SCOPE', 'review context needs a scope', 'rulesmith review context --staged | --range <base>', EXIT.USAGE);
-    const { root, rs } = load(ctx);
+    const { root, cfg, rs } = load(ctx);
     const diff = readDiff(root, args.staged ? 'staged' : 'range', args.base);
     if (!diff.files.length)
         throw new RulesmithError('E-REVIEW-EMPTY', 'nothing is staged', 'stage the change first', EXIT.CHECK_FAILED);
     const hash = targetHash(root, diff.scope, diff.base);
-    const chosen = ruleFilesFor(rs, diff.files.map((f) => f.path));
+    const exempt = diff.files.filter((f) => reviewExempt(cfg, f.path));
+    const reviewed = diff.files.filter((f) => !reviewExempt(cfg, f.path));
+    const chosen = ruleFilesFor(rs, reviewed.map((f) => f.path));
     const bundle = [
         `# Rules review · ${args.staged ? 'staged' : 'range'} · ${hash.replace('sha256:', '').slice(0, 12)}`,
         '',
         `Tree hash: ${hash}`,
         '',
         '## Changed files',
-        ...diff.files.map((f) => `- ${f.path} (${f.status})`),
+        ...diff.files.map((f) => `- ${f.path} (${f.status})${reviewExempt(cfg, f.path) ? ' — exempt from review (config)' : ''}`),
         '',
+        ...(exempt.length ? [`${exempt.length} file(s) are exempt from review by .rulesmith/config.yaml; their content is not in this bundle.`, ''] : []),
         '## Rule files that govern these areas',
         ...chosen.flatMap((f) => [`### ${f}`, '', rs.ruleFiles.get(f) ?? '', '']),
         ...(rs.entryPath ? ['## Entry file', '', `### ${rs.entryPath}`, '', rs.entryText, ''] : []),
         '## Patch',
-        '', '```diff', patchOf(root, diff.scope, diff.base), '```', '',
+        '', '```diff', patchOf(root, diff.scope, diff.base, reviewed.map((f) => f.path)), '```', '',
         '## Content after the change',
-        ...diff.files.filter((f) => f.status !== 'D').flatMap((f) => [`### ${f.path}`, '', '````', contentAfter(root, diff.scope, f.path) ?? '', '````', '']),
+        ...reviewed.filter((f) => f.status !== 'D').flatMap((f) => [`### ${f.path}`, '', '````', contentAfter(root, diff.scope, f.path) ?? '', '````', '']),
         '## What to do',
         '',
-        'Read every changed file in full. For each applicable rule, find the evidence in the diff. Submit with',
-        '`rulesmith review submit --staged` (or `--range <base>`), the JSON on standard input:',
+        'Read every changed file that is not exempt in full. For each applicable rule, find the evidence in the diff.',
+        'Submit with `rulesmith review submit --staged` (or `--range <base>`), the JSON on standard input:',
         '',
         '```json',
         JSON.stringify({ reviewer: 'rules-reviewer', model: '<model id>', findings: [{ file: 'src/a.ts', line: 1, severity: 'blocking', rule: 'coding-standards.md §Types', message: '<what breaks it>' }], areas_read: [{ file: 'src/a.ts', lines: '1-40' }], unreadable_without: [] }, null, 2),
@@ -66,14 +69,14 @@ export function runReviewContext(ctx, args) {
     ].join('\n');
     return {
         title: 'rulesmith review context', result: bundle,
-        data: { hash, files: diff.files.map((f) => f.path), rules: chosen }, exit: EXIT.OK,
+        data: { hash, files: reviewed.map((f) => f.path), exempt: exempt.map((f) => f.path), rules: chosen }, exit: EXIT.OK,
     };
 }
 /** `rulesmith review submit`: validate the verdict against the diff and record it. */
 export function runReviewSubmit(ctx, args) {
     if (!args.staged && !args.range)
         throw new RulesmithError('E-USAGE-SCOPE', 'review submit needs a scope', 'rulesmith review submit --staged < review.json', EXIT.USAGE);
-    const { root, facts, rs } = load(ctx);
+    const { root, cfg, facts, rs } = load(ctx);
     const diff = readDiff(root, args.staged ? 'staged' : 'range', args.base);
     if (!diff.files.length)
         throw new RulesmithError('E-REVIEW-EMPTY', 'nothing is staged', 'stage the change first', EXIT.CHECK_FAILED);
@@ -86,8 +89,9 @@ export function runReviewSubmit(ctx, args) {
     }
     const target = args.staged ? 'staged' : 'range';
     const hash = targetHash(root, diff.scope, diff.base);
+    const reviewed = diff.files.filter((f) => !reviewExempt(cfg, f.path)).map((f) => f.path);
     const { record, problems } = evaluateReview(input, {
-        root, facts, rs, target, hash, changedFiles: diff.files.map((f) => f.path),
+        root, facts, rs, target, hash, changedFiles: reviewed,
         lineCount: (file) => { const t = contentAfter(root, diff.scope, file); return t === null ? null : t.split('\n').length; },
         now: ctx.now(), attempt: nextAttempt(root, target, hash),
     });
@@ -102,7 +106,7 @@ export function runReviewSubmit(ctx, args) {
             ? `Review of the ${target} tree recorded as clean (${file}).`
             : `Review of the ${target} tree recorded as ${record.result} (${file})${notes.length ? `: ${problems[0]}` : ''}.`,
         next: record.result === 'clean' ? 'git commit (the gate now passes)' : 'fix what the review lists, stage again, and review the new tree',
-        data: { result: record.result, hash, reviewer: record.reviewer, findings: record.findings.length },
+        data: { result: record.result, hash, reviewer: record.reviewer, findings: record.findings.length, reviewed: reviewed.length, exempt: diff.files.length - reviewed.length },
         exit: record.result === 'clean' ? EXIT.OK : EXIT.CHECK_FAILED,
     };
 }

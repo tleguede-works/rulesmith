@@ -11,5 +11,7 @@
   `verify`, `sync`, `doctor`.
 - `sync --check` reports wiring drift in `opencode.json`, `CLAUDE.md` and
   `.claude/settings.json`.
+- `review_exempt` in `.rulesmith/config.yaml`: generated or vendored paths are not read by
+  the reviewer, and the record still binds to the whole tree.
 - Published to GitHub Packages as `@tleguede-works/rulesmith`: `X.Y.Z-dev.<run>` on
   main, `X.Y.Z` on a `v*` tag.

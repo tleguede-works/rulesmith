@@ -96,6 +96,8 @@ terminal.
 - The gate protects against a forgotten review or a broken rule, not a determined forger:
   a hand-typed `Rulesmith-Reviewed:` trailer is possible, and CI re-runs the gates
   regardless.
+- `review_exempt` in `.rulesmith/config.yaml` lists generated or vendored paths (a design
+  export, a lockfile) the reviewer does not read. The record still binds to the whole tree.
 - `approve` and `waive` refuse a non-interactive stdin, so an agent cannot approve its own
   rule set.
 - A rule with no command, threshold or ban is prose. The audit cuts prose first; the
