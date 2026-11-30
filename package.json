@@ -1,5 +1,5 @@
 {
-  "name": "rulesmith-cli",
+  "name": "@tleguede-works/rulesmith",
   "version": "0.1.0",
   "description": "Project rule sets for coding agents: generate them, audit them, and gate a commit on them.",
   "type": "module",
@@ -44,6 +44,7 @@
     "url": "https://github.com/tleguede-works/rulesmith/issues"
   },
   "publishConfig": {
+    "registry": "https://npm.pkg.github.com",
     "access": "public"
   },
   "devDependencies": {

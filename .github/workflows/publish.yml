@@ -1,25 +1,60 @@
 name: publish
 
+# GitHub Packages, no secret needed: GITHUB_TOKEN carries packages:write.
+#   merge to main  -> 0.1.0-dev.<run number>, tag "dev"
+#   tag vX.Y.Z     -> X.Y.Z, tag "latest" (the tag must match package.json)
+# The package is scoped (@tleguede-works/rulesmith), and installing it needs a GitHub token:
+#   //npm.pkg.github.com/:_authToken=<token with read:packages>
+
 on:
   push:
+    branches: [main]
     tags: ['v*']
+  workflow_dispatch:
 
 jobs:
-  npm:
+  package:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      id-token: write
+      packages: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          registry-url: https://registry.npmjs.org
+          registry-url: https://npm.pkg.github.com
+          scope: '@tleguede-works'
       - run: npm ci
+      - run: npm run typecheck
       - run: npm run build
-      - run: git diff --exit-code dist/
+      - name: The committed bundle matches the sources
+        run: git diff --exit-code dist/
+      - name: docs/cli.md matches the CLI
+        run: |
+          node dist/bin/rulesmith.js help --json > /tmp/cli.md
+          diff -u docs/cli.md /tmp/cli.md
       - run: npm test
-      - run: npm publish --provenance --access public
+      - name: Version the build
+        id: version
+        shell: bash
+        run: |
+          BASE=$(node -p "require('./package.json').version")
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            TAG="${GITHUB_REF_NAME#v}"
+            if [ "$TAG" != "$BASE" ]; then
+              echo "tag v$TAG does not match package.json $BASE" >&2
+              exit 1
+            fi
+            echo "version=$BASE" >> "$GITHUB_OUTPUT"
+            echo "tag=latest" >> "$GITHUB_OUTPUT"
+          else
+            VERSION="${BASE}-dev.${GITHUB_RUN_NUMBER}"
+            npm version "$VERSION" --no-git-tag-version --allow-same-version
+            echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+            echo "tag=dev" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Publish @tleguede-works/rulesmith@${{ steps.version.outputs.version }}
+        run: npm publish --tag "${{ steps.version.outputs.tag }}" --ignore-scripts
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

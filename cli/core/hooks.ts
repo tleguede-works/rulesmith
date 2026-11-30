@@ -14,7 +14,7 @@ const invocation = (name: HookName): string => (name === 'commit-msg' ? 'check -
 /** The shim body. `profile` decides what happens when the CLI is missing: a guest project warns, an owned one blocks. */
 export function shimBody(name: HookName, profile: 'owned' | 'guest'): string {
   const onMissing = profile === 'owned'
-    ? `echo "rulesmith: the CLI was not found. Install rulesmith-cli or run rulesmith init. Commit blocked." >&2\nexit 3`
+    ? `echo "rulesmith: the CLI was not found. Install @tleguede-works/rulesmith or run rulesmith init. Commit blocked." >&2\nexit 3`
     : `echo "rulesmith: warning: the CLI was not found; this check is skipped (guest profile)." >&2\nexit 0`;
   return [
     '#!/bin/sh',

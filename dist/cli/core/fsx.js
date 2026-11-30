@@ -32,7 +32,7 @@ export function findKitRoot(moduleUrl) {
     let dir = path.dirname(fileURLToPath(moduleUrl));
     for (;;) {
         const pkg = path.join(dir, 'package.json');
-        if (fs.existsSync(pkg) && JSON.parse(fs.readFileSync(pkg, 'utf8')).name === 'rulesmith-cli')
+        if (fs.existsSync(pkg) && JSON.parse(fs.readFileSync(pkg, 'utf8')).name === '@tleguede-works/rulesmith')
             return dir;
         const up = path.dirname(dir);
         if (up === dir)

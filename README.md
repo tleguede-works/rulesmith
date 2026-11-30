@@ -27,11 +27,16 @@ Layer 1 is deterministic. Layer 2 is the only part that needs a model. Layer 3 c
 /plugin install rulesmith@rulesmith
 ```
 
-**Terminal / CI**
+**Terminal / CI (GitHub Packages, authenticated)**
 
 ```
-npm i -g rulesmith-cli
+npm config set @tleguede-works:registry https://npm.pkg.github.com
+npm config set //npm.pkg.github.com/:_authToken <a GitHub token with read:packages>
+npm i -g @tleguede-works/rulesmith
 ```
+
+GitHub Packages requires a token even for a public package. If you would rather not use one,
+the Claude Code plugin below needs no npm at all; the plugin ships the same CLI in `dist/`.
 
 **OpenCode**
 

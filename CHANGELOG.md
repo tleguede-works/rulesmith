@@ -9,3 +9,7 @@
 - CLI: `init`, `map`, `baseline`, `audit`, `status`, `domain`, `ask`, `questions`,
   `answer`, `wire`, `where`, `approve`, `waive`, `check`, `review`, `hook`, `guard`,
   `verify`, `sync`, `doctor`.
+- `sync --check` reports wiring drift in `opencode.json`, `CLAUDE.md` and
+  `.claude/settings.json`.
+- Published to GitHub Packages as `@tleguede-works/rulesmith`: `X.Y.Z-dev.<run>` on
+  main, `X.Y.Z` on a `v*` tag.
