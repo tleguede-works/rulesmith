@@ -1,0 +1,7 @@
+# Wording lint: words rejected in normative files.
+# Recommendations belong in a section whose heading is `recommendations-heading`.
+recommendations-heading: "Recommendations (non-blocking)"
+en: [should, may, might, could, ideally, if possible, as appropriate, as needed, where appropriate, try to, consider, preferably, generally, usually, typically, probably, properly, gracefully, cleanly, robust, best practices]
+# French forms (rule sets written in the project language are checked too; accents are ignored at match time).
+fr: [devrait, devraient, peut-etre, idealement, si possible, si besoin, au besoin, selon le cas, le cas echeant, proprement, correctement, soigneusement, convenablement, adequatement, bonnes pratiques]
+hedges: [probably, likely, presumably, more or less, probablement, sans doute, il me semble]

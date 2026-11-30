@@ -1,0 +1,390 @@
+// rulesmith audit: thirteen decided checks on a delivered rule set.
+// Each check has a mutation fixture in tests/rules.test.ts. A check that cannot run is `skip`, never `pass`.
+import fs from 'node:fs';
+import path from 'node:path';
+import { readText } from "./fsx.js";
+import { projectFiles } from "./mapper.js";
+import { ENTRY_FILE, RULES_DIR } from "./paths.js";
+import { decisionsDir } from "./rules-state.js";
+import { parseGates } from "./gates.js";
+export { RULES_DIR };
+export const BLOCK_START = '<!-- rulesmith:start -->';
+export const BLOCK_END = '<!-- rulesmith:end -->';
+const MANIFESTS = /(^|\/)(package\.json|go\.mod|Cargo\.toml|pyproject\.toml|requirements\.txt|pom\.xml|build\.gradle(\.kts)?|pubspec\.yaml)$/;
+export function stripManagedBlock(text) {
+    const i = text.indexOf(BLOCK_START), j = text.indexOf(BLOCK_END);
+    return i >= 0 && j > i ? text.slice(0, i) + text.slice(j + BLOCK_END.length) : text;
+}
+export function loadRuleSet(root, cfg, facts, domains = {}) {
+    const dir = path.join(root, RULES_DIR);
+    const ruleFiles = new Map();
+    if (fs.existsSync(dir)) {
+        const walk = (d, rel) => {
+            for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+                if (e.isDirectory())
+                    walk(path.join(d, e.name), `${rel}/${e.name}`);
+                else if (e.name.endsWith('.md'))
+                    ruleFiles.set(`${rel}/${e.name}`, readText(path.join(d, e.name)));
+            }
+        };
+        walk(dir, RULES_DIR);
+    }
+    const entry = path.join(root, ENTRY_FILE);
+    const files = new Set(projectFiles(root));
+    const manifestText = [...files].filter((f) => MANIFESTS.test(f)).map((f) => { try {
+        return readText(path.join(root, f));
+    }
+    catch {
+        return '';
+    } }).join('\n');
+    const parsed = parseGates(ruleFiles);
+    return { root, cfg, facts, entryPath: fs.existsSync(entry) ? ENTRY_FILE : null, entryText: fs.existsSync(entry) ? stripManagedBlock(readText(entry)) : '', ruleFiles, files, manifestText, domains, gates: parsed.gates, gateProblems: parsed.problems };
+}
+export const deaccent = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+const stripCode = (s) => s.replace(/```[\s\S]*?```/g, (m) => m.replace(/[^\n]/g, ' ')).replace(/`[^`\n]*`/g, (m) => ' '.repeat(m.length));
+export const normSection = (s) => deaccent(s).toLowerCase().replace(/[`*_]/g, '').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+const targets = (r) => [...(r.entryPath ? [[r.entryPath, r.entryText]] : []), ...r.ruleFiles.entries()];
+const lineOf = (text, index) => text.slice(0, index).split('\n').length;
+const asList = (v) => (Array.isArray(v) ? v.map(String) : []);
+/** Heading text of a markdown line, without its numbering ("## 3. Types" -> "types"). */
+const headingKey = (line) => normSection(line.replace(/^#+\s*\d+(\.\d+)*[.)]?\s*/, '').replace(/^#+\s*/, ''));
+/** Every heading of the rule set, by file basename. */
+function headings(r) {
+    const heads = new Map();
+    for (const [f, t] of [...r.ruleFiles.entries(), ...(r.entryPath ? [[r.entryPath, r.entryText]] : [])]) {
+        heads.set(path.posix.basename(f), t.split('\n').filter((l) => /^#{1,6}\s/.test(l)).map(headingKey));
+    }
+    return heads;
+}
+/** Does `file.md §Section` point at a section that exists in the rule set? */
+export function sectionExists(r, ref) {
+    const m = ref.match(/^([\w./-]+\.md)\s*§\s*(.+)$/);
+    if (!m)
+        return { ok: false, why: `"${ref}" is not "file.md §Section"` };
+    const base = path.posix.basename(m[1]);
+    const hs = headings(r).get(base);
+    if (!hs)
+        return { ok: false, why: `${m[1]} is not part of the rule set` };
+    const want = normSection(m[2]);
+    if (want && !hs.some((h) => h === want || h.startsWith(want)))
+        return { ok: false, why: `${base} has no section "${m[2].trim()}"` };
+    return { ok: true };
+}
+function wiring(r) {
+    const id = 'wiring';
+    if (r.cfg.profile === 'guest')
+        return { id, status: 'skip', detail: 'guest profile: no shared configuration file is touched, so rules are not wired automatically', offenders: [] };
+    const tool = r.cfg.tool ?? 'opencode';
+    const checks = tool === 'both' ? [openCodeWiring(r, id), claudeWiring(r, id)] : tool === 'claude-code' ? [claudeWiring(r, id)] : [openCodeWiring(r, id)];
+    const failed = checks.filter((c) => c.status === 'fail');
+    return {
+        id,
+        status: failed.length ? 'fail' : checks.some((c) => c.status === 'skip') && checks.every((c) => c.status !== 'pass') ? 'skip' : 'pass',
+        detail: failed.length ? failed.map((c) => c.detail).join('; ') : checks.map((c) => c.detail).join('; '),
+        offenders: failed.flatMap((c) => c.offenders),
+    };
+}
+/** Claude Code reads rule files only through `@` imports of CLAUDE.md. */
+function claudeWiring(r, id) {
+    const file = path.join(r.root, 'CLAUDE.md');
+    if (!fs.existsSync(file))
+        return { id, status: 'fail', detail: 'CLAUDE.md is missing: the rule files would load nowhere', offenders: ['run rulesmith wire'] };
+    const text = readText(file);
+    const imports = new Set([...text.matchAll(/^@(\S+)\s*$/gm)].map((m) => m[1]));
+    const offenders = [];
+    if (r.entryPath && !imports.has(ENTRY_FILE))
+        offenders.push('CLAUDE.md does not import AGENTS.md');
+    for (const f of r.ruleFiles.keys())
+        if (!imports.has(f))
+            offenders.push(`CLAUDE.md does not import ${f}`);
+    for (const i of imports)
+        if (!fs.existsSync(path.join(r.root, i)))
+            offenders.push(`CLAUDE.md imports ${i} which does not exist`);
+    return { id, status: offenders.length ? 'fail' : 'pass', detail: offenders.length ? 'wiring is broken' : `CLAUDE.md imports AGENTS.md and ${r.ruleFiles.size} rule file(s)`, offenders: offenders.length ? [...offenders, 'run rulesmith wire'] : [] };
+}
+function openCodeWiring(r, id) {
+    const file = path.join(r.root, 'opencode.json');
+    if (!fs.existsSync(file))
+        return { id, status: 'fail', detail: 'opencode.json is missing: the rule files would load nowhere', offenders: ['run rulesmith wire'] };
+    let cfg;
+    try {
+        cfg = JSON.parse(readText(file));
+    }
+    catch (e) {
+        return { id, status: 'fail', detail: `opencode.json is not valid JSON: ${e.message}`, offenders: [] };
+    }
+    const ins = cfg.instructions;
+    if (!Array.isArray(ins) || ins.length === 0)
+        return { id, status: 'fail', detail: 'no "instructions" key: no rule is loaded', offenders: ['run rulesmith wire'] };
+    const offenders = [];
+    let covered = false;
+    for (const p of ins.map(String)) {
+        if (p.includes('*')) {
+            if (p.startsWith(`${RULES_DIR}/`))
+                covered = r.ruleFiles.size > 0 || (offenders.push(`glob ${p} matches nothing`), false);
+        }
+        else if (!fs.existsSync(path.join(r.root, p)) && !/^https?:/.test(p))
+            offenders.push(`path ${p} does not exist`);
+        else if (p.startsWith(`${RULES_DIR}/`))
+            covered = true;
+    }
+    if (!covered && !offenders.length)
+        offenders.push(`no entry of "instructions" covers ${RULES_DIR}/`);
+    return { id, status: offenders.length ? 'fail' : 'pass', detail: offenders.length ? 'wiring is broken' : `instructions cover ${r.ruleFiles.size} rule file(s)`, offenders };
+}
+function index(r) {
+    const id = 'index';
+    const rows = r.entryText.split('\n').filter((l) => /^\s*\|/.test(l) && !/^\s*\|[\s|:-]*\|?\s*$/.test(l));
+    const known = new Set([...r.ruleFiles.keys()].map((f) => path.posix.basename(f)));
+    const listed = new Set();
+    const offenders = [];
+    for (const row of rows)
+        for (const cell of row.split('|').slice(1, 3))
+            for (const m of cell.matchAll(/`([^`\n]+\.md)`/g)) {
+                const name = path.posix.basename(m[1]);
+                if (known.has(name))
+                    listed.add(name);
+                else if (m[1].startsWith(`${RULES_DIR}/`))
+                    offenders.push(`the index lists ${m[1]} which does not exist`);
+            }
+    for (const f of known)
+        if (!listed.has(f))
+            offenders.push(`${f} is not listed in the entry file index (an unlisted file is never read)`);
+    if (r.ruleFiles.size === 0)
+        offenders.push(`no rule file in ${RULES_DIR}/`);
+    if (!r.entryPath)
+        offenders.push(`${ENTRY_FILE} is missing`);
+    return { id, status: offenders.length ? 'fail' : 'pass', detail: offenders.length ? 'the index and the rule files disagree' : `${listed.size} rule file(s) indexed`, offenders };
+}
+function placeholders(r) {
+    const offenders = [];
+    for (const [f, t] of targets(r)) {
+        const text = stripCode(t);
+        for (const re of [/\{\{[^}\n]*\}\}/g, /<<[A-Z_ ]+>>/g, /\b(TODO|FIXME|TBD)\b/g])
+            for (const m of text.matchAll(re))
+                offenders.push(`${f}:${lineOf(text, m.index)} ${m[0]}`);
+    }
+    return { id: 'placeholders', status: offenders.length ? 'fail' : 'pass', detail: offenders.length ? 'placeholder residue survived generation' : 'no residue', offenders };
+}
+function crossRefs(r) {
+    const offenders = [];
+    for (const [f, t] of targets(r)) {
+        for (const m of stripCode(t).matchAll(/([\w./-]+\.md)\s*§\s*([^\n.;,)|]+)/g)) {
+            const res = sectionExists(r, `${m[1]} §${m[2].trim()}`);
+            if (!res.ok)
+                offenders.push(`${f}:${lineOf(t, m.index)} ${res.why}`);
+        }
+    }
+    return { id: 'cross-references', status: offenders.length ? 'fail' : 'pass', detail: offenders.length ? 'a section reference points at nothing' : 'every section reference resolves', offenders };
+}
+const CONCEPTS = [
+    { key: 'duplication', re: /(\d+(?:[.,]\d+)?)\s*%\s*(?:de\s+)?(?:duplication|copi|copypaste)|(?:duplication|max-duplication|threshold)\s*[:=]\s*(\d+(?:[.,]\d+)?)/gi },
+    { key: 'coverage', re: /(\d+(?:[.,]\d+)?)\s*%\s*(?:de\s+)?(?:couverture|coverage)|(?:couverture|coverage)\s*(?:>=?|≥|min(?:imum)?)\s*(\d+(?:[.,]\d+)?)\s*%|coverage(?:Threshold)?\s*[:=]\s*(\d+(?:[.,]\d+)?)/gi },
+    { key: 'file-size', re: /(?:au[- ]del[aà]s?\s+de|au[- ]dessus\s+de|plus\s+de|over|more\s+than|above)\s+(\d{2,4})\s*(?:lignes|lines)|>\s*(\d{2,4})\s*(?:lignes|lines)|(\d{2,4})\s*lignes\s*(?:et\s+plus|ou\s+plus|\+)|(?:split|refactor|decompos|decoup)\w*\s*(?:at|over|au[- ]del[aà]|au[- ]dessus)\s*(\d{2,4})/gi },
+];
+function thresholds(r) {
+    const found = new Map();
+    for (const [f, t] of r.ruleFiles)
+        for (const c of CONCEPTS) {
+            for (const m of stripCode(t).matchAll(c.re)) {
+                const raw = m.slice(1).find(Boolean);
+                const v = raw ? parseFloat(raw.replace(',', '.')) : NaN;
+                if (!Number.isFinite(v))
+                    continue;
+                const byVal = found.get(c.key) ?? new Map();
+                byVal.set(v, [...(byVal.get(v) ?? []), path.posix.basename(f)]);
+                found.set(c.key, byVal);
+            }
+        }
+    const offenders = [...found.entries()].filter(([, v]) => v.size > 1).map(([k, v]) => `${k}: ${[...v.entries()].map(([n, fs_]) => `${n} (${[...new Set(fs_)].join(', ')})`).join(' vs ')}`);
+    return { id: 'thresholds', status: offenders.length ? 'fail' : 'pass', detail: offenders.length ? 'two answers to one question: a rule has one value' : 'no contradictory threshold', offenders };
+}
+// What couples a rule to the tool: its paths, its commands, its markers. The bare word is not coupling (a project may contain a
+// folder or a skill named rulesmith).
+const COUPLING = /\.rulesmith\b|\brulesmith\s+(?:init|audit|status|check|review|approve|waive|wire|map|baseline|doctor|sync|where|domain|ask|questions|answer|hook|guard|verify|help)\b|<!--\s*rulesmith:/gi;
+function toolCoupling(r) {
+    const offenders = [];
+    for (const [f, t] of targets(r))
+        for (const m of t.matchAll(COUPLING))
+            offenders.push(`${f}:${lineOf(t, m.index)} names the tool (${m[0].trim()})`);
+    return { id: 'no-tool-coupling', status: offenders.length ? 'fail' : 'pass', detail: offenders.length ? 'rule text depends on the tool that produced it' : 'rule files stand alone', offenders: offenders.slice(0, 20) };
+}
+function contamination(r) {
+    const offenders = [];
+    const libs = asList(r.facts['contamination.foreign-libraries']);
+    const marks = [...asList(r.facts['contamination.process-vocabulary']).map((p) => ['process vocabulary', new RegExp(p, 'i')]), ...asList(r.facts['contamination.self-reference']).map((p) => ['self reference', new RegExp(`\\b${p}\\b`, 'i')])];
+    const manifest = r.manifestText.toLowerCase();
+    for (const [f, t] of targets(r)) {
+        const text = stripCode(t) + ' ' + [...t.matchAll(/`([^`\n]+)`/g)].map((m) => m[1]).join(' ');
+        for (const lib of libs)
+            if (new RegExp(`(^|[^\\w])${lib.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^\\w])`).test(text) && !manifest.includes(lib.toLowerCase().replace(/\/$/, '')))
+                offenders.push(`${f}: ${lib} is not in any manifest of this project`);
+        for (const [kind, re] of marks)
+            if (re.test(text))
+                offenders.push(`${f}: ${kind} "${text.match(re)?.[0]}"`);
+        for (const m of t.matchAll(/`([\w.-]+(?:\/[\w.@-]+)+\.[a-z0-9]{1,5})`/g)) {
+            if (!r.files.has(m[1]) && !m[1].startsWith('.rulesmith/') && !r.ruleFiles.has(m[1]))
+                offenders.push(`${f}:${lineOf(t, m.index)} names ${m[1]} which does not exist in the project`);
+        }
+    }
+    return { id: 'no-contamination', status: offenders.length ? 'fail' : 'pass', detail: offenders.length ? 'a rule sends the agent looking for something this project does not have' : 'every named library, file and symbol belongs to this project', offenders: offenders.slice(0, 20) };
+}
+function clarity(r) {
+    const words = [...asList(r.facts['wording.en']), ...asList(r.facts['wording.fr']), ...asList(r.facts['wording.hedges'])].map((w) => deaccent(w).toLowerCase());
+    const reco = String(r.facts['wording.recommendations-heading'] ?? '');
+    const offenders = [];
+    for (const [f, t] of targets(r)) {
+        let inReco = false;
+        deaccent(stripCode(t)).split('\n').forEach((line, i) => {
+            if (/^#{1,6}\s/.test(line))
+                inReco = reco !== '' && deaccent(line.replace(/^#+\s*/, '')).toLowerCase() === deaccent(reco).toLowerCase();
+            if (inReco || /^\s*\|?[\s|:-]*$/.test(line))
+                return;
+            for (const w of words)
+                if (new RegExp(`(^|[^a-z])${w.replace(/\s+/g, '\\s+')}(?![a-z])`, 'i').test(line)) {
+                    offenders.push(`${f}:${i + 1} "${w}"`);
+                    break;
+                }
+        });
+    }
+    return { id: 'no-unenforceable-prose', status: offenders.length ? 'fail' : 'pass', detail: offenders.length ? 'vague or hedged wording carries a rule\'s authority and a guess\'s reliability' : 'no vague wording', offenders: offenders.slice(0, 30) };
+}
+const BUILTIN = new Set(['test', 'start', 'stop', 'restart', 'install', 'ci', 'publish', 'pack', 'version', 'audit', 'exec', 'init', 'run']);
+function gatesAreCommands(r) {
+    const offenders = [];
+    const all = [...r.ruleFiles.values(), r.entryText].join('\n');
+    const spans = new Set([...all.matchAll(/`([^`\n]+)`/g)].map((m) => m[1].trim()));
+    for (const m of all.matchAll(/```[a-z]*\n([\s\S]*?)```/g))
+        for (const l of m[1].split('\n'))
+            spans.add(l.trim());
+    const commands = [...r.cfg.modules.flatMap((m) => Object.values(m.commands)), ...(r.cfg.indicators ?? []).map((i) => i.command)].filter((c) => !!c);
+    for (const c of new Set(commands))
+        if (![...spans].some((s) => s === c || s.includes(c)))
+            offenders.push(`gate command "${c}" is configured but no rule states it`);
+    const entryHasCommands = r.cfg.modules[0]?.commands.test ? r.entryText.includes(r.cfg.modules[0].commands.test) : true;
+    if (!entryHasCommands)
+        offenders.push('the entry file does not state the test command (a cold session could not answer "how do I test")');
+    const dod = asList(r.facts['rules.dod-headings']);
+    if (!r.entryText.split('\n').some((l) => /^#{1,6}\s/.test(l) && dod.some((d) => deaccent(l).toLowerCase().includes(d))))
+        offenders.push('the entry file has no "Definition of done" section');
+    const scripts = new Set();
+    for (const f of r.files)
+        if (f.endsWith('package.json')) {
+            try {
+                Object.keys(JSON.parse(readText(path.join(r.root, f))).scripts ?? {}).forEach((n) => scripts.add(n));
+            }
+            catch { /* unreadable manifest: no scripts */ }
+        }
+    for (const s of spans) {
+        const m = s.match(/^(?:npm run|pnpm run|pnpm|yarn run|yarn|bun run)\s+([\w:.-]+)/);
+        if (m && !scripts.has(m[1]) && !BUILTIN.has(m[1]))
+            offenders.push(`"${s}" names a script that no package.json defines (a fictional gate)`);
+    }
+    return { id: 'gates-are-commands', status: offenders.length ? 'fail' : 'pass', detail: offenders.length ? 'a gate is prose, or a command is invented' : 'every gate is a command that exists', offenders };
+}
+function budget(r) {
+    const entryMax = Number(r.facts['rules.entry-max-lines']), fileMax = Number(r.facts['rules.file-max-lines']);
+    const offenders = [];
+    const entryLines = r.entryText.split('\n').length;
+    if (entryLines > entryMax)
+        offenders.push(`${ENTRY_FILE} has ${entryLines} lines outside the managed block, ceiling ${entryMax}`);
+    let total = 0;
+    for (const [f, t] of r.ruleFiles) {
+        const n = t.split('\n').length;
+        total += n;
+        if (n > fileMax)
+            offenders.push(`${f} has ${n} lines, ceiling ${fileMax}: trim tutorial prose, or split the file by responsibility`);
+    }
+    return {
+        id: 'budget', status: offenders.length ? 'fail' : 'pass',
+        detail: offenders.length ? 'a file is over its ceiling' : `entry ${entryLines} lines; ${r.ruleFiles.size} rule file(s), ${total} lines in total, all loaded every session (ceiling ${fileMax} per file; the total is reported, not a gate)`,
+        offenders,
+    };
+}
+/** A domain marked not-applicable while the project carries a signal that makes it apply is refused (a thin rule set is a pressure valve). */
+function domainSignals(r) {
+    const offenders = [];
+    const manifest = r.manifestText.toLowerCase();
+    const exts = new Set([...r.files].map((f) => path.posix.extname(f).slice(1).toLowerCase()));
+    const hasTest = r.cfg.modules.some((m) => !!m.commands.test);
+    for (const [domain, s] of Object.entries(r.domains)) {
+        if (s.status !== 'not-applicable')
+            continue;
+        const spec = r.facts[`domain-signals.${domain}`];
+        const found = [];
+        if (domain === 'testing' && hasTest)
+            found.push('a test command is configured');
+        if (domain === 'dependency-security' && /"(dependencies|devDependencies)"\s*:\s*\{\s*"|\[dependencies\]|^require\b|^\s*[\w.-]+==|<dependency>|^dependencies:/m.test(r.manifestText))
+            found.push('a manifest declares dependencies');
+        for (const d of asList(spec?.dependencies))
+            if (new RegExp(`(^|[^\\w@/-])${d.toLowerCase().replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}($|[^\\w-])`).test(manifest))
+                found.push(`dependency ${d}`);
+        for (const e of asList(spec?.extensions))
+            if (exts.has(e))
+                found.push(`*.${e} files`);
+        if (found.length)
+            offenders.push(`${domain} is marked not-applicable ("${s.reason ?? 'no reason'}") but the project has: ${[...new Set(found)].slice(0, 3).join(', ')}`);
+    }
+    return { id: 'domain-signals', status: offenders.length ? 'fail' : 'pass', detail: offenders.length ? 'a domain was omitted against the evidence of the project' : 'no omitted domain contradicts the project', offenders };
+}
+const STATUS_TAG = /\s\[(deduced|recommended|decided|imposed)(?::\s*([^\]]*?))?\]\s*$/;
+/**
+ * Rule-level statuses: a rule line may end with [deduced: file:line], [decided: D-004], [imposed: source] or [recommended].
+ * Each status needs its evidence; a recommendation is not a rule until the owner accepts it.
+ */
+function ruleStatuses(r) {
+    const offenders = [];
+    const reco = deaccent(String(r.facts['wording.recommendations-heading'] ?? '')).toLowerCase();
+    const counts = {};
+    for (const [f, t] of r.ruleFiles) {
+        let inReco = false, fence = false;
+        t.split('\n').forEach((line, i) => {
+            if (/^```/.test(line)) {
+                fence = !fence;
+                return;
+            }
+            if (fence)
+                return;
+            if (/^#{1,6}\s/.test(line)) {
+                inReco = reco !== '' && deaccent(line.replace(/^#+\s*/, '')).toLowerCase() === reco;
+                return;
+            }
+            if (!/^[-*]\s/.test(line))
+                return;
+            const m = line.match(STATUS_TAG);
+            if (!m)
+                return;
+            const [, status, evidence = ''] = m;
+            counts[status] = (counts[status] ?? 0) + 1;
+            if (status === 'recommended' && !inReco)
+                offenders.push(`${f}:${i + 1} is a recommendation outside the recommendations section: it becomes a rule only when the owner accepts it (status decided)`);
+            if (status === 'deduced') {
+                const e = evidence.match(/^(.+?):(\d+)$/);
+                const inProject = !!e && r.files.has(e[1]) && !e[1].startsWith('..');
+                if (!e || !inProject)
+                    offenders.push(`${f}:${i + 1} is deduced from ${evidence || 'nothing'}: cite an existing file:line`);
+                else if (Number(e[2]) < 1 || Number(e[2]) > readText(path.join(r.root, e[1])).split('\n').length)
+                    offenders.push(`${f}:${i + 1} cites ${evidence}, which has no such line`);
+            }
+            if (status === 'decided' && !(/^D-\d{3,}$/.test(evidence) && fs.existsSync(path.join(decisionsDir(r.root), `${evidence}.md`))))
+                offenders.push(`${f}:${i + 1} is decided but ${evidence || 'no decision'} is not a recorded decision`);
+            if (status === 'imposed' && !evidence.trim())
+                offenders.push(`${f}:${i + 1} is imposed with no source (standard, contract, law)`);
+        });
+    }
+    const tally = Object.entries(counts).map(([s, n]) => `${n} ${s}`).join(', ');
+    return { id: 'rule-statuses', status: offenders.length ? 'fail' : 'pass', detail: offenders.length ? 'a rule status lacks its evidence' : tally || 'no rule carries a status', offenders: offenders.slice(0, 30) };
+}
+/** A gate whose `rule:` names a section that does not exist is a gate nobody can trace back to a rule. */
+function gatesResolve(r) {
+    const offenders = [...r.gateProblems];
+    for (const g of r.gates) {
+        const res = sectionExists(r, g.rule);
+        if (!res.ok)
+            offenders.push(`${g.file}:${g.line} gate "${g.id}": ${res.why}`);
+    }
+    return { id: 'gates-resolve', status: offenders.length ? 'fail' : 'pass', detail: offenders.length ? 'a gate points at nothing' : `${r.gates.length} gate(s) resolve to a rule section`, offenders };
+}
+export function audit(r) {
+    return [wiring, index, placeholders, crossRefs, thresholds, toolCoupling, contamination, clarity, gatesAreCommands, budget, domainSignals, ruleStatuses, gatesResolve].map((c) => c(r));
+}

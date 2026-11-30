@@ -1,0 +1,27 @@
+# Signals that make an optional domain apply. A domain marked not-applicable is refused by the audit when one of its signals is
+# present (check domain-signals). `dependencies` are whole-word names looked up in every manifest of the project; `extensions` are
+# file extensions present in the project. `performance` has no reliable signal: it can always be set not-applicable with a reason.
+ui-components:
+  dependencies: [react, react-dom, vue, svelte, "@angular/core", next, nuxt, solid-js, preact, flutter, react-native, expo, "@mui/material", tailwindcss]
+  extensions: [tsx, jsx, vue, svelte]
+design-system:
+  dependencies: [react, react-dom, vue, svelte, "@angular/core", next, nuxt, solid-js, preact, flutter, react-native, expo, "@mui/material", tailwindcss]
+  extensions: [tsx, jsx, vue, svelte]
+accessibility:
+  dependencies: [react, react-dom, vue, svelte, "@angular/core", next, nuxt, solid-js, preact, flutter, react-native, expo, "@mui/material", tailwindcss]
+  extensions: [tsx, jsx, vue, svelte]
+errors-and-loading-states:
+  dependencies: [react, react-dom, vue, svelte, "@angular/core", next, nuxt, solid-js, preact, flutter, react-native, expo]
+  extensions: [tsx, jsx, vue, svelte]
+forms:
+  dependencies: [react-hook-form, formik, vee-validate, "@angular/forms", final-form, flutter_form_builder]
+  extensions: []
+i18n:
+  dependencies: [i18next, react-i18next, react-intl, vue-i18n, "@angular/localize", flutter_localizations, next-intl, gettext]
+  extensions: []
+data-and-state:
+  dependencies: ["@reduxjs/toolkit", redux, zustand, mobx, pinia, vuex, prisma, typeorm, sequelize, mongoose, knex, drizzle-orm, sqlalchemy, gorm, diesel, riverpod, flutter_bloc]
+  extensions: []
+external-system-contracts:
+  dependencies: [axios, node-fetch, got, requests, httpx, reqwest, okhttp, retrofit, "@aws-sdk/client-s3", stripe, dio]
+  extensions: []

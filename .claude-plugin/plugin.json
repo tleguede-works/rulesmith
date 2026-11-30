@@ -1,0 +1,18 @@
+{
+  "name": "rulesmith",
+  "displayName": "Rulesmith",
+  "version": "0.1.0",
+  "description": "Project rule sets for coding agents: generate them, audit them, and block a commit until the change respects them.",
+  "author": {
+    "name": "Thibaut Leguede",
+    "url": "https://github.com/tleguede-works"
+  },
+  "homepage": "https://github.com/tleguede-works/rulesmith",
+  "repository": "https://github.com/tleguede-works/rulesmith",
+  "license": "MIT",
+  "keywords": ["rules", "agents", "code-review", "pre-commit", "standards"],
+  "skills": ["./skills/rulesmith"],
+  "agents": ["./agents/rules-reviewer.md"],
+  "commands": ["./commands/rulesmith.md"],
+  "hooks": "./hooks/hooks.json"
+}

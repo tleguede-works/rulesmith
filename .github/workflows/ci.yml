@@ -1,0 +1,38 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        node: [22, 24]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
+      - name: The committed bundle matches the sources
+        if: matrix.os == 'ubuntu-latest' && matrix.node == 22
+        run: git diff --exit-code dist/
+      - run: npm test
+      - name: The CLI contract (cli-design audit)
+        if: matrix.os == 'ubuntu-latest'
+        run: python scripts/audit_cli.py -- node dist/bin/rulesmith.js
+      - name: Plugin and marketplace manifests
+        run: node scripts/validate-plugin.mjs .
+      - name: The package contents
+        if: matrix.os == 'ubuntu-latest'
+        run: npm pack --dry-run

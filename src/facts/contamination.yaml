@@ -1,0 +1,5 @@
+# Libraries and framework symbols that are contamination when a rule names one the project does not have.
+# A name is flagged only when it appears in no manifest of the project. Names are matched as whole words.
+foreign-libraries: [Riverpod, flutter_bloc, createAsyncThunk, createSlice, "Redux Toolkit", Zustand, shadcn, TanStack, jQuery, RxJS, NgModule, HttpClientModule, getServerSideProps, getStaticProps, JpaRepository, SpringBootApplication, "@nestjs/"]
+process-vocabulary: ['\.plan\.md', 'MIGRATION_ROADMAP', 'source profiles?', 'super-linter']
+self-reference: ['per the profiles', 'the profiles', 'this profile', 'as in the \w+ profile', 'the \w+ profile', 'according to the template', 'le gabarit', 'source profile']

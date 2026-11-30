@@ -1,0 +1,16 @@
+# Project rule set: ceilings, domains, statuses. Single source for the CLI audit and for the rulesmith skill text.
+# Ceilings are per file: local, actionable, and they name the file to trim. The total is reported by the audit, never a gate:
+# the target tool loads every instructions file in every session, so the total is a cost the owner must see, but it follows
+# from the number of domains the stack needs.
+entry-max-lines: 150
+file-max-lines: 150
+questions-per-round: 7
+core-domains: [architecture, workflow, git-workflow, quality-gates, code-review, coding-standards, security]
+optional-domains: [data-and-state, errors-and-loading-states, forms, ui-components, accessibility, testing, dependency-security, performance, i18n, design-system, external-system-contracts]
+domain-statuses: [covered, not-applicable, unknown-blocking]
+dod-headings: ["definition of done", "definition de termine"]
+# Rule-level statuses: a tag at the end of a rule line: [deduced: file:line], [decided: D-004], [imposed: source], [recommended].
+rule-statuses: [deduced, recommended, decided, imposed]
+# Gate kinds and severities accepted in a rule file's `gates:` block.
+gate-kinds: [forbid, forbid-import, require-import, max-lines, no-files]
+gate-severities: [blocking, warn]

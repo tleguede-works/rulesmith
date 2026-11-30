@@ -1,0 +1,90 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { RulesmithError, EXIT } from "../core/output.js";
+import { isRepo, gitDir } from "../core/git.js";
+import { buildMap } from "../core/mapper.js";
+import { mapPath } from "./map.js";
+import { readConfig, writeConfig } from "../core/config.js";
+import { configPath, localDir, rulesmithDir, statePath, cliPathFile } from "../core/paths.js";
+import { writeAtomic } from "../core/fsx.js";
+import { mergeBlock } from "../core/agentsmd.js";
+import { writeShim } from "../core/hooks.js";
+import { kitVersion, projectRoot, requireHuman } from "./common.js";
+const TOOLS = ['opencode', 'claude-code', 'both'];
+/** Adopt Rulesmith in a project: detect the commands, write the config, install the hooks. Nothing is trusted until the owner confirms. */
+export async function runInit(ctx, args) {
+    if (!isRepo(ctx.cwd))
+        throw new RulesmithError('E-PREREQ-REPO', 'not inside a Git repository', 'run git init first', EXIT.MISSING_PREREQ);
+    const root = projectRoot(ctx);
+    if (args.confirm)
+        return confirmConfig(ctx, root);
+    if (fs.existsSync(statePath(root)))
+        throw new RulesmithError('E-INIT-EXISTS', 'this project already uses Rulesmith', 'run rulesmith status');
+    const profile = (args.profile ?? 'owned');
+    if (!['owned', 'guest'].includes(profile))
+        throw new RulesmithError('E-USAGE-PROFILE', `unknown profile "${profile}"`, 'use --profile owned or --profile guest', EXIT.USAGE);
+    const tool = args.tool ?? 'opencode';
+    if (!TOOLS.includes(tool))
+        throw new RulesmithError('E-USAGE-TOOL', `unknown tool "${tool}"`, `use one of: ${TOOLS.join(', ')}`, EXIT.USAGE);
+    const map = buildMap(root);
+    const detected = map.modules[0].commands;
+    const commands = {
+        build: args.build ?? detected.build,
+        lint: args.lint ?? detected.lint,
+        typecheck: args.typecheck ?? detected.typecheck,
+        test: args.test ?? detected.test,
+    };
+    if (args.noInput && !commands.test && !args.test) {
+        throw new RulesmithError('E-USAGE-TEST', 'no test command could be detected, and --no-input forbids a prompt', 'pass --test "<command>" (or run rulesmith init --confirm in a terminal)', EXIT.USAGE);
+    }
+    const config = {
+        schema_version: 1, project: args.name ?? path.basename(root), language: args.language ?? 'en', profile,
+        ...(tool !== 'opencode' ? { tool: tool } : {}), confirmed: false,
+        modules: map.modules.map((m) => ({ name: m.name, path: m.path, commands: m.name === map.modules[0].name ? commands : m.commands })),
+    };
+    const steps = [`detected stack: ${[...new Set(map.modules.map((m) => m.stack))].join('+')} (${map.modules.map((m) => m.manifests.join(',') || 'no manifest').join('; ')})`];
+    fs.mkdirSync(rulesmithDir(root), { recursive: true });
+    writeAtomic(path.join(rulesmithDir(root), '.gitignore'), 'local/\n');
+    writeConfig(root, config);
+    writeAtomic(statePath(root), JSON.stringify({ schema_version: 1, project: config.project, tool, adopted_at: ctx.now().toISOString() }, null, 2) + '\n');
+    writeAtomic(mapPath(root), JSON.stringify(map, null, 2) + '\n');
+    steps.push(`wrote ${path.relative(root, configPath(root)).split(path.sep).join('/')} (unconfirmed) and the project map`);
+    // The CLI that will run from the hooks: the entry script, so `node <path>` works from any directory.
+    fs.mkdirSync(localDir(root), { recursive: true });
+    writeAtomic(cliPathFile(root), `${path.resolve(ctx.cliPath)}\n`);
+    steps.push('recorded the CLI path for the Git hooks (.rulesmith/local/cli)');
+    if (profile === 'guest') {
+        const exclude = path.join(gitDir(root), 'info', 'exclude');
+        fs.mkdirSync(path.dirname(exclude), { recursive: true });
+        const prev = fs.existsSync(exclude) ? fs.readFileSync(exclude, 'utf8') : '';
+        const add = ['.rulesmith/', '.opencode/', '.claude/'].filter((l) => !prev.split('\n').includes(l));
+        if (add.length)
+            fs.appendFileSync(exclude, (prev && !prev.endsWith('\n') ? '\n' : '') + add.join('\n') + '\n');
+        steps.push('guest profile: Rulesmith files excluded locally (.git/info/exclude); no shared file touched');
+    }
+    else {
+        steps.push(`AGENTS.md: managed block ${mergeBlock(path.join(root, 'AGENTS.md'))}`);
+    }
+    const cmds = map.modules.map((m) => `${m.name} [${Object.entries(m.name === map.modules[0].name ? commands : m.commands).map(([k, v]) => `${k}: ${v ?? 'absent'}`).join(', ')}]`).join('; ');
+    return {
+        title: 'rulesmith init',
+        steps,
+        result: `Rulesmith adopted (${profile} profile, ${tool}). Detected commands, not yet confirmed: ${cmds}`,
+        next: 'ask the owner to run `rulesmith init --confirm` in their own terminal, then run the rulesmith skill',
+        data: { profile, tool, commands, modules: map.modules.length, confirmed: false },
+        exit: EXIT.OK,
+    };
+}
+async function confirmConfig(ctx, root) {
+    requireHuman(ctx, 'confirming the detected commands');
+    const c = readConfig(root);
+    const list = c.modules.map((m) => `${m.name}: ${Object.entries(m.commands).map(([k, v]) => `${k}=${v ?? 'absent'}`).join(' ')}`).join('\n  ');
+    const ok = await ctx.prompter.confirm(`Confirm these commands as the project's checks?\n  ${list}\n`);
+    if (!ok)
+        throw new RulesmithError('E-INIT-DECLINED', 'commands not confirmed', 'edit .rulesmith/config.yaml, then run rulesmith init --confirm again', EXIT.HUMAN_DECISION);
+    c.confirmed = true;
+    writeConfig(root, c);
+    writeShim(path.join(root, '.git', 'hooks'), 'pre-commit', c.profile);
+    writeShim(path.join(root, '.git', 'hooks'), 'commit-msg', c.profile);
+    return { title: 'rulesmith init --confirm', result: 'Commands confirmed; the pre-commit and commit-msg hooks are installed.', next: 'run the rulesmith skill to produce the rule set', data: { confirmed: true }, exit: EXIT.OK };
+}

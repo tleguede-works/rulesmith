@@ -1,0 +1,87 @@
+// Shared by the tests of the rule set: a project with a clean wired rule set, and one with every domain settled.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { cli, readyProject, edit } from './helpers.ts';
+
+export const read = (d: string, f: string) => fs.readFileSync(path.join(d, f), 'utf8');
+export const put = (d: string, f: string, t: string) => { fs.mkdirSync(path.dirname(path.join(d, f)), { recursive: true }); fs.writeFileSync(path.join(d, f), t); };
+
+export const ENTRY = `# Project rules
+
+## Commands
+
+| Need | Command |
+|---|---|
+| Test | \`npm test\` |
+
+## Definition of done
+
+- \`npm test\` exits 0.
+- Review: another agent reads the diff before the commit.
+
+## Rule files
+
+| File | Holds | Load when |
+|---|---|---|
+| \`quality-gates.md\` | the gate commands and their limits | before any commit |
+| \`security.md\` | security rules | when touching authentication |
+
+`;
+
+export const GATES = `# Quality gates
+
+## Commands
+
+- Tests: \`npm test\` exits 0.
+
+## Limits
+
+Coverage minimum 80 %.
+
+## Gates
+
+\`\`\`yaml
+gates:
+  - id: no-any
+    rule: quality-gates.md §Limits
+    on: "src/**/*.ts"
+    forbid: ': any'
+\`\`\`
+
+## Recommendations (non-blocking)
+
+- Ideally keep commits small.
+`;
+
+export const SECURITY = `# Security
+
+## Secrets
+
+Never commit a secret. The secrets scan runs before every commit; see quality-gates.md §Commands.
+`;
+
+/** A project with a clean, wired rule set. */
+export async function witness(): Promise<string> {
+  const d = await readyProject();
+  const block = read(d, 'AGENTS.md');
+  put(d, 'AGENTS.md', ENTRY + block.slice(block.indexOf('<!-- rulesmith:start -->')));
+  put(d, '.rulesmith/rules/quality-gates.md', GATES);
+  put(d, '.rulesmith/rules/security.md', SECURITY);
+  assert.equal((await cli(['wire'], d)).code, 0);
+  return d;
+}
+
+/** Every domain settled: the core domains covered, the optional ones not-applicable. */
+export async function ready(d: string): Promise<void> {
+  const core = ['architecture', 'workflow', 'git-workflow', 'quality-gates', 'code-review', 'coding-standards', 'security'];
+  const optional = ['data-and-state', 'errors-and-loading-states', 'forms', 'ui-components', 'accessibility', 'testing', 'dependency-security', 'performance', 'i18n', 'design-system', 'external-system-contracts'];
+  for (const c of [...core, 'testing']) {
+    if (!['quality-gates', 'security'].includes(c)) {
+      put(d, `.rulesmith/rules/${c}.md`, `# ${c}\n\nNo rule yet.\n`);
+      edit(d, 'AGENTS.md', (s) => s.replace('\n<!-- rulesmith:start -->', `| \`${c}.md\` | ${c} | when relevant |\n\n<!-- rulesmith:start -->`));
+    }
+    await cli(['domain', c, '--status', 'covered'], d);
+  }
+  for (const o of optional.filter((x) => x !== 'testing')) await cli(['domain', o, '--status', 'not-applicable', '--reason', 'no signal in the code'], d);
+}

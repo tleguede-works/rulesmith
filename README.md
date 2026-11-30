@@ -1,0 +1,101 @@
+# Rulesmith
+
+Project rule sets for coding agents: generate them from evidence, prove them with a
+command, and block a commit until the change respects them.
+
+A rule set is `AGENTS.md` (commands, definition of done, escalation, an index) plus one
+file per domain under `.rulesmith/rules/`. Rulesmith ships the skill that writes it, the
+CLI that audits it, and a read-only reviewer that reads the staged diff against it.
+
+## Three layers
+
+| Layer | Runs | Enforces |
+|---|---|---|
+| 1. `.git/hooks/pre-commit` | on every commit, < 1 s, no model | `rulesmith check --staged`: the audit is green, the rule set is unchanged since approval, the `gates:` match the added lines, a clean review record exists for this exact tree |
+| 2. `agents/rules-reviewer.md` | read-only subagent | reads every changed file, cites `file.md §Section`, submits a verdict the CLI validates |
+| 3. CI | `rulesmith verify --base main` | re-runs the audit and the gates over the range, and refuses a commit whose hooks did not run |
+
+Layer 1 is deterministic. Layer 2 is the only part that needs a model. Layer 3 catches
+`--no-verify`, a deleted hook, and a clone that never installed them.
+
+## Install
+
+**Claude Code (plugin + marketplace)**
+
+```
+/plugin marketplace add tleguede-works/rulesmith
+/plugin install rulesmith@rulesmith
+```
+
+**Terminal / CI**
+
+```
+npm i -g rulesmith-cli
+```
+
+**OpenCode**
+
+```
+rulesmith sync --tool opencode
+```
+
+writes `.opencode/agents/rules-reviewer.md`, the guard plugin and the command, and adds
+`.rulesmith/rules/*.md` to the `instructions` of `opencode.json`.
+
+## Quickstart
+
+```
+rulesmith init            # detect the stack and the commands, install the hooks
+# then ask the agent to run the rulesmith skill
+rulesmith audit           # 13 checks, a failure is a defect to fix
+rulesmith status          # domains, questions, approval standing
+rulesmith approve --by "<your name>"   # owner only, in a terminal
+```
+
+From then on every commit runs `rulesmith check --staged`. When the gate stops a commit
+with exit 4, run the reviewer:
+
+```
+rulesmith review context --staged      # the bundle the reviewer reads
+rulesmith review submit --staged < review.json
+```
+
+## Commands
+
+| Command | Purpose |
+|---|---|
+| `init`, `map`, `baseline` | detect the stack, the modules and the quality reference |
+| `audit`, `status`, `where` | the 13 checks, the standing, the rule file for an area |
+| `domain`, `ask`, `questions`, `answer` | domain coverage and owner decisions (`D-NNN`) |
+| `wire`, `sync` | load the rule files in the target tool |
+| `approve`, `waive` | owner-only, terminal-only |
+| `check`, `review`, `hook`, `guard`, `verify` | the commit gate, the reviewer, the hooks, the CI entry point |
+| `doctor`, `help` | diagnose the machine, read the reference |
+
+## Exit codes
+
+| Exit | Meaning |
+|---|---|
+| 0 | success |
+| 1 | a check failed |
+| 2 | wrong usage |
+| 3 | missing prerequisite |
+| 4 | a human decision is needed |
+| 10 | internal error |
+
+Human-readable by default, `--json` for scripts, no colour when the output is not a
+terminal.
+
+## Limits, stated plainly
+
+- The gate protects against a forgotten review or a broken rule, not a determined forger:
+  a hand-typed `Rulesmith-Reviewed:` trailer is possible, and CI re-runs the gates
+  regardless.
+- `approve` and `waive` refuse a non-interactive stdin, so an agent cannot approve its own
+  rule set.
+- A rule with no command, threshold or ban is prose. The audit cuts prose first; the
+  `gates:` block is what makes a rule executable.
+
+## License
+
+MIT. Extracted from Forge, © shipclean-app.

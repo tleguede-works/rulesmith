@@ -1,0 +1,3 @@
+# Default quality thresholds quoted by the rule templates; a project's own baseline overrides them (ratchet mode).
+coverage-min: 80
+duplication-max: 3

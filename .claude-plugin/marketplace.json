@@ -1,0 +1,14 @@
+{
+  "name": "rulesmith",
+  "description": "Rulesmith: project rule sets enforced at commit time.",
+  "owner": {
+    "name": "Thibaut Leguede"
+  },
+  "plugins": [
+    {
+      "name": "rulesmith",
+      "source": "./",
+      "description": "Rule-set skill, read-only reviewer, and pre-commit gate."
+    }
+  ]
+}

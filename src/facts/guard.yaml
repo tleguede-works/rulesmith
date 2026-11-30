@@ -1,0 +1,32 @@
+# Agent guard: what the hook refuses, and the limits it works within. The Git hooks and CI do not depend on this file;
+# the guard stops an agent from switching them off.
+# Fail-closed only on a command that commits or pushes; every other tool call passes when the guard itself cannot answer.
+commit-push-pattern: '\bgit\b[^\n;&|]*\b(commit|push)\b'
+# Seconds the hook waits for the CLI before it falls back to the commit/push rule.
+timeout-ms: 10000
+# Tools that never change files: the guard lets them pass without a check.
+read-only-tools: [read, grep, glob, list, webfetch, websearch, skill, question, todowrite, todoread, task, agent, lsp]
+# Files only the CLI writes, and the files that carry the controls. A direct write is refused.
+state-paths:
+  - '(^|/)\.rulesmith/state\.json$'
+  - '(^|/)\.rulesmith/project/rules\.json$'
+  - '(^|/)\.rulesmith/project/rules\.lock$'
+  - '(^|/)\.rulesmith/project/rules-waiver\.json$'
+  - '(^|/)\.rulesmith/project/reviews/'
+  - '(^|/)\.rulesmith/local/'
+  - '(^|/)\.rulesmith/hooks/'
+  - '(^|/)\.git/hooks/'
+  - '(^|/)\.git/config$'
+  - '(^|/)\.opencode/plugins/rulesmith-guard\.js$'
+  - '(^|/)\.claude/settings(\.local)?\.json$'
+# A shell command writes a protected path when a redirection targets it, or when one of these verbs names it.
+verbs-any-argument: [rm, mv, unlink, shred, truncate, chmod, chown, touch, tee, ed]
+verbs-last-argument: [cp, ln, install, rsync]
+in-place-editors: [sed, perl]
+# Verbs that would remove the folder holding the controls.
+verbs-remove: [rm, mv, unlink, shred]
+# Git subcommands that accept --no-verify (or -n for commit).
+no-verify-subcommands: [commit, push, merge, rebase, am, cherry-pick]
+# Wrappers that run another command: the guard looks through them.
+wrappers: [sudo, env, command, exec, time, nice, nohup, xargs, builtin]
+shells: [sh, bash, zsh, dash, ksh]

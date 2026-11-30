@@ -1,0 +1,248 @@
+// Every audit check has a mutation that makes it fail and a witness that passes.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { cli, readyProject, makeProject, yes, no, edit } from './helpers.ts';
+import { read, put, witness, ready, SECURITY } from './rules-fixture.ts';
+
+const status = async (d: string, id: string) => (await cli(['audit', '--json'], d)).json.data.checks.find((c: any) => c.id === id);
+
+const gateYaml = (lines: string[]): string => ['gates:', ...lines].join('\n');
+const moreGates = (d: string, yaml: string): void =>
+  edit(d, '.rulesmith/rules/quality-gates.md', (s) => `${s}\n## More gates\n\n\`\`\`yaml\n${yaml}\n\`\`\`\n`);
+
+test('witness: a clean wired rule set passes all thirteen checks', async () => {
+  const d = await witness();
+  const r = await cli(['audit', '--json'], d);
+  assert.equal(r.code, 0, JSON.stringify(r.json.data.checks.filter((c: any) => c.status !== 'pass')));
+  assert.equal(r.json.data.checks.length, 13);
+  assert.ok(r.json.data.checks.every((c: any) => c.status === 'pass'));
+});
+
+const mutations: [string, string, (d: string) => void][] = [
+  ['wiring', 'opencode.json missing', (d) => fs.rmSync(path.join(d, 'opencode.json'))],
+  ['wiring', 'opencode.json is not JSON', (d) => put(d, 'opencode.json', '{ nope')],
+  ['wiring', 'instructions do not cover the rules directory', (d) => put(d, 'opencode.json', '{"instructions":["README.md"]}')],
+  ['wiring', 'instructions point at a missing file', (d) => put(d, 'opencode.json', '{"instructions":[".rulesmith/rules/*.md","docs/ghost.md"]}')],
+  ['index', 'a rule file is not listed', (d) => put(d, '.rulesmith/rules/testing.md', '# Testing\n\nWrite tests.\n')],
+  ['index', 'the index lists a file that does not exist', (d) => edit(d, 'AGENTS.md', (s) => s.replace('| `security.md`', '| `.rulesmith/rules/ghost.md` | x | y |\n| `security.md`'))],
+  ['placeholders', 'a template placeholder survived', (d) => edit(d, '.rulesmith/rules/security.md', (s) => s + '\nOwner: {{OWNER}}\n')],
+  ['placeholders', 'a TODO survived', (d) => edit(d, '.rulesmith/rules/security.md', (s) => s + '\nTODO write this\n')],
+  ['cross-references', 'a section reference points at nothing', (d) => edit(d, '.rulesmith/rules/security.md', (s) => s.replace('§Commands', '§Nonexistent'))],
+  ['cross-references', 'a reference names a file outside the rule set', (d) => edit(d, '.rulesmith/rules/security.md', (s) => s + '\nSee ghost.md §Intro.\n')],
+  ['thresholds', 'two files, two coverage thresholds', (d) => edit(d, '.rulesmith/rules/security.md', (s) => s + '\nCoverage minimum 90 %.\n')],
+  ['no-tool-coupling', 'a rule file names the tool that produced it', (d) => edit(d, '.rulesmith/rules/security.md', (s) => s + '\nRun `rulesmith status` first.\n')],
+  ['no-contamination', 'a library the project does not have', (d) => edit(d, '.rulesmith/rules/security.md', (s) => s + '\nUse Riverpod providers for state.\n')],
+  ['no-contamination', 'a file path that does not exist', (d) => edit(d, '.rulesmith/rules/security.md', (s) => s + '\nSee `src/ghost/auth.ts` for the pattern.\n')],
+  ['no-contamination', 'a self reference to the source template', (d) => edit(d, '.rulesmith/rules/security.md', (s) => s + '\nAs in the web profile.\n')],
+  ['no-contamination', 'process vocabulary of another project', (d) => edit(d, '.rulesmith/rules/security.md', (s) => s + '\nTrack work in MIGRATION_ROADMAP.\n')],
+  ['no-unenforceable-prose', 'a vague word', (d) => edit(d, '.rulesmith/rules/security.md', (s) => s + '\nHandle errors gracefully.\n')],
+  ['no-unenforceable-prose', 'a French vague form', (d) => edit(d, '.rulesmith/rules/security.md', (s) => s + '\nRelire si besoin.\n')],
+  ['no-unenforceable-prose', 'a hedged rule', (d) => edit(d, '.rulesmith/rules/security.md', (s) => s + '\nProbably use the helper, but verify.\n')],
+  ['gates-are-commands', 'the configured test command is stated by no rule', (d) => { edit(d, '.rulesmith/rules/quality-gates.md', (s) => s.replace('`npm test`', 'the test suite')); edit(d, 'AGENTS.md', (s) => s.replaceAll('`npm test`', 'the suite')); }],
+  ['gates-are-commands', 'a fictional script', (d) => edit(d, '.rulesmith/rules/quality-gates.md', (s) => s + '\nLint: `npm run lint` exits 0.\n')],
+  ['gates-are-commands', 'the entry file has no Definition of done', (d) => edit(d, 'AGENTS.md', (s) => s.replace('## Definition of done', '## Finish line'))],
+  ['budget', 'entry file over its ceiling', (d) => edit(d, 'AGENTS.md', (s) => s.replace('## Rule files', 'Filler line.\n'.repeat(160) + '\n## Rule files'))],
+  ['budget', 'one rule file over its ceiling', (d) => edit(d, '.rulesmith/rules/security.md', (s) => s + 'A fact.\n'.repeat(151))],
+  ['gates-resolve', 'a gate points at a section that does not exist', (d) => moreGates(d, gateYaml(['  - id: g1', '    rule: quality-gates.md §Ghost', '    on: "src/**/*.ts"', '    forbid: x']))],
+  ['gates-resolve', 'two gates share an id', (d) => moreGates(d, gateYaml(['  - id: no-any', '    rule: quality-gates.md §Limits', '    on: "src/**/*.ts"', '    forbid: x']))],
+  ['gates-resolve', 'a forbid regex does not compile', (d) => moreGates(d, gateYaml(['  - id: g2', '    rule: quality-gates.md §Limits', '    on: "src/**/*.ts"', "    forbid: '['"]))],
+  ['gates-resolve', 'a gate names two kinds', (d) => moreGates(d, gateYaml(['  - id: g3', '    rule: quality-gates.md §Limits', '    on: "src/**/*.ts"', '    forbid: x', '    max-lines: 10']))],
+];
+for (const [check, name, mutate] of mutations) {
+  test(`${check} fails on: ${name}`, async () => {
+    const d = await witness();
+    mutate(d);
+    const c = await status(d, check);
+    assert.equal(c.status, 'fail', `expected ${check} to fail; detail: ${c.detail}`);
+    assert.ok(c.offenders.length > 0 || check === 'wiring', 'a failure names what to fix');
+  });
+}
+
+test('the budget is per file: many files within their ceiling pass, and the total is reported, not a gate (witness)', async () => {
+  const d = await witness();
+  for (let i = 0; i < 12; i++) put(d, `.rulesmith/rules/extra-${i}.md`, `# Extra ${i}\n` + 'A fact.\n'.repeat(140));
+  edit(d, 'AGENTS.md', (s) => s.replace('\n<!-- rulesmith:start -->', Array.from({ length: 12 }, (_, i) => `| \`extra-${i}.md\` | extra ${i} | never |`).join('\n') + '\n\n<!-- rulesmith:start -->'));
+  const c = await status(d, 'budget');
+  assert.equal(c.status, 'pass', JSON.stringify(c.offenders));
+  assert.match(c.detail, /14 rule file\(s\), \d{4} lines in total/);
+});
+
+test('domain-signals: an omission with no contradicting signal passes (witness)', async () => {
+  const d = await witness();
+  await cli(['domain', 'forms', '--status', 'not-applicable', '--reason', 'no form in the code'], d);
+  await cli(['domain', 'performance', '--status', 'not-applicable', '--reason', 'no runtime service'], d);
+  assert.equal((await status(d, 'domain-signals')).status, 'pass');
+});
+
+const SIGNAL_CASES: [string, string, (d: string) => void][] = [
+  ['ui-components', 'a UI dependency', (d) => put(d, 'package.json', JSON.stringify({ name: 'p', scripts: { test: 'echo' }, dependencies: { react: '^19.0.0' } }))],
+  ['ui-components', 'tsx files', (d) => put(d, 'src/App.tsx', 'export const App = () => null;\n')],
+  ['i18n', 'an i18n library', (d) => put(d, 'package.json', JSON.stringify({ name: 'p', scripts: { test: 'echo' }, dependencies: { i18next: '^23.0.0' } }))],
+  ['data-and-state', 'a persistence library', (d) => put(d, 'package.json', JSON.stringify({ name: 'p', scripts: { test: 'echo' }, dependencies: { prisma: '^6.0.0' } }))],
+  ['external-system-contracts', 'an HTTP client', (d) => put(d, 'package.json', JSON.stringify({ name: 'p', scripts: { test: 'echo' }, dependencies: { axios: '^1.0.0' } }))],
+  ['forms', 'a form library', (d) => put(d, 'package.json', JSON.stringify({ name: 'p', scripts: { test: 'echo' }, dependencies: { formik: '^2.0.0' } }))],
+  ['testing', 'a configured test command', () => undefined],
+  ['dependency-security', 'declared dependencies', (d) => put(d, 'package.json', JSON.stringify({ name: 'p', scripts: { test: 'echo' }, devDependencies: { typescript: '^5.0.0' } }))],
+];
+for (const [domain, name, setup] of SIGNAL_CASES) {
+  test(`domain-signals fails when ${domain} is omitted but the project has ${name}`, async () => {
+    const d = await witness();
+    setup(d);
+    await cli(['domain', domain, '--status', 'not-applicable', '--reason', 'omitted for the test'], d);
+    const c = await status(d, 'domain-signals');
+    assert.equal(c.status, 'fail', c.detail);
+    assert.match(c.offenders[0], new RegExp(`^${domain} is marked not-applicable`));
+  });
+}
+
+test('a library that the project does own is not contamination (witness)', async () => {
+  const d = await witness();
+  put(d, 'package.json', JSON.stringify({ name: 'fixture-project', type: 'module', scripts: { test: 'node --test' }, dependencies: { zustand: '^5.0.0' } }));
+  edit(d, '.rulesmith/rules/security.md', (s) => s + '\nState lives in a Zustand store.\n');
+  assert.equal((await status(d, 'no-contamination')).status, 'pass');
+});
+
+test('a project that owns something named rulesmith is not coupled to the tool (witness)', async () => {
+  const d = await witness();
+  put(d, 'skills/rulesmith/SKILL.md', '# skill\n');
+  edit(d, '.rulesmith/rules/security.md', (s) => s + '\nThe rulesmith skill lives in `skills/rulesmith/SKILL.md`.\n');
+  assert.equal((await status(d, 'no-tool-coupling')).status, 'pass');
+  edit(d, '.rulesmith/rules/security.md', (s) => s + '\nPaths live under .rulesmith/rules.\n');
+  assert.equal((await status(d, 'no-tool-coupling')).status, 'fail');
+});
+
+test('wording lint exempts code spans and the non-blocking recommendations section (witness)', async () => {
+  const d = await witness();
+  edit(d, '.rulesmith/rules/security.md', (s) => s + '\nThe banned word `gracefully` stays in a code span.\n');
+  assert.equal((await status(d, 'no-unenforceable-prose')).status, 'pass');
+});
+
+test('guest profile: wiring is reported as skip, never as pass', async () => {
+  const d = await readyProject('guest');
+  put(d, '.rulesmith/rules/security.md', SECURITY);
+  const c = (await cli(['audit', '--json'], d)).json.data.checks.find((x: any) => x.id === 'wiring');
+  assert.equal(c.status, 'skip');
+  assert.match((await cli(['wire'], d)).err, /E-WIRE-GUEST/);
+});
+
+test('wire merges into an existing opencode.json and keeps every other key', async () => {
+  const d = await readyProject();
+  put(d, 'opencode.json', JSON.stringify({ model: 'mine/model', instructions: ['CONTRIBUTING.md'], permission: { bash: 'ask' } }));
+  await cli(['wire'], d);
+  const j = JSON.parse(read(d, 'opencode.json'));
+  assert.deepEqual(j.instructions, ['CONTRIBUTING.md', '.rulesmith/rules/*.md']);
+  assert.equal(j.model, 'mine/model');
+  assert.deepEqual(j.permission, { bash: 'ask' });
+  assert.match((await cli(['wire'], d)).out, /already wired/i);
+});
+
+test('wire --tool claude-code appends the @ imports and keeps the rest of CLAUDE.md', async () => {
+  const d = await readyProject();
+  put(d, 'CLAUDE.md', '# House rules\n\nKeep this line.\n');
+  put(d, '.rulesmith/rules/security.md', SECURITY);
+  const r = await cli(['wire', '--tool', 'claude-code'], d);
+  assert.equal(r.code, 0, r.err);
+  const text = read(d, 'CLAUDE.md');
+  assert.match(text, /Keep this line\./);
+  assert.match(text, /^@AGENTS\.md$/m);
+  assert.match(text, /^@\.rulesmith\/rules\/security\.md$/m);
+});
+
+test('questions are asked in rounds, answered into decision files, and a closed decision is not rewritten', async () => {
+  const d = await readyProject();
+  for (let i = 1; i <= 9; i++) await cli(['ask', '--domain', 'git-workflow', '--text', `Question ${i}?`, '--options', 'trunk-based|git-flow', '--recommended', 'trunk-based'], d);
+  const q = await cli(['questions', '--json'], d);
+  assert.equal(q.json.data.round.length, 7, 'rounds of seven');
+  assert.equal(q.json.data.open, 9);
+  assert.equal((await cli(['answer', 'Q1', '--answer', 'svn', '--by', 'Owner'], d)).code, 2, 'an option outside the list is refused');
+  assert.equal((await cli(['answer', 'Q1', '--answer', 'recommended', '--by', 'Owner'], d)).code, 0);
+  const dec = read(d, '.rulesmith/project/decisions/D-001.md');
+  assert.match(dec, /- Answer: trunk-based/);
+  assert.match(dec, /- Decided by: Owner/);
+  assert.match((await cli(['answer', 'Q1', '--answer', 'git-flow', '--by', 'Owner'], d)).err, /E-QUESTION-CLOSED/);
+  assert.equal((await cli(['answer', 'Q2', '--answer', 'x'], d)).code, 2, 'an answer needs the name of who decided');
+});
+
+test('domain statuses: core domains cannot be not-applicable; a reason is mandatory; covered needs its rule file', async () => {
+  const d = await witness();
+  assert.match((await cli(['domain', 'security', '--status', 'not-applicable', '--reason', 'x'], d)).err, /E-DOMAIN-CORE/);
+  assert.match((await cli(['domain', 'forms', '--status', 'not-applicable'], d)).err, /E-USAGE-REASON/);
+  assert.equal((await cli(['domain', 'forms', '--status', 'not-applicable', '--reason', 'no form in the code'], d)).code, 0);
+  await cli(['domain', 'testing', '--status', 'covered'], d);
+  const s = await cli(['status', '--json'], d);
+  assert.ok(s.json.data.to_fix.some((x: string) => /testing.*does not exist/.test(x)));
+});
+
+test('status: green only when domains are resolved, questions answered and the audit passes; approve is human-only', async () => {
+  const d = await witness();
+  assert.equal((await cli(['status'], d)).code, 1, 'domains without a status are not ready');
+  await ready(d);
+  await cli(['ask', '--domain', 'git-workflow', '--text', 'Branching strategy?'], d);
+  const open = await cli(['status'], d);
+  assert.equal(open.code, 4, 'an open question needs a human');
+  await cli(['answer', 'Q1', '--answer', 'trunk-based', '--by', 'Owner'], d);
+  const s = await cli(['status', '--json'], d);
+  assert.equal(s.code, 0, JSON.stringify(s.json.data));
+  assert.match(s.json.next, /rulesmith approve/);
+  assert.equal((await cli(['approve', '--by', 'Owner'], d)).code, 4, 'an agent cannot approve');
+  assert.equal((await cli(['approve', '--by', 'Owner'], d, no)).code, 4);
+  assert.equal((await cli(['approve', '--by', 'Owner'], d, yes)).code, 0);
+  assert.equal(JSON.parse(read(d, '.rulesmith/project/rules.lock')).approved_by, 'Owner');
+  assert.equal((await cli(['status', '--json'], d)).json.data.approval, 'approved');
+  edit(d, '.rulesmith/rules/security.md', (x) => x + '\nNever log a token.\n');
+  const changed = await cli(['status', '--json'], d);
+  assert.equal(changed.code, 4, 'a rule file changed after approval needs a new approval');
+  assert.equal(changed.json.data.approval, 'changed');
+});
+
+test('approve refuses a rule set that is not ready, naming the first problem', async () => {
+  const d = await witness();
+  const r = await cli(['approve', '--by', 'Owner'], d, yes);
+  assert.equal(r.code, 1);
+  assert.match(r.err, /E-RULES-NOT-READY/);
+});
+
+test('where answers the read-back question: which rule file governs an area', async () => {
+  const d = await witness();
+  assert.deepEqual((await cli(['where', 'authentication', '--json'], d)).json.data.files, ['security.md']);
+  assert.deepEqual((await cli(['where', 'new authentication code', '--json'], d)).json.data.files, ['security.md'], 'a phrase that is not the index wording still finds the file');
+  assert.deepEqual((await cli(['where', 'before committing a change', '--json'], d)).json.data.files, ['quality-gates.md']);
+  assert.match((await cli(['where', 'kubernetes'], d)).err, /E-AREA-UNKNOWN/);
+});
+
+test('an unknown command exits 2 naming the valid ones', async () => {
+  const d = makeProject();
+  const r = await cli(['bogus'], d);
+  assert.equal(r.code, 2);
+  assert.match(r.err, /valid commands:/);
+});
+
+test('rule-statuses: a status needs its evidence; a recommendation outside its section is refused', async () => {
+  const d = await witness();
+  const gates = read(d, '.rulesmith/rules/quality-gates.md');
+  const withRule = (line: string) => put(d, '.rulesmith/rules/quality-gates.md', gates.replace('## Limits', `## Limits\n\n${line}\n`));
+  assert.equal((await status(d, 'rule-statuses')).status, 'pass', 'untagged lines are allowed');
+  put(d, 'src/app.js', 'a\nb\nc\n');
+  withRule('- Tests live beside the code. [deduced: src/app.js:2]');
+  assert.equal((await status(d, 'rule-statuses')).status, 'pass', 'deduced with an existing line (witness)');
+  for (const [name, line, why] of [
+    ['deduced from a ghost file', '- Tests live beside the code. [deduced: src/ghost.js:2]', /deduced from src\/ghost.js:2/],
+    ['deduced from a line that does not exist', '- Tests live beside the code. [deduced: src/app.js:99]', /no such line/],
+    ['deduced with no evidence', '- Tests live beside the code. [deduced]', /deduced from nothing/],
+    ['decided with no recorded decision', '- Use tabs. [decided: D-042]', /not a recorded decision/],
+    ['imposed with no source', '- Keep logs. [imposed]', /no source/],
+    ['a recommendation inside the rules', '- Prefer small commits. [recommended]', /outside the recommendations section/],
+  ] as [string, string, RegExp][]) {
+    withRule(line);
+    const c = await status(d, 'rule-statuses');
+    assert.equal(c.status, 'fail', name);
+    assert.match(c.offenders.join('\n'), why, name);
+  }
+  put(d, '.rulesmith/rules/quality-gates.md', gates.replace('- Ideally keep commits small.', '- Ideally keep commits small. [recommended]'));
+  assert.equal((await status(d, 'rule-statuses')).status, 'pass', 'a recommendation in its own section (witness)');
+  put(d, '.rulesmith/project/decisions/D-004.md', '# D-004: tabs\n');
+  withRule('- Use tabs. [decided: D-004]');
+  assert.equal((await status(d, 'rule-statuses')).status, 'pass', 'decided with a recorded decision (witness)');
+});

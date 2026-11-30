@@ -1,0 +1,118 @@
+import type { Ctx } from '../core/context.ts';
+import { RulesmithError, EXIT, type Result } from '../core/output.ts';
+import { readConfig } from '../core/config.ts';
+import { loadFacts } from '../core/facts.ts';
+import { audit, loadRuleSet } from '../core/rules-audit.ts';
+import { readRulesState } from '../core/rules-state.ts';
+import { rulesStanding } from '../core/rules-gate.ts';
+import { indexTree, headCommit, git } from '../core/git.ts';
+import { readDiff } from '../core/diff.ts';
+import { runGates, type Violation } from '../core/check.ts';
+import { effective, recordsFor } from '../core/review-store.ts';
+import { writeTrailer, parseTrailer } from '../core/trailer.ts';
+import { projectRoot } from './common.ts';
+
+export interface CheckArgs { staged?: boolean; range?: boolean; base?: string; hook?: boolean; strict?: boolean; commitMsg?: string }
+
+const line = (v: Violation): string => `${v.severity === 'blocking' ? 'FAIL' : 'WARN'}  ${v.file}:${v.line} ${v.gate} — ${v.rule}: ${v.message}`;
+
+/** `rulesmith check`: the commit gate. Audit, then the gates on the diff, then the review record bound to the tree. */
+export function runCheck(ctx: Ctx, args: CheckArgs): Result {
+  const root = projectRoot(ctx);
+  if (args.commitMsg) return runCommitMsg(root, args.commitMsg);
+  if (!args.staged && !args.range) throw new RulesmithError('E-USAGE-SCOPE', 'check needs a scope', 'rulesmith check --staged | --range <base>', EXIT.USAGE);
+  const cfg = readConfig(root);
+  const facts = loadFacts(ctx.kitRoot);
+  const st = readRulesState(root);
+  const rs = loadRuleSet(root, cfg, facts, st.domains);
+
+  const failed = audit(rs).filter((c) => c.status === 'fail');
+  if (failed.length) {
+    return {
+      title: 'rulesmith check',
+      steps: failed.map((c) => `FAIL  ${c.id} — ${c.detail}`),
+      result: `the rule set fails its own audit (${failed.map((c) => c.id).join(', ')}): the gate cannot run on rules that do not hold`,
+      next: 'fix the rule files, then run rulesmith audit',
+      data: { audit: failed.map((c) => ({ id: c.id, offenders: c.offenders })) },
+      exit: EXIT.CHECK_FAILED,
+    };
+  }
+  const standing = rulesStanding(ctx.kitRoot, root);
+  if (standing !== 'approved' && standing !== 'waived') {
+    return {
+      title: 'rulesmith check',
+      result: standing === 'changed' ? 'a rule file changed after approval: the rule set needs a new approval' : 'the rule set was never approved',
+      next: 'ask the owner to run `rulesmith approve --by "<name>"` in their own terminal',
+      data: { standing }, exit: EXIT.HUMAN_DECISION,
+    };
+  }
+
+  const diff = readDiff(root, args.staged ? 'staged' : 'range', args.base);
+  if (args.staged && diff.files.length === 0) {
+    return { title: 'rulesmith check', result: 'nothing is staged', data: { violations: [] }, exit: EXIT.OK };
+  }
+  const violations = runGates(rs.gates, diff, root);
+  const blocking = violations.filter((v) => v.severity === 'blocking');
+  const warnings = violations.filter((v) => v.severity === 'warn');
+  const steps = [...blocking, ...warnings].map(line);
+
+  if (blocking.length || (args.strict && warnings.length)) {
+    return {
+      title: 'rulesmith check', steps,
+      result: `${blocking.length} blocking gate violation(s)${args.strict && warnings.length ? `, ${warnings.length} warning(s) under --strict` : ''}`,
+      next: 'fix the listed lines, then stage again',
+      data: { violations, strict: Boolean(args.strict) }, exit: EXIT.CHECK_FAILED,
+    };
+  }
+
+  if (!args.staged) {
+    return {
+      title: 'rulesmith check', steps,
+      result: `${rs.gates.length} gate(s) pass over ${diff.files.length} file(s) since ${diff.base ?? 'the root commit'}`,
+      data: { violations, base: diff.base }, exit: EXIT.OK,
+    };
+  }
+
+  const tree = indexTree(root);
+  const record = effective(recordsFor(root, 'staged', tree));
+  if (!record || record.result !== 'clean') {
+    return {
+      title: 'rulesmith check', steps: [...steps, `REVIEW  ${record ? `${record.result} by ${record.reviewer}` : 'no record for this tree'}`],
+      result: record ? `the review of this tree is ${record.result}` : 'no reviewer has read this tree',
+      next: 'rulesmith review context --staged, then rulesmith review submit --staged',
+      data: { violations, review: record?.result ?? null, tree }, exit: EXIT.HUMAN_DECISION,
+    };
+  }
+  return {
+    title: 'rulesmith check', steps,
+    result: `the staged tree passes: ${rs.gates.length} gate(s), reviewed clean by ${record.reviewer}`,
+    data: { violations, review: 'clean', tree }, exit: EXIT.OK,
+  };
+}
+
+/** `rulesmith check --commit-msg <file>`: append the durable trailer when the tree has a clean review. */
+function runCommitMsg(root: string, file: string): Result {
+  const tree = indexTree(root);
+  const record = effective(recordsFor(root, 'staged', tree));
+  if (record?.result === 'clean') {
+    const changed = writeTrailer(file, record.reviewer, tree);
+    return {
+      title: 'rulesmith check --commit-msg',
+      result: changed ? `Rulesmith-Reviewed trailer written (${record.reviewer}).` : 'the trailer was already there',
+      data: { reviewer: record.reviewer, tree }, exit: EXIT.OK,
+    };
+  }
+  // A message-only amend: the tree is already committed and carries its trailer.
+  const head = headCommit(root);
+  const headTree = head ? git(root, ['rev-parse', 'HEAD^{tree}'], { allowFail: true }) : '';
+  const headMsg = head ? git(root, ['log', '-1', '--format=%B'], { allowFail: true }) : '';
+  if (head && headTree === tree && parseTrailer(headMsg)) {
+    return { title: 'rulesmith check --commit-msg', result: 'the tree is unchanged and already carries its trailer (message-only amend)', exit: EXIT.OK };
+  }
+  return {
+    title: 'rulesmith check --commit-msg',
+    result: 'no clean review record for this tree: the commit would carry no durable trace',
+    next: 'rulesmith review context --staged, then rulesmith review submit --staged',
+    data: { tree, review: record?.result ?? null }, exit: EXIT.HUMAN_DECISION,
+  };
+}

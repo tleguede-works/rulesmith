@@ -1,0 +1,108 @@
+import path from 'node:path';
+import { RulesmithError, EXIT } from "../core/output.js";
+import { readConfig } from "../core/config.js";
+import { loadFacts } from "../core/facts.js";
+import { loadRuleSet } from "../core/rules-audit.js";
+import { readRulesState } from "../core/rules-state.js";
+import { indexTree } from "../core/git.js";
+import { contentAfter, patchOf, readDiff } from "../core/diff.js";
+import { evaluateReview, saveReview, nextAttempt } from "../core/review-store.js";
+import { sha256 } from "../core/fsx.js";
+import { projectRoot, stdin } from "./common.js";
+/** The identifier a record binds to: the staged tree, or the patch of a range. */
+function targetHash(root, scope, base) {
+    return scope === 'staged' ? indexTree(root) : sha256(patchOf(root, 'range', base));
+}
+function load(ctx) {
+    const root = projectRoot(ctx);
+    const cfg = readConfig(root);
+    const facts = loadFacts(ctx.kitRoot);
+    const rs = loadRuleSet(root, cfg, facts, readRulesState(root).domains);
+    return { root, facts, rs };
+}
+/** The rule files a reviewer needs for these changed paths: by name first, the whole set when nothing matches. */
+function ruleFilesFor(rs, files) {
+    const tokens = new Set(files.flatMap((f) => f.toLowerCase().split(/[^a-z0-9]+/)).filter((w) => w.length >= 4));
+    const hits = [...rs.ruleFiles.keys()].filter((f) => {
+        const name = path.posix.basename(f, '.md').toLowerCase();
+        return [...tokens].some((t) => name.includes(t) || t.includes(name));
+    });
+    return hits.length ? hits : [...rs.ruleFiles.keys()];
+}
+/** `rulesmith review context`: the bounded bundle a reviewer reads. */
+export function runReviewContext(ctx, args) {
+    if (!args.staged && !args.range)
+        throw new RulesmithError('E-USAGE-SCOPE', 'review context needs a scope', 'rulesmith review context --staged | --range <base>', EXIT.USAGE);
+    const { root, rs } = load(ctx);
+    const diff = readDiff(root, args.staged ? 'staged' : 'range', args.base);
+    if (!diff.files.length)
+        throw new RulesmithError('E-REVIEW-EMPTY', 'nothing is staged', 'stage the change first', EXIT.CHECK_FAILED);
+    const hash = targetHash(root, diff.scope, diff.base);
+    const chosen = ruleFilesFor(rs, diff.files.map((f) => f.path));
+    const bundle = [
+        `# Rules review · ${args.staged ? 'staged' : 'range'} · ${hash.replace('sha256:', '').slice(0, 12)}`,
+        '',
+        `Tree hash: ${hash}`,
+        '',
+        '## Changed files',
+        ...diff.files.map((f) => `- ${f.path} (${f.status})`),
+        '',
+        '## Rule files that govern these areas',
+        ...chosen.flatMap((f) => [`### ${f}`, '', rs.ruleFiles.get(f) ?? '', '']),
+        ...(rs.entryPath ? ['## Entry file', '', `### ${rs.entryPath}`, '', rs.entryText, ''] : []),
+        '## Patch',
+        '', '```diff', patchOf(root, diff.scope, diff.base), '```', '',
+        '## Content after the change',
+        ...diff.files.filter((f) => f.status !== 'D').flatMap((f) => [`### ${f.path}`, '', '````', contentAfter(root, diff.scope, f.path) ?? '', '````', '']),
+        '## What to do',
+        '',
+        'Read every changed file in full. For each applicable rule, find the evidence in the diff. Submit with',
+        '`rulesmith review submit --staged` (or `--range <base>`), the JSON on standard input:',
+        '',
+        '```json',
+        JSON.stringify({ reviewer: 'rules-reviewer', model: '<model id>', findings: [{ file: 'src/a.ts', line: 1, severity: 'blocking', rule: 'coding-standards.md §Types', message: '<what breaks it>' }], areas_read: [{ file: 'src/a.ts', lines: '1-40' }], unreadable_without: [] }, null, 2),
+        '```',
+        '',
+    ].join('\n');
+    return {
+        title: 'rulesmith review context', result: bundle,
+        data: { hash, files: diff.files.map((f) => f.path), rules: chosen }, exit: EXIT.OK,
+    };
+}
+/** `rulesmith review submit`: validate the verdict against the diff and record it. */
+export function runReviewSubmit(ctx, args) {
+    if (!args.staged && !args.range)
+        throw new RulesmithError('E-USAGE-SCOPE', 'review submit needs a scope', 'rulesmith review submit --staged < review.json', EXIT.USAGE);
+    const { root, facts, rs } = load(ctx);
+    const diff = readDiff(root, args.staged ? 'staged' : 'range', args.base);
+    if (!diff.files.length)
+        throw new RulesmithError('E-REVIEW-EMPTY', 'nothing is staged', 'stage the change first', EXIT.CHECK_FAILED);
+    let input;
+    try {
+        input = JSON.parse(stdin(ctx));
+    }
+    catch (e) {
+        throw new RulesmithError('E-REVIEW-JSON', `standard input is not JSON: ${e.message}`, 'send {"reviewer","findings":[],"areas_read":[]}', EXIT.USAGE);
+    }
+    const target = args.staged ? 'staged' : 'range';
+    const hash = targetHash(root, diff.scope, diff.base);
+    const { record, problems } = evaluateReview(input, {
+        root, facts, rs, target, hash, changedFiles: diff.files.map((f) => f.path),
+        lineCount: (file) => { const t = contentAfter(root, diff.scope, file); return t === null ? null : t.split('\n').length; },
+        now: ctx.now(), attempt: nextAttempt(root, target, hash),
+    });
+    if (!record)
+        throw new RulesmithError('E-REVIEW-INVALID', `the review is not accepted: ${problems[0]}`, 'fix the citations and submit again', EXIT.CHECK_FAILED);
+    const file = saveReview(root, record);
+    const notes = problems.map((p) => `NOTE  ${p}`);
+    return {
+        title: 'rulesmith review submit',
+        steps: [...record.findings.map((f) => `${f.severity === 'blocking' ? 'FAIL' : 'NOTE'}  ${f.file}:${f.line} ${f.rule}: ${f.message}`), ...notes],
+        result: record.result === 'clean'
+            ? `Review of the ${target} tree recorded as clean (${file}).`
+            : `Review of the ${target} tree recorded as ${record.result} (${file})${notes.length ? `: ${problems[0]}` : ''}.`,
+        next: record.result === 'clean' ? 'git commit (the gate now passes)' : 'fix what the review lists, stage again, and review the new tree',
+        data: { result: record.result, hash, reviewer: record.reviewer, findings: record.findings.length },
+        exit: record.result === 'clean' ? EXIT.OK : EXIT.CHECK_FAILED,
+    };
+}

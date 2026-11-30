@@ -1,0 +1,4 @@
+# Review records: the severities a finding may carry, and the verdict ranking.
+severities: [blocking, non-blocking]
+# A record for another tree hash is ignored; the standing result is the worst of the latest record per reviewer.
+rank: [clean, incomplete, blocking, blocked]
