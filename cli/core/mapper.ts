@@ -52,9 +52,14 @@ const slugOf = (p: string): string => p.replace(/[^A-Za-z0-9]+/g, '-').replace(/
 export function buildMap(root: string): ProjectMap {
   const files = projectFiles(root);
   const mono = monorepoTool(root);
+  // A Flutter project's android/, ios/, web/… are generated platform scaffolding, not modules of their own:
+  // their build.gradle.kts would otherwise be read as a second project with its own commands.
+  const flutter = fs.existsSync(path.join(root, 'pubspec.yaml'));
+  const platform = new Set(['android', 'ios', 'web', 'linux', 'macos', 'windows']);
   const dirs = new Map<string, string[]>();
   for (const f of files) {
     const base = path.posix.basename(f);
+    if (flutter && platform.has(f.split('/')[0])) continue;
     if (MANIFESTS.includes(base) && f.split('/').length <= 5 && !f.split('/').slice(0, -1).some((seg) => NOT_MODULES.has(seg))) {
       const dir = path.posix.dirname(f);
       dirs.set(dir, [...(dirs.get(dir) ?? []), base]);
