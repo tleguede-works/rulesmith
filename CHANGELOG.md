@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.2
+
+- Fix: the npm package now ships `src/`. The audit reads its thresholds, accepted headings
+  and wording lists from `src/facts/*.yaml`; an installed copy had none, so the file ceiling
+  printed `NaN` and the `Definition of done` check failed on every project. A test now
+  asserts `src/facts` is in the packed files.
+
 ## 0.1.1
 
 - `rulesmith map`: a Flutter project maps one module, not its `android/` and `ios/`
