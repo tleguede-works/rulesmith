@@ -1,7 +1,7 @@
 {
   "name": "rulesmith",
   "displayName": "Rulesmith",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Project rule sets for coding agents: generate them, audit them, and block a commit until the change respects them.",
   "author": {
     "name": "Thibaut Leguede",
