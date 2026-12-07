@@ -1,6 +1,7 @@
 // Machine-readable gates: the optional `gates:` block of a rule file. Parsing and structural validation live here;
 // running them against a diff lives in check.ts.
 import { parseYaml } from './yaml.ts';
+import { globToRegExp } from './glob.ts';
 
 export const GATE_KINDS = ['forbid', 'forbid-import', 'require-import', 'max-lines', 'no-files'] as const;
 export type GateKind = (typeof GATE_KINDS)[number];
@@ -21,6 +22,8 @@ export interface Gate {
   file: string;
   /** Line of the `gates:` key, for a report that points at the source. */
   line: number;
+  /** Paths this gate does not apply to. A reason is recommended and audited. */
+  exclude: { path: string; reason?: string }[];
 }
 
 export interface ParsedGates { gates: Gate[]; problems: string[] }
@@ -81,7 +84,18 @@ export function parseGates(files: Map<string, string>): ParsedGates {
         if (!rule) { problems.push(`${at} (${id}): a gate names the rule it enforces ("file.md §Section")`); return; }
         const on = typeof raw.on === 'string' ? raw.on.trim() : '';
         if (!on) { problems.push(`${at} (${id}): a gate needs a glob in "on"`); return; }
-        gates.push({ id, rule, on, severity, kind, arg: kind === 'max-lines' ? Number(arg) : String(arg), file, line: block.line });
+        const exclude: { path: string; reason?: string }[] = [];
+        if (raw.exclude !== undefined) {
+          const items = Array.isArray(raw.exclude) ? raw.exclude : [raw.exclude];
+          for (const item of items) {
+            const path = typeof item === 'string' ? item.trim() : isObj(item) ? String(item.path ?? '').trim() : '';
+            const reason = isObj(item) && typeof item.reason === 'string' && item.reason.trim() ? item.reason.trim() : undefined;
+            if (!path) { problems.push(`${at} (${id}): exclude takes a glob or { path, reason }`); continue; }
+            try { globToRegExp(path); } catch (e) { problems.push(`${at} (${id}): exclude glob does not compile: ${(e as Error).message}`); continue; }
+            exclude.push({ path, ...(reason ? { reason } : {}) });
+          }
+        }
+        gates.push({ id, rule, on, severity, kind, arg: kind === 'max-lines' ? Number(arg) : String(arg), file, line: block.line, exclude });
       });
     }
   }

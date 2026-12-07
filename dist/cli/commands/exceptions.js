@@ -1,0 +1,47 @@
+import { EXIT } from "../core/output.js";
+import { readConfig, exceptionsHash, gateExceptions, normalizeExceptionList } from "../core/config.js";
+import { loadFacts } from "../core/facts.js";
+import { audit, loadRuleSet } from "../core/rules-audit.js";
+import { readRulesState, readLock, hashRuleSet } from "../core/rules-state.js";
+import { projectRoot } from "./common.js";
+/** `rulesmith exceptions [--check]`: every review and gate exception, its reason, and whether it is approved. */
+export function runExceptions(ctx, args = {}) {
+    const root = projectRoot(ctx);
+    const cfg = readConfig(root);
+    const facts = loadFacts(ctx.kitRoot);
+    const rs = loadRuleSet(root, cfg, facts, readRulesState(root).domains);
+    const rows = [];
+    for (const e of normalizeExceptionList(cfg.review_exempt))
+        rows.push({ kind: 'REVIEW', path: e.path, ...(e.reason ? { reason: e.reason } : {}), source: 'review_exempt' });
+    for (const e of normalizeExceptionList(cfg.exceptions?.review))
+        rows.push({ kind: 'REVIEW', path: e.path, ...(e.reason ? { reason: e.reason } : {}), source: 'exceptions.review' });
+    for (const e of gateExceptions(cfg))
+        rows.push({ kind: 'GATE', gate: e.gate, path: e.path, ...(e.reason ? { reason: e.reason } : {}), source: 'exceptions.gates' });
+    for (const g of rs.gates)
+        for (const e of g.exclude)
+            rows.push({ kind: 'GATE', gate: g.id, path: e.path, ...(e.reason ? { reason: e.reason } : {}), source: `${g.file}:${g.line}` });
+    const lock = readLock(root);
+    const approved = !!lock && JSON.stringify(hashRuleSet(rs.ruleFiles, rs.entryText, exceptionsHash(cfg))) === JSON.stringify(lock.files);
+    const check = audit(rs).find((c) => c.id === 'exceptions');
+    const issues = [
+        ...(check?.status === 'fail' ? check.offenders : []),
+        ...(approved ? [] : ['the rule set or its exceptions changed after approval: run rulesmith approve']),
+    ];
+    const warnings = rows.filter((r) => !r.reason && r.source === 'review_exempt').map((r) => `review_exempt "${r.path}" has no reason`);
+    const steps = [
+        ...rows.map((r) => `${r.kind.padEnd(6)} ${r.gate ? `${r.gate} ` : ''}${r.path}${r.reason ? ` — ${r.reason}` : ''} [${r.source}]`),
+        ...issues.map((i) => `FAIL  ${i}`),
+        ...warnings.map((w) => `WARN  ${w}`),
+    ];
+    const failed = args.check ? issues.length > 0 || (args.strict && warnings.length > 0) : false;
+    return {
+        title: 'rulesmith exceptions',
+        steps,
+        result: rows.length
+            ? `${rows.length} exception(s)${issues.length ? `, ${issues.length} issue(s)` : ''}${warnings.length ? `, ${warnings.length} warning(s)` : ''}`
+            : issues.length ? 'no exception, but the approval is not current' : 'no exception',
+        next: issues.length ? 'fix the exceptions, then run rulesmith approve --by "<name>"' : 'rulesmith status',
+        data: { rows, approved, issues, warnings },
+        exit: failed ? EXIT.CHECK_FAILED : EXIT.OK,
+    };
+}

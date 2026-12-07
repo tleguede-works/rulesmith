@@ -12,11 +12,11 @@ const gateYaml = (lines: string[]): string => ['gates:', ...lines].join('\n');
 const moreGates = (d: string, yaml: string): void =>
   edit(d, '.rulesmith/rules/quality-gates.md', (s) => `${s}\n## More gates\n\n\`\`\`yaml\n${yaml}\n\`\`\`\n`);
 
-test('witness: a clean wired rule set passes all thirteen checks', async () => {
+test('witness: a clean wired rule set passes all fourteen checks', async () => {
   const d = await witness();
   const r = await cli(['audit', '--json'], d);
   assert.equal(r.code, 0, JSON.stringify(r.json.data.checks.filter((c: any) => c.status !== 'pass')));
-  assert.equal(r.json.data.checks.length, 13);
+  assert.equal(r.json.data.checks.length, 14);
   assert.ok(r.json.data.checks.every((c: any) => c.status === 'pass'));
 });
 
@@ -49,6 +49,10 @@ const mutations: [string, string, (d: string) => void][] = [
   ['gates-resolve', 'two gates share an id', (d) => moreGates(d, gateYaml(['  - id: no-any', '    rule: quality-gates.md §Limits', '    on: "src/**/*.ts"', '    forbid: x']))],
   ['gates-resolve', 'a forbid regex does not compile', (d) => moreGates(d, gateYaml(['  - id: g2', '    rule: quality-gates.md §Limits', '    on: "src/**/*.ts"', "    forbid: '['"]))],
   ['gates-resolve', 'a gate names two kinds', (d) => moreGates(d, gateYaml(['  - id: g3', '    rule: quality-gates.md §Limits', '    on: "src/**/*.ts"', '    forbid: x', '    max-lines: 10']))],
+  ['exceptions', 'a broad review exception', (d) => edit(d, '.rulesmith/config.yaml', (s) => `${s.trimEnd()}\nexceptions:\n  review:\n    - path: "**/*"\n      reason: "all"\n`)],
+  ['exceptions', 'a gate exclusion without a reason', (d) => moreGates(d, gateYaml(['  - id: g4', '    rule: quality-gates.md §Limits', '    on: "src/**/*.ts"', '    forbid: x', '    exclude: ["src/app.ts"]']))],
+  ['exceptions', 'an unknown gate exception', (d) => edit(d, '.rulesmith/config.yaml', (s) => `${s.trimEnd()}\nexceptions:\n  gates:\n    - gate: ghost\n      path: "src/app.ts"\n      reason: "nope"\n`)],
+  ['exceptions', 'a control path', (d) => edit(d, '.rulesmith/config.yaml', (s) => `${s.trimEnd()}\nexceptions:\n  review:\n    - path: ".opencode/agents/**"\n      reason: "reviewer itself"\n`)],
 ];
 for (const [check, name, mutate] of mutations) {
   test(`${check} fails on: ${name}`, async () => {

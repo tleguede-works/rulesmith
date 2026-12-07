@@ -98,6 +98,7 @@ test('a config exemption keeps generated files out of the review, and the record
   const d = await gated();
   const cfg = read(d, '.rulesmith/config.yaml');
   put(d, '.rulesmith/config.yaml', `${cfg.trimEnd()}\nreview_exempt: [docs/**]\n`);
+  assert.equal((await cli(['approve', '--by', 'Owner'], d, yes)).code, 0, 'the exception is approved with the rule set');
   const { execFileSync } = await import('node:child_process');
   put(d, 'docs/design/screen.html', '<html></html>\n');
   put(d, 'src/app.ts', 'export const x: number = 1;\n');
@@ -121,6 +122,7 @@ test('a change whose files are all review-exempt can be recorded clean', async (
   const d = await gated();
   const cfg = read(d, '.rulesmith/config.yaml');
   put(d, '.rulesmith/config.yaml', `${cfg.trimEnd()}\nreview_exempt: [docs/**]\n`);
+  assert.equal((await cli(['approve', '--by', 'Owner'], d, yes)).code, 0, 'the exception is approved with the rule set');
   put(d, 'docs/design/screen.html', '<html></html>\n');
   const { execFileSync } = await import('node:child_process');
   execFileSync('git', ['add', 'docs/design/screen.html'], { cwd: d });

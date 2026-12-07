@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.2.0
+
+- Gate exceptions: a `gates:` block accepts `exclude:` (a glob or `{ path, reason }`)
+  for every gate kind. A project can also list named gate exceptions under
+  `exceptions.gates` in `.rulesmith/config.yaml`. Exempt files are reported by
+  `check` and `verify`; they are never skipped silently.
+- Review exceptions: `exceptions.review` and the legacy `review_exempt` accept
+  `{ path, reason }`. A reason is required for the new form. The normalized exception
+  block enters the approval lock, so changing it requires `rulesmith approve`.
+- `rulesmith exceptions [--check] [--strict]` lists review and gate exemptions, their
+  reason and source, and whether the current approval covers them.
+- The audit gains a fourteenth check, `exceptions`: it refuses universal patterns, control
+  paths, gate exclusions that cover every file the gate governs, unknown gate ids, and new
+  exceptions without a reason.
+- The guard protects `.rulesmith/config.yaml`, `.rulesmith/rules/`,
+  `.rulesmith/project/decisions/`, the generated OpenCode reviewer/command and the Claude
+  agent/command/wrapper.
+- Git hooks prefer the recorded `.rulesmith/local/cli` before the `rulesmith` on PATH, so a
+  hook and the CLI that wrote the lock are the same version.
+
 ## 0.1.3
 
 - `doctor`: `hook install` and `sync` record `.rulesmith/local/cli` on a fresh clone; the

@@ -1,6 +1,6 @@
 import type { Ctx } from '../core/context.ts';
 import { EXIT, type Result } from '../core/output.ts';
-import { readConfig } from '../core/config.ts';
+import { readConfig, gateExceptions } from '../core/config.ts';
 import { loadFacts } from '../core/facts.ts';
 import { audit, loadRuleSet } from '../core/rules-audit.ts';
 import { readRulesState } from '../core/rules-state.ts';
@@ -43,7 +43,7 @@ export function runVerify(ctx: Ctx, args: { base?: string }): Result {
   }
 
   const diff = readDiff(root, 'range', args.base);
-  const violations: Violation[] = runGates(rs.gates, diff, root);
+  const { violations, exemptions } = runGates(rs.gates, diff, root, gateExceptions(cfg));
   for (const v of violations.filter((x) => x.severity === 'blocking')) failures.push(`${v.file}:${v.line} ${v.gate}: ${v.rule}`);
 
   const commits = commitsIn(root, diff.base);
@@ -63,8 +63,8 @@ export function runVerify(ctx: Ctx, args: { base?: string }): Result {
     ],
     result: failures.length
       ? `${failures.length} failure(s) on the checked-out tree`
-      : `${commits.length} commit(s) carry their trailer, ${rs.gates.length} gate(s) pass over ${diff.files.length} file(s), the audit is green`,
-    data: { failures, commits: commits.length, base: diff.base, audit: failedChecks.map((c) => c.id) },
+      : `${commits.length} commit(s) carry their trailer, ${rs.gates.length} gate(s) pass over ${diff.files.length} file(s)${exemptions.length ? `, ${exemptions.length} exempt file(s)` : ''}, the audit is green`,
+    data: { failures, commits: commits.length, base: diff.base, audit: failedChecks.map((c) => c.id), exemptions },
     exit: failures.length ? EXIT.CHECK_FAILED : EXIT.OK,
   };
 }

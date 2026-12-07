@@ -1,5 +1,5 @@
 import { EXIT } from "../core/output.js";
-import { readConfig } from "../core/config.js";
+import { readConfig, gateExceptions } from "../core/config.js";
 import { loadFacts } from "../core/facts.js";
 import { audit, loadRuleSet } from "../core/rules-audit.js";
 import { readRulesState } from "../core/rules-state.js";
@@ -37,7 +37,7 @@ export function runVerify(ctx, args) {
         failures.push(`the generated tool files or wiring drift: ${drift || sync.result} (run rulesmith sync)`);
     }
     const diff = readDiff(root, 'range', args.base);
-    const violations = runGates(rs.gates, diff, root);
+    const { violations, exemptions } = runGates(rs.gates, diff, root, gateExceptions(cfg));
     for (const v of violations.filter((x) => x.severity === 'blocking'))
         failures.push(`${v.file}:${v.line} ${v.gate}: ${v.rule}`);
     const commits = commitsIn(root, diff.base);
@@ -58,8 +58,8 @@ export function runVerify(ctx, args) {
         ],
         result: failures.length
             ? `${failures.length} failure(s) on the checked-out tree`
-            : `${commits.length} commit(s) carry their trailer, ${rs.gates.length} gate(s) pass over ${diff.files.length} file(s), the audit is green`,
-        data: { failures, commits: commits.length, base: diff.base, audit: failedChecks.map((c) => c.id) },
+            : `${commits.length} commit(s) carry their trailer, ${rs.gates.length} gate(s) pass over ${diff.files.length} file(s)${exemptions.length ? `, ${exemptions.length} exempt file(s)` : ''}, the audit is green`,
+        data: { failures, commits: commits.length, base: diff.base, audit: failedChecks.map((c) => c.id), exemptions },
         exit: failures.length ? EXIT.CHECK_FAILED : EXIT.OK,
     };
 }

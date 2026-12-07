@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { EXIT } from "../core/output.js";
-import { readConfig } from "../core/config.js";
+import { readConfig, exceptionsHash } from "../core/config.js";
 import { loadFacts } from "../core/facts.js";
 import { audit, loadRuleSet } from "../core/rules-audit.js";
 import { readRulesState, readLock, hashRuleSet } from "../core/rules-state.js";
@@ -68,7 +68,7 @@ export function runDoctor(ctx, args = {}) {
         check(!failed.length, `the audit passes (${rs.ruleFiles.size} rule files, ${rs.gates.length} gates)`, `the audit fails: ${failed.map((c) => c.id).join(', ')}`);
         const lock = readLock(root);
         if (lock)
-            approval = JSON.stringify(hashRuleSet(rs.ruleFiles, rs.entryText)) === JSON.stringify(lock.files) ? 'approved' : 'changed';
+            approval = JSON.stringify(hashRuleSet(rs.ruleFiles, rs.entryText, exceptionsHash(rs.cfg))) === JSON.stringify(lock.files) ? 'approved' : 'changed';
         check(approval === 'approved', 'the rule set is approved and unchanged', `the rule set is ${approval}: the owner runs rulesmith approve --by "<name>"`);
         const tool = cfg.tool ?? 'opencode';
         const hasAgent = (t) => fs.existsSync(path.join(root, AGENT[t]));

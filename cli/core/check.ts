@@ -3,6 +3,7 @@
 import type { AddedLine, Diff } from './diff.ts';
 import { contentAfter } from './diff.ts';
 import type { Gate } from './gates.ts';
+import type { GateException } from './config.ts';
 import { globToRegExp } from './glob.ts';
 
 export interface Violation {
@@ -12,6 +13,20 @@ export interface Violation {
   line: number;
   severity: 'blocking' | 'warn';
   message: string;
+}
+
+export interface GateExemption {
+  gate: string;
+  rule: string;
+  file: string;
+  pattern: string;
+  reason?: string;
+  source: 'rule' | 'config';
+}
+
+export interface GateRun {
+  violations: Violation[];
+  exemptions: GateExemption[];
 }
 
 const escape = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -27,14 +42,24 @@ export function importsModule(line: string, module: string): boolean {
 const lineCount = (text: string): number => text.replace(/\n$/, '').split('\n').length;
 
 /** Every violation of the gates that govern a changed file. `warn` gates are reported, the caller decides. */
-export function runGates(gates: Gate[], diff: Diff, root: string): Violation[] {
-  const out: Violation[] = [];
+export function runGates(gates: Gate[], diff: Diff, root: string, configExceptions: GateException[] = []): GateRun {
+  const violations: Violation[] = [];
+  const exemptions: GateExemption[] = [];
   for (const g of gates) {
     const glob = globToRegExp(g.on);
-    const files = diff.files.filter((f) => f.status !== 'D' && glob.test(f.path));
+    const effective = [
+      ...g.exclude.map((e) => ({ ...e, source: 'rule' as const })),
+      ...configExceptions.filter((e) => e.gate === g.id).map((e) => ({ ...e, source: 'config' as const })),
+    ];
+    const files = diff.files.filter((f) => f.status !== 'D' && glob.test(f.path)).filter((f) => {
+      const hit = effective.find((e) => globToRegExp(e.path).test(f.path));
+      if (!hit) return true;
+      exemptions.push({ gate: g.id, rule: g.rule, file: f.path, pattern: hit.path, ...(hit.reason ? { reason: hit.reason } : {}), source: hit.source });
+      return false;
+    });
     if (!files.length) continue;
     const push = (file: string, line: number, message: string): void => {
-      out.push({ gate: g.id, rule: g.rule, file, line, severity: g.severity, message });
+      violations.push({ gate: g.id, rule: g.rule, file, line, severity: g.severity, message });
     };
     if (g.kind === 'no-files') { for (const f of files) push(f.path, 1, `the rules refuse a file matching ${g.on}`); continue; }
     for (const f of files) {
@@ -60,5 +85,5 @@ export function runGates(gates: Gate[], diff: Diff, root: string): Violation[] {
       if (g.kind === 'require-import' && !hit) push(f.path, 1, `the rules require an import of ${mod}`);
     }
   }
-  return out;
+  return { violations, exemptions };
 }

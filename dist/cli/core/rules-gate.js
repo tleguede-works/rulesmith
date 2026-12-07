@@ -1,7 +1,7 @@
 // The rule set as a standing: approved and unchanged, waived by the owner, changed after its approval, or never approved.
 import fs from 'node:fs';
 import path from 'node:path';
-import { readConfig } from "./config.js";
+import { readConfig, exceptionsHash } from "./config.js";
 import { loadFacts } from "./facts.js";
 import { loadRuleSet } from "./rules-audit.js";
 import { readLock, readRulesState, hashRuleSet } from "./rules-state.js";
@@ -19,12 +19,12 @@ export function rulesStanding(kitRoot, root) {
         return 'none';
     const st = readRulesState(root);
     const rs = loadRuleSet(root, readConfig(root), loadFacts(kitRoot), st.domains);
-    return JSON.stringify(hashRuleSet(rs.ruleFiles, rs.entryText)) === JSON.stringify(lock.files) ? 'approved' : 'changed';
+    return JSON.stringify(hashRuleSet(rs.ruleFiles, rs.entryText, exceptionsHash(rs.cfg))) === JSON.stringify(lock.files) ? 'approved' : 'changed';
 }
 export const rulesOk = (s) => s === 'approved' || s === 'waived';
 /** What a reviewer of the rule set binds to: the hash of every rule file and of the entry file outside the managed block. */
 export function ruleSetHash(kitRoot, root) {
     const rs = loadRuleSet(root, readConfig(root), loadFacts(kitRoot), readRulesState(root).domains);
-    const hashes = hashRuleSet(rs.ruleFiles, rs.entryText);
+    const hashes = hashRuleSet(rs.ruleFiles, rs.entryText, exceptionsHash(rs.cfg));
     return { hash: sha256(JSON.stringify(hashes)), files: Object.keys(hashes) };
 }

@@ -7,6 +7,8 @@ import { projectFiles } from "./mapper.js";
 import { ENTRY_FILE, RULES_DIR } from "./paths.js";
 import { decisionsDir } from "./rules-state.js";
 import { parseGates } from "./gates.js";
+import { gateExceptions, normalizeExceptionList } from "./config.js";
+import { globToRegExp } from "./glob.js";
 export { RULES_DIR };
 export const BLOCK_START = '<!-- rulesmith:start -->';
 export const BLOCK_END = '<!-- rulesmith:end -->';
@@ -385,6 +387,61 @@ function gatesResolve(r) {
     }
     return { id: 'gates-resolve', status: offenders.length ? 'fail' : 'pass', detail: offenders.length ? 'a gate points at nothing' : `${r.gates.length} gate(s) resolve to a rule section`, offenders };
 }
+const UNIVERSAL = /^(\*\*|\*|\*\*\/\*|\*\*\/\*\*)$/;
+const CONTROL = [/^\.rulesmith\//, /^\.git\//, /^\.opencode\/(agents|commands|plugins\/rulesmith-guard\.js)/, /^\.claude\//, /^\.env\.local$/];
+const isControl = (p) => CONTROL.some((re) => re.test(p));
+/** Exceptions are a controlled weakening: named, narrow, reasoned, and never over a control path. */
+function exceptions(r) {
+    const offenders = [];
+    const review = normalizeExceptionList(r.cfg.review_exempt);
+    const reviewNew = normalizeExceptionList(r.cfg.exceptions?.review);
+    const gates = gateExceptions(r.cfg);
+    const checkReview = (entry, where, requireReason) => {
+        if (UNIVERSAL.test(entry.path) || isControl(entry.path))
+            offenders.push(`${where} "${entry.path}" is too broad or targets a control path`);
+        if (requireReason && !entry.reason)
+            offenders.push(`${where} "${entry.path}" needs a reason`);
+        const glob = globToRegExp(entry.path);
+        if (r.files.size > 0 && [...r.files].every((f) => glob.test(f)))
+            offenders.push(`${where} "${entry.path}" exempts every project file`);
+    };
+    for (const e of review)
+        checkReview(e, 'review_exempt', false);
+    for (const e of reviewNew)
+        checkReview(e, 'exceptions.review', true);
+    for (const e of gates) {
+        if (!e.reason)
+            offenders.push(`exceptions.gates "${e.gate}" "${e.path}" needs a reason`);
+        const gate = r.gates.find((g) => g.id === e.gate);
+        if (!gate) {
+            offenders.push(`exceptions.gates names unknown gate "${e.gate}"`);
+            continue;
+        }
+        if (UNIVERSAL.test(e.path) || isControl(e.path))
+            offenders.push(`exceptions.gates "${e.gate}" "${e.path}" is too broad or targets a control path`);
+        const glob = globToRegExp(e.path);
+        const governed = [...r.files].filter((f) => globToRegExp(gate.on).test(f));
+        if (governed.length > 0 && governed.every((f) => glob.test(f)))
+            offenders.push(`exceptions.gates "${e.gate}" excludes every file the gate governs`);
+    }
+    for (const g of r.gates)
+        for (const e of g.exclude) {
+            if (!e.reason)
+                offenders.push(`${g.file}:${g.line} gate "${g.id}" exclude "${e.path}" needs a reason`);
+            if (UNIVERSAL.test(e.path) || isControl(e.path))
+                offenders.push(`${g.file}:${g.line} gate "${g.id}" exclude "${e.path}" is too broad or targets a control path`);
+            const glob = globToRegExp(e.path);
+            const governed = [...r.files].filter((f) => globToRegExp(g.on).test(f));
+            if (governed.length > 0 && governed.every((f) => glob.test(f)))
+                offenders.push(`${g.file}:${g.line} gate "${g.id}" exclude "${e.path}" excludes every file the gate governs`);
+        }
+    const total = review.length + reviewNew.length + gates.length + r.gates.reduce((n, g) => n + g.exclude.length, 0);
+    return {
+        id: 'exceptions', status: offenders.length ? 'fail' : 'pass',
+        detail: offenders.length ? 'an exception is broad, unreasoned, unknown or targets a control path' : total ? `${total} exception(s), all narrow and named` : 'no exception',
+        offenders: offenders.slice(0, 30),
+    };
+}
 export function audit(r) {
-    return [wiring, index, placeholders, crossRefs, thresholds, toolCoupling, contamination, clarity, gatesAreCommands, budget, domainSignals, ruleStatuses, gatesResolve].map((c) => c(r));
+    return [wiring, index, placeholders, crossRefs, thresholds, toolCoupling, contamination, clarity, gatesAreCommands, budget, domainSignals, ruleStatuses, gatesResolve, exceptions].map((c) => c(r));
 }

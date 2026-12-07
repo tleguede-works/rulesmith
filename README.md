@@ -53,7 +53,7 @@ OpenCode 2 `setup(ctx)` API and keeps a `server()` bridge for OpenCode 1.x.
 ```
 rulesmith init            # detect the stack and the commands, install the hooks
 # then ask the agent to run the rulesmith skill
-rulesmith audit           # 13 checks, a failure is a defect to fix
+rulesmith audit           # 14 checks, a failure is a defect to fix
 rulesmith status          # domains, questions, approval standing
 rulesmith approve --by "<your name>"   # owner only, in a terminal
 ```
@@ -71,12 +71,12 @@ rulesmith review submit --staged < review.json
 | Command | Purpose |
 |---|---|
 | `init`, `map`, `baseline` | detect the stack, the modules and the quality reference |
-| `audit`, `status`, `where` | the 13 checks, the standing, the rule file for an area |
+| `audit`, `status`, `where` | the 14 checks, the standing, the rule file for an area |
 | `domain`, `ask`, `questions`, `answer` | domain coverage and owner decisions (`D-NNN`) |
 | `wire`, `sync` | load the rule files in the target tool |
 | `approve`, `waive` | owner-only, terminal-only |
 | `check`, `review`, `hook`, `guard`, `verify` | the commit gate, the reviewer, the hooks, the CI entry point |
-| `doctor`, `help` | diagnose the machine, read the reference |
+| `doctor`, `exceptions`, `help` | diagnose the machine, list exceptions, read the reference |
 
 ## Exit codes
 
@@ -97,9 +97,15 @@ terminal.
 - The gate protects against a forgotten review or a broken rule, not a determined forger:
   a hand-typed `Rulesmith-Reviewed:` trailer is possible, and CI re-runs the gates
   regardless.
-- `review_exempt` in `.rulesmith/config.yaml` lists generated or vendored paths (a design
-  export, a lockfile) the reviewer does not read. The record still binds to the whole tree;
-  a change whose files are all exempt submits an empty `areas_read`.
+- Exceptions are explicit and approved with the rule set. A gate excludes paths in its own
+  `gates:` block, or the project names a gate under `exceptions.gates` in
+  `.rulesmith/config.yaml`; a review exemption lives under `exceptions.review` (or the legacy
+  `review_exempt`). `rulesmith exceptions` lists them, and the audit refuses universal
+  patterns, control paths, unknown gate ids and new exceptions without a reason. Changing
+  the exception block requires a new `rulesmith approve`.
+- `review_exempt` lists generated or vendored paths (a design export, a lockfile) the
+  reviewer does not read. The record still binds to the whole tree; a change whose files are
+  all exempt submits an empty `areas_read`.
 - A deleted file is reviewed from its old content and acknowledged with `lines: "0"`; a
   binary file is normally listed in `review_exempt`.
 - `approve` and `waive` refuse a non-interactive stdin, so an agent cannot approve its own

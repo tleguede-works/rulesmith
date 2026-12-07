@@ -8,7 +8,7 @@ export const COMMANDS = [
     { name: 'init', usage: 'init [--tool opencode|claude-code|both] [--profile owned|guest] [--build C] [--lint C] [--typecheck C] [--test C] [--no-input] | init --confirm', summary: 'Detect the stack and the commands, write .rulesmith/, install the commit gate. --confirm is the owner\'s, in a terminal.', group: 'start', flags: ['--tool', '--profile', '--language', '--name', '--build', '--lint', '--typecheck', '--test', '--confirm', '--no-input'], example: 'rulesmith init --tool opencode' },
     { name: 'map', usage: 'map [--check]', summary: 'Produce the project map (modules, commands, languages); --check fails when the manifests changed since.', group: 'start', flags: ['--check'] },
     { name: 'baseline', usage: 'baseline [--check | --update]', summary: 'Measure the quality reference; --check is the ratchet, --update the owner\'s re-measure.', group: 'start', flags: ['--check', '--update'] },
-    { name: 'audit', usage: 'audit', summary: 'The thirteen decided checks on the rule set. A failed check is a defect to fix, never a point to discuss.', group: 'rules' },
+    { name: 'audit', usage: 'audit', summary: 'The fourteen decided checks on the rule set. A failed check is a defect to fix, never a point to discuss.', group: 'rules' },
     { name: 'status', usage: 'status', summary: 'Where the rule set stands: domains, open questions, approval, and the next action.', group: 'rules' },
     { name: 'domain', usage: 'domain <name> --status covered|not-applicable|unknown-blocking [--reason "<signal>"]', summary: 'Record whether a domain applies to this project.', group: 'rules', flags: ['--status', '--reason'] },
     { name: 'ask', usage: 'ask --domain <name> --text "<question>" [--options "a|b"] [--recommended "<a>"]', summary: 'Record a question only the owner can answer.', group: 'rules', flags: ['--domain', '--text', '--options', '--recommended'] },
@@ -24,7 +24,8 @@ export const COMMANDS = [
     { name: 'guard', usage: 'guard', summary: 'One tool call as JSON on stdin, an allow or a block on stdout. Used by the agent hooks.', group: 'gate' },
     { name: 'verify', usage: 'verify [--base <ref>]', summary: 'The CI entry point: audit, gates over the range, and the review trailer of every commit.', group: 'gate', flags: ['--base'] },
     { name: 'sync', usage: 'sync [--tool opencode|claude-code|both] [--check]', summary: 'Regenerate the tool files (agent, command, guard); --check fails on drift.', group: 'gate', flags: ['--tool', '--check'] },
-    { name: 'doctor', usage: 'doctor', summary: 'Node, git, hooks, CLI path, wiring, agent, audit: what is installed and what drifted.', group: 'diagnose' },
+    { name: 'doctor', usage: 'doctor [--strict]', summary: 'Node, git, hooks, CLI path, wiring, agent, audit: what is installed and what drifted. Warnings fail only with --strict.', group: 'diagnose', flags: ['--strict'] },
+    { name: 'exceptions', usage: 'exceptions [--check] [--strict]', summary: 'List review and gate exceptions; --check fails on a broad, unreasoned, unknown or unapproved exception.', group: 'diagnose', flags: ['--check', '--strict'] },
     { name: 'help', usage: 'help [command]', summary: 'This screen, one command, or the markdown reference.', group: 'diagnose' },
 ];
 export const EXIT_TABLE = [

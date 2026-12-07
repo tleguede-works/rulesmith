@@ -15,6 +15,7 @@ import { runGuard } from './commands/guard.ts';
 import { runVerify } from './commands/verify.ts';
 import { runSync } from './commands/sync.ts';
 import { runDoctor } from './commands/doctor.ts';
+import { runExceptions } from './commands/exceptions.ts';
 
 export interface IO { out: (s: string) => void; err: (s: string) => void }
 
@@ -50,6 +51,7 @@ async function dispatch(ctx: Ctx, cmd: string, pos: string[], v: Values): Promis
     case 'verify': return runVerify(ctx, { base: v.base });
     case 'sync': return runSync(ctx, { tool: v.tool, check: v.check });
     case 'doctor': return runDoctor(ctx, { strict: v.strict });
+    case 'exceptions': return runExceptions(ctx, { check: v.check, strict: v.strict });
   }
   throw new RulesmithError('E-USAGE', `unknown command "${cmd}"`, `valid commands: ${COMMANDS.map((c) => c.name).join(', ')}`, EXIT.USAGE);
 }

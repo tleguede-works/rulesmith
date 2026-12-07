@@ -1,12 +1,34 @@
 // .rulesmith/config.yaml: commands, profile, tool, language. No command is assumed.
 import fs from 'node:fs';
 import { parseYaml, stringifyYaml } from "./yaml.js";
-import { readText, writeAtomic } from "./fsx.js";
+import { readText, writeAtomic, sha256 } from "./fsx.js";
 import { configPath } from "./paths.js";
 import { globToRegExp } from "./glob.js";
 import { RulesmithError, EXIT } from "./output.js";
+const cleanReason = (reason) => (typeof reason === 'string' && reason.trim() ? reason.trim() : undefined);
+/** Strings and `{ path, reason }` are accepted; blank paths are ignored. */
+export function normalizeExceptionList(list) {
+    return (list ?? [])
+        .map((entry) => (typeof entry === 'string' ? { path: entry } : { path: String(entry?.path ?? ''), reason: cleanReason(entry?.reason) }))
+        .filter((entry) => entry.path.trim() !== '')
+        .map((entry) => ({ path: entry.path.trim(), ...(entry.reason ? { reason: entry.reason } : {}) }));
+}
+export function reviewExceptions(c) {
+    return [...normalizeExceptionList(c.review_exempt), ...normalizeExceptionList(c.exceptions?.review)];
+}
+export function gateExceptions(c) {
+    return (c.exceptions?.gates ?? [])
+        .map((entry) => ({ gate: String(entry?.gate ?? '').trim(), path: String(entry?.path ?? '').trim(), reason: cleanReason(entry?.reason) }))
+        .filter((entry) => entry.gate !== '' && entry.path !== '')
+        .map((entry) => ({ gate: entry.gate, path: entry.path, ...(entry.reason ? { reason: entry.reason } : {}) }));
+}
+const stable = (list) => [...list].sort((a, b) => a.path.localeCompare(b.path) || (a.gate ?? '').localeCompare(b.gate ?? '') || (a.reason ?? '').localeCompare(b.reason ?? ''));
+/** The exception block as it enters the approval lock: changing it changes the rule-set standing. */
+export function exceptionsHash(c) {
+    return sha256(JSON.stringify({ review: stable(reviewExceptions(c)), gates: stable(gateExceptions(c)) }));
+}
 /** True when a changed path is exempt from the reviewer's per-file read. */
-export const reviewExempt = (c, p) => (c.review_exempt ?? []).some((g) => globToRegExp(g).test(p));
+export const reviewExempt = (c, p) => reviewExceptions(c).some((e) => globToRegExp(e.path).test(p));
 export function readConfig(root) {
     const p = configPath(root);
     if (!fs.existsSync(p))

@@ -1,6 +1,7 @@
 // Machine-readable gates: the optional `gates:` block of a rule file. Parsing and structural validation live here;
 // running them against a diff lives in check.ts.
 import { parseYaml } from "./yaml.js";
+import { globToRegExp } from "./glob.js";
 export const GATE_KINDS = ['forbid', 'forbid-import', 'require-import', 'max-lines', 'no-files'];
 export const GATE_SEVERITIES = ['blocking', 'warn'];
 /** Every fenced `yaml` block of a markdown file, with the line its fence opens on. */
@@ -111,7 +112,27 @@ export function parseGates(files) {
                     problems.push(`${at} (${id}): a gate needs a glob in "on"`);
                     return;
                 }
-                gates.push({ id, rule, on, severity, kind, arg: kind === 'max-lines' ? Number(arg) : String(arg), file, line: block.line });
+                const exclude = [];
+                if (raw.exclude !== undefined) {
+                    const items = Array.isArray(raw.exclude) ? raw.exclude : [raw.exclude];
+                    for (const item of items) {
+                        const path = typeof item === 'string' ? item.trim() : isObj(item) ? String(item.path ?? '').trim() : '';
+                        const reason = isObj(item) && typeof item.reason === 'string' && item.reason.trim() ? item.reason.trim() : undefined;
+                        if (!path) {
+                            problems.push(`${at} (${id}): exclude takes a glob or { path, reason }`);
+                            continue;
+                        }
+                        try {
+                            globToRegExp(path);
+                        }
+                        catch (e) {
+                            problems.push(`${at} (${id}): exclude glob does not compile: ${e.message}`);
+                            continue;
+                        }
+                        exclude.push({ path, ...(reason ? { reason } : {}) });
+                    }
+                }
+                gates.push({ id, rule, on, severity, kind, arg: kind === 'max-lines' ? Number(arg) : String(arg), file, line: block.line, exclude });
             });
         }
     }
