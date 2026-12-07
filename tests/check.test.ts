@@ -99,3 +99,25 @@ test('check --range runs the gates over a branch and needs no review record', as
   assert.equal(r.code, 1, r.out + r.err);
   assert.match(r.err, /no-any/);
 });
+
+test('a gate exclude and a config exception skip only the named gate, and are reported', async () => {
+  const d = await gated();
+  edit(d, '.rulesmith/rules/quality-gates.md', (s) => s.replace("    forbid: ': any'", "    forbid: ': any'\n    exclude:\n      - path: \"src/legacy.ts\"\n        reason: \"generated legacy file\""));
+  edit(d, '.rulesmith/config.yaml', (s) => `${s.trimEnd()}\nexceptions:\n  gates:\n    - gate: no-any\n      path: \"src/legacy.ts\"\n      reason: \"generated legacy file\"\n`);
+  assert.equal((await cli(APPROVE, d, yes)).code, 0);
+  const { execFileSync } = await import('node:child_process');
+  put(d, 'src/legacy.ts', 'export const y: any = 1;\n');
+  put(d, 'src/app.ts', 'export const x: number = 1;\n');
+  execFileSync('git', ['add', 'src/legacy.ts', 'src/app.ts'], { cwd: d });
+
+  const blocked = await cli(['check', '--staged'], d);
+  assert.equal(blocked.code, 4, blocked.out + blocked.err);
+  assert.match(`${blocked.out}${blocked.err}`, /EXEMPT/);
+  assert.match(`${blocked.out}${blocked.err}`, /src\/legacy\.ts/);
+
+  const submitted = await review(d, { reviewer: 'rules-reviewer', findings: [], areas_read: [{ file: 'src/legacy.ts', lines: '1-1' }, { file: 'src/app.ts', lines: '1-1' }] });
+  assert.equal(submitted.code, 0, submitted.out + submitted.err);
+  const ok = await cli(['check', '--staged'], d);
+  assert.equal(ok.code, 0, ok.out + ok.err);
+  assert.match(ok.out, /exempt file/);
+});

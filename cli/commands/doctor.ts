@@ -3,7 +3,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import type { Ctx } from '../core/context.ts';
 import { EXIT, type Result } from '../core/output.ts';
-import { readConfig } from '../core/config.ts';
+import { readConfig, exceptionsHash } from '../core/config.ts';
 import { loadFacts } from '../core/facts.ts';
 import { audit, loadRuleSet } from '../core/rules-audit.ts';
 import { readRulesState, readLock, hashRuleSet } from '../core/rules-state.ts';
@@ -66,7 +66,7 @@ export function runDoctor(ctx: Ctx, args: DoctorArgs = {}): Result {
     const failed = audit(rs).filter((c) => c.status === 'fail');
     check(!failed.length, `the audit passes (${rs.ruleFiles.size} rule files, ${rs.gates.length} gates)`, `the audit fails: ${failed.map((c) => c.id).join(', ')}`);
     const lock = readLock(root);
-    if (lock) approval = JSON.stringify(hashRuleSet(rs.ruleFiles, rs.entryText)) === JSON.stringify(lock.files) ? 'approved' : 'changed';
+    if (lock) approval = JSON.stringify(hashRuleSet(rs.ruleFiles, rs.entryText, exceptionsHash(rs.cfg))) === JSON.stringify(lock.files) ? 'approved' : 'changed';
     check(approval === 'approved', 'the rule set is approved and unchanged', `the rule set is ${approval}: the owner runs rulesmith approve --by "<name>"`);
 
     const tool = cfg.tool ?? 'opencode';

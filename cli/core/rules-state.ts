@@ -31,9 +31,10 @@ export function readLock(root: string): RulesLock | null {
   return fs.existsSync(p) ? (JSON.parse(readText(p)) as RulesLock) : null;
 }
 
-/** Hash of each rule file plus the entry file outside the managed block. */
-export function hashRuleSet(files: Map<string, string>, entryText: string): { [rel: string]: string } {
+/** Hash of each rule file, the entry file outside the managed block, and the project exceptions. */
+export function hashRuleSet(files: Map<string, string>, entryText: string, exceptionsHash?: string): { [rel: string]: string } {
   const out: { [rel: string]: string } = { 'AGENTS.md': sha256(entryText) };
+  if (exceptionsHash) out['config.yaml#exceptions'] = exceptionsHash;
   for (const [f, t] of [...files.entries()].sort(([a], [b]) => a.localeCompare(b))) out[f] = sha256(t);
   return out;
 }

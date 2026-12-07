@@ -1,7 +1,7 @@
 // .rulesmith/config.yaml: commands, profile, tool, language. No command is assumed.
 import fs from 'node:fs';
 import { parseYaml, stringifyYaml } from './yaml.ts';
-import { readText, writeAtomic } from './fsx.ts';
+import { readText, writeAtomic, sha256 } from './fsx.ts';
 import { configPath } from './paths.ts';
 import { globToRegExp } from './glob.ts';
 import { RulesmithError, EXIT } from './output.ts';
@@ -9,6 +9,18 @@ import { RulesmithError, EXIT } from './output.ts';
 export interface Commands { build: string | null; lint: string | null; typecheck: string | null; test: string | null }
 /** A measured number beyond pass/fail (coverage, duplication, vulnerabilities). `pattern` has one capture group. */
 export interface Indicator { id: string; command: string; pattern: string; better: 'higher' | 'lower' }
+
+/** One path exception. A reason is optional for compatibility, and required by the audit for new entries. */
+export interface ExceptionEntry { path: string; reason?: string }
+/** A gate exception names the gate it weakens, so it cannot silently disable every gate. */
+export interface GateException extends ExceptionEntry { gate: string }
+export interface ExceptionsConfig {
+  /** Files the reviewer does not read. */
+  review?: (string | ExceptionEntry)[];
+  /** Paths a named gate does not apply to. */
+  gates?: GateException[];
+}
+
 export interface Config {
   schema_version: number;
   project: string;
@@ -19,12 +31,43 @@ export interface Config {
   confirmed: boolean;
   modules: { name: string; path: string; commands: Commands }[];
   indicators?: Indicator[];
-  /** Globs the reviewer does not read: generated exports, vendored code, binary assets. The record still binds to the whole tree. */
-  review_exempt?: string[];
+  /** Legacy review exemptions. Kept as an alias of `exceptions.review`. */
+  review_exempt?: (string | ExceptionEntry)[];
+  /** Project-level exceptions. Gate exceptions are added to the gate's own `exclude` globs. */
+  exceptions?: ExceptionsConfig;
+}
+
+const cleanReason = (reason: unknown): string | undefined => (typeof reason === 'string' && reason.trim() ? reason.trim() : undefined);
+
+/** Strings and `{ path, reason }` are accepted; blank paths are ignored. */
+export function normalizeExceptionList(list?: (string | ExceptionEntry)[]): ExceptionEntry[] {
+  return (list ?? [])
+    .map((entry) => (typeof entry === 'string' ? { path: entry } : { path: String(entry?.path ?? ''), reason: cleanReason(entry?.reason) }))
+    .filter((entry) => entry.path.trim() !== '')
+    .map((entry) => ({ path: entry.path.trim(), ...(entry.reason ? { reason: entry.reason } : {}) }));
+}
+
+export function reviewExceptions(c: Config): ExceptionEntry[] {
+  return [...normalizeExceptionList(c.review_exempt), ...normalizeExceptionList(c.exceptions?.review)];
+}
+
+export function gateExceptions(c: Config): GateException[] {
+  return (c.exceptions?.gates ?? [])
+    .map((entry) => ({ gate: String(entry?.gate ?? '').trim(), path: String(entry?.path ?? '').trim(), reason: cleanReason(entry?.reason) }))
+    .filter((entry) => entry.gate !== '' && entry.path !== '')
+    .map((entry) => ({ gate: entry.gate, path: entry.path, ...(entry.reason ? { reason: entry.reason } : {}) }));
+}
+
+const stable = (list: { path: string; gate?: string; reason?: string }[]): typeof list =>
+  [...list].sort((a, b) => a.path.localeCompare(b.path) || (a.gate ?? '').localeCompare(b.gate ?? '') || (a.reason ?? '').localeCompare(b.reason ?? ''));
+
+/** The exception block as it enters the approval lock: changing it changes the rule-set standing. */
+export function exceptionsHash(c: Config): string {
+  return sha256(JSON.stringify({ review: stable(reviewExceptions(c)), gates: stable(gateExceptions(c)) }));
 }
 
 /** True when a changed path is exempt from the reviewer's per-file read. */
-export const reviewExempt = (c: Config, p: string): boolean => (c.review_exempt ?? []).some((g) => globToRegExp(g).test(p));
+export const reviewExempt = (c: Config, p: string): boolean => reviewExceptions(c).some((e) => globToRegExp(e.path).test(p));
 
 export function readConfig(root: string): Config {
   const p = configPath(root);

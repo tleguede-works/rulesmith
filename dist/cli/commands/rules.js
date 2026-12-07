@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { RulesmithError, EXIT } from "../core/output.js";
-import { readConfig } from "../core/config.js";
+import { readConfig, exceptionsHash, gateExceptions, reviewExceptions } from "../core/config.js";
 import { loadFacts } from "../core/facts.js";
 import { audit, loadRuleSet, RULES_DIR } from "../core/rules-audit.js";
 import { readRulesState, writeRulesState, writeDecision, readLock, hashRuleSet, rulesLockPath } from "../core/rules-state.js";
@@ -43,7 +43,7 @@ function blockers(root, rs, st, facts, cfgConfirmed) {
     const lock = readLock(root);
     let approval = 'none';
     if (lock) {
-        const now = hashRuleSet(rs.ruleFiles, rs.entryText);
+        const now = hashRuleSet(rs.ruleFiles, rs.entryText, exceptionsHash(rs.cfg));
         approval = JSON.stringify(now) === JSON.stringify(lock.files) ? 'approved' : 'changed';
         if (approval === 'changed')
             human.push(CHANGED_AFTER_APPROVAL);
@@ -172,8 +172,15 @@ export async function runRules(ctx, sub, pos, a) {
             throw new RulesmithError('E-RULES-NOT-READY', `the rule set is not ready: ${open[0]}${open.length > 1 ? ` (+${open.length - 1} more)` : ''}`, 'rulesmith status', EXIT.CHECK_FAILED);
         if (!(await ctx.prompter.confirm(`Approve the rule set (${rs.ruleFiles.size} rule files)? Any later change needs a new approval.`)))
             return { title: 'rulesmith approve', result: 'Not approved.', exit: EXIT.HUMAN_DECISION };
-        writeAtomic(rulesLockPath(root), JSON.stringify({ approved_at: ctx.now().toISOString(), approved_by: a.by.trim(), files: hashRuleSet(rs.ruleFiles, rs.entryText) }, null, 2) + '\n');
-        return { title: 'rulesmith approve', result: `Rule set approved by ${a.by.trim()}.`, next: 'git add -A && git commit (the gate reviews the staged diff first)', data: { approved_by: a.by.trim() }, exit: EXIT.OK };
+        writeAtomic(rulesLockPath(root), JSON.stringify({ approved_at: ctx.now().toISOString(), approved_by: a.by.trim(), files: hashRuleSet(rs.ruleFiles, rs.entryText, exceptionsHash(rs.cfg)) }, null, 2) + '\n');
+        const reviewCount = reviewExceptions(rs.cfg).length;
+        const gateCount = gateExceptions(rs.cfg).length;
+        return {
+            title: 'rulesmith approve',
+            result: `Rule set approved by ${a.by.trim()} (${reviewCount} review exception(s), ${gateCount} gate exception(s)).`,
+            next: 'git add -A && git commit (the gate reviews the staged diff first)',
+            data: { approved_by: a.by.trim(), review_exceptions: reviewCount, gate_exceptions: gateCount }, exit: EXIT.OK,
+        };
     }
     if (sub === 'waive') {
         requireHuman(ctx, 'waiving the project rules');

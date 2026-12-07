@@ -1,5 +1,5 @@
 import { RulesmithError, EXIT } from "../core/output.js";
-import { readConfig } from "../core/config.js";
+import { readConfig, gateExceptions } from "../core/config.js";
 import { loadFacts } from "../core/facts.js";
 import { audit, loadRuleSet } from "../core/rules-audit.js";
 import { readRulesState } from "../core/rules-state.js";
@@ -46,23 +46,26 @@ export function runCheck(ctx, args) {
     if (args.staged && diff.files.length === 0) {
         return { title: 'rulesmith check', result: 'nothing is staged', data: { violations: [] }, exit: EXIT.OK };
     }
-    const violations = runGates(rs.gates, diff, root);
+    const { violations, exemptions } = runGates(rs.gates, diff, root, gateExceptions(cfg));
     const blocking = violations.filter((v) => v.severity === 'blocking');
     const warnings = violations.filter((v) => v.severity === 'warn');
-    const steps = [...blocking, ...warnings].map(line);
+    const exemptionLines = exemptions
+        .slice(0, 10)
+        .map((e) => `EXEMPT  ${e.file} (${e.gate}: ${e.pattern}${e.source === 'config' ? ', config' : ''})${e.reason ? ` — ${e.reason}` : ''}`);
+    const steps = [...blocking, ...warnings].map(line).concat(exemptionLines);
     if (blocking.length || (args.strict && warnings.length)) {
         return {
             title: 'rulesmith check', steps,
-            result: `${blocking.length} blocking gate violation(s)${args.strict && warnings.length ? `, ${warnings.length} warning(s) under --strict` : ''}`,
+            result: `${blocking.length} blocking gate violation(s)${args.strict && warnings.length ? `, ${warnings.length} warning(s) under --strict` : ''}${exemptions.length ? `, ${exemptions.length} exempt file(s)` : ''}`,
             next: 'fix the listed lines, then stage again',
-            data: { violations, strict: Boolean(args.strict) }, exit: EXIT.CHECK_FAILED,
+            data: { violations, exemptions, strict: Boolean(args.strict) }, exit: EXIT.CHECK_FAILED,
         };
     }
     if (!args.staged) {
         return {
             title: 'rulesmith check', steps,
-            result: `${rs.gates.length} gate(s) pass over ${diff.files.length} file(s) since ${diff.base ?? 'the root commit'}`,
-            data: { violations, base: diff.base }, exit: EXIT.OK,
+            result: `${rs.gates.length} gate(s) pass over ${diff.files.length} file(s) since ${diff.base ?? 'the root commit'}${exemptions.length ? `, ${exemptions.length} exempt file(s)` : ''}`,
+            data: { violations, exemptions, base: diff.base }, exit: EXIT.OK,
         };
     }
     const tree = indexTree(root);
@@ -72,13 +75,13 @@ export function runCheck(ctx, args) {
             title: 'rulesmith check', steps: [...steps, `REVIEW  ${record ? `${record.result} by ${record.reviewer}` : 'no record for this tree'}`],
             result: record ? `the review of this tree is ${record.result}` : 'no reviewer has read this tree',
             next: 'rulesmith review context --staged, then rulesmith review submit --staged',
-            data: { violations, review: record?.result ?? null, tree }, exit: EXIT.HUMAN_DECISION,
+            data: { violations, exemptions, review: record?.result ?? null, tree }, exit: EXIT.HUMAN_DECISION,
         };
     }
     return {
         title: 'rulesmith check', steps,
-        result: `the staged tree passes: ${rs.gates.length} gate(s), reviewed clean by ${record.reviewer}`,
-        data: { violations, review: 'clean', tree }, exit: EXIT.OK,
+        result: `the staged tree passes: ${rs.gates.length} gate(s)${exemptions.length ? `, ${exemptions.length} exempt file(s)` : ''}, reviewed clean by ${record.reviewer}`,
+        data: { violations, exemptions, review: 'clean', tree }, exit: EXIT.OK,
     };
 }
 /** `rulesmith check --commit-msg <file>`: append the durable trailer when the tree has a clean review. */
