@@ -1,41 +1,63 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { EXIT } from "../core/output.js";
 import { readConfig } from "../core/config.js";
 import { loadFacts } from "../core/facts.js";
 import { audit, loadRuleSet } from "../core/rules-audit.js";
 import { readRulesState, readLock, hashRuleSet } from "../core/rules-state.js";
-import { gitVersion, isRepo } from "../core/git.js";
+import { git, gitVersion, gitDir, isRepo } from "../core/git.js";
 import { HOOKS, isRulesmithShim, shimIntact } from "../core/hooks.js";
 import { configPath, statePath, cliPathFile } from "../core/paths.js";
 import { readText } from "../core/fsx.js";
 import { projectRoot } from "./common.js";
-const MIN_NODE = 22;
-/** `rulesmith doctor`: what is installed, what is missing, what drifted. */
-export function runDoctor(ctx) {
+import { runSync } from "./sync.js";
+const MIN_NODE = { major: 22, minor: 6 };
+const AGENT = {
+    opencode: '.opencode/agents/rules-reviewer.md',
+    'claude-code': '.claude/agents/rules-reviewer.md',
+};
+/** `rulesmith doctor`: what is installed, what is missing, what drifted. Warnings do not fail unless --strict. */
+export function runDoctor(ctx, args = {}) {
     const root = projectRoot(ctx);
     const steps = [];
-    let broken = 0;
-    const check = (ok, pass, fail) => { steps.push(`${ok ? 'PASS' : 'FAIL'}  ${ok ? pass : fail}`); if (!ok)
-        broken++; };
-    const major = Number(process.versions.node.split('.')[0]);
-    check(major >= MIN_NODE, `node ${process.versions.node}`, `node ${process.versions.node} is older than ${MIN_NODE}`);
+    let failures = 0;
+    let warnings = 0;
+    const pass = (text) => { steps.push(`PASS  ${text}`); };
+    const warn = (text) => { steps.push(`WARN  ${text}`); warnings++; };
+    const fail = (text) => { steps.push(`FAIL  ${text}`); failures++; };
+    const check = (ok, passText, failText) => { if (ok)
+        pass(passText);
+    else
+        fail(failText); };
+    const [major, minor] = process.versions.node.split('.').map(Number);
+    const nodeOk = major > MIN_NODE.major || (major === MIN_NODE.major && minor >= MIN_NODE.minor);
+    check(nodeOk, `node ${process.versions.node}`, `node ${process.versions.node} is older than ${MIN_NODE.major}.${MIN_NODE.minor}`);
     check(!!gitVersion(), `git ${gitVersion()}`, 'git is not on PATH');
     check(isRepo(root), 'the project is a Git repository', 'not a Git repository');
     check(fs.existsSync(configPath(root)), '.rulesmith/config.yaml is present', '.rulesmith/config.yaml is missing: run rulesmith init');
     check(fs.existsSync(statePath(root)), '.rulesmith/state.json is present', '.rulesmith/state.json is missing: run rulesmith init');
+    const customHooks = git(root, ['config', '--get', 'core.hooksPath'], { allowFail: true });
+    if (customHooks)
+        warn(`core.hooksPath is set to ${customHooks}: verify the Rulesmith hooks run there`);
+    const hooksDir = customHooks ? path.resolve(root, customHooks) : path.join(gitDir(root), 'hooks');
     for (const name of HOOKS) {
-        const file = path.join(root, '.git', 'hooks', name);
+        const file = path.join(hooksDir, name);
         if (!fs.existsSync(file)) {
-            check(false, '', `${name} hook is missing: run rulesmith hook install`);
+            fail(`${name} hook is missing: run rulesmith hook install`);
             continue;
         }
         const text = readText(file);
         check(isRulesmithShim(text) && shimIntact(text), `${name} hook is installed and intact`, `${name} hook is foreign or hand-edited: run rulesmith hook install --force`);
     }
     const cliFile = cliPathFile(root);
-    const cli = fs.existsSync(cliFile) ? readText(cliFile).trim() : '';
-    check(!!cli && fs.existsSync(cli), `the CLI path is recorded (${cli || 'missing'})`, 'the CLI path is not recorded: run rulesmith init');
+    const recorded = fs.existsSync(cliFile) ? readText(cliFile).trim() : '';
+    if (recorded && fs.existsSync(recorded))
+        pass(`the CLI path is recorded (${recorded})`);
+    else if (commandExists('rulesmith'))
+        warn('the CLI path is not recorded; rulesmith is on PATH (run rulesmith hook install)');
+    else
+        fail('the CLI path is not recorded and rulesmith is not on PATH: run rulesmith hook install');
     let approval = 'none';
     try {
         const cfg = readConfig(root);
@@ -48,17 +70,58 @@ export function runDoctor(ctx) {
         if (lock)
             approval = JSON.stringify(hashRuleSet(rs.ruleFiles, rs.entryText)) === JSON.stringify(lock.files) ? 'approved' : 'changed';
         check(approval === 'approved', 'the rule set is approved and unchanged', `the rule set is ${approval}: the owner runs rulesmith approve --by "<name>"`);
-        const agent = path.join(root, cfg.tool === 'claude-code' ? '.claude/agents/rules-reviewer.md' : '.opencode/agents/rules-reviewer.md');
-        if (cfg.tool)
-            check(fs.existsSync(agent), `the reviewer agent is installed (${path.relative(root, agent).split(path.sep).join('/')})`, 'the reviewer agent is not installed: run rulesmith sync');
+        const tool = cfg.tool ?? 'opencode';
+        const hasAgent = (t) => fs.existsSync(path.join(root, AGENT[t]));
+        const checkSync = (t) => {
+            try {
+                const r = runSync(ctx, { tool: t, check: true });
+                if (r.exit === 0) {
+                    pass(`the ${t} generated files and wiring are current`);
+                    return;
+                }
+                const drift = (r.steps ?? []).filter((s) => s.startsWith('DRIFT')).slice(0, 3).join('; ');
+                fail(`the ${t} generated files or wiring drift: ${drift || r.result} (run rulesmith sync --tool ${t})`);
+            }
+            catch (e) {
+                fail(`the ${t} generated files cannot be checked: ${e.message} (run rulesmith sync --tool ${t})`);
+            }
+        };
+        if (tool === 'both') {
+            const missing = ['opencode', 'claude-code'].filter((t) => !hasAgent(t));
+            if (missing.length)
+                fail(`the reviewer agent is missing for ${missing.join(', ')} (run rulesmith sync --tool both)`);
+            else
+                checkSync('both');
+        }
+        else if (hasAgent(tool)) {
+            checkSync(tool);
+        }
+        else {
+            const other = tool === 'opencode' ? 'claude-code' : 'opencode';
+            if (hasAgent(other)) {
+                warn(`the configured tool is ${tool}, but the ${other} reviewer agent is installed; set tool: ${other} in .rulesmith/config.yaml or run rulesmith sync --tool ${tool}`);
+            }
+            else {
+                fail('the reviewer agent is not installed (run rulesmith sync)');
+            }
+        }
     }
     catch (e) {
-        check(false, '', e.message);
+        fail(e.message);
     }
+    const result = failures
+        ? `${failures} problem(s)${warnings ? `, ${warnings} warning(s)` : ''}`
+        : warnings
+            ? `everything Rulesmith needs is in place (${warnings} warning(s))`
+            : 'everything Rulesmith needs is in place';
     return {
-        title: 'rulesmith doctor', steps,
-        result: broken ? `${broken} problem(s)` : 'everything Rulesmith needs is in place',
-        next: broken ? 'fix the items marked FAIL' : 'git commit (the gate runs on the staged diff)',
-        data: { broken }, exit: broken ? EXIT.CHECK_FAILED : EXIT.OK,
+        title: 'rulesmith doctor', steps, result,
+        next: failures ? 'fix the items marked FAIL' : warnings ? 'review the warnings' : 'git commit (the gate runs on the staged diff)',
+        data: { broken: failures, warnings },
+        exit: failures || (args.strict && warnings) ? EXIT.CHECK_FAILED : EXIT.OK,
     };
+}
+/** A command that exits 0 is available. Used for the CLI fallback, not for user input. */
+function commandExists(command) {
+    return spawnSync(command, ['--version'], { stdio: 'ignore', shell: process.platform === 'win32' }).status === 0;
 }

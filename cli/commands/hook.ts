@@ -5,7 +5,7 @@ import { RulesmithError, EXIT, type Result } from '../core/output.ts';
 import { gitDir } from '../core/git.ts';
 import { readConfig } from '../core/config.ts';
 import { HOOKS, isRulesmithShim, shimIntact, writeShim, type HookName } from '../core/hooks.ts';
-import { projectRoot } from './common.ts';
+import { projectRoot, recordCliPath } from './common.ts';
 
 const hooksDir = (root: string): string => path.join(gitDir(root), 'hooks');
 const fileOf = (root: string, name: HookName): string => path.join(hooksDir(root), name);
@@ -29,6 +29,8 @@ export function runHook(ctx: Ctx, sub: string, args: { force?: boolean }): Resul
       writeShim(hooksDir(root), name, profile);
       steps.push(`${name}: installed (${profile} profile)`);
     }
+    recordCliPath(root, ctx.cliPath);
+    steps.push('CLI path recorded for the hooks (.rulesmith/local/cli)');
     return { title: 'rulesmith hook install', steps, result: 'The commit gate is installed.', next: 'git add -A && git commit (the gate reviews the staged diff first)', exit: EXIT.OK };
   }
   if (sub === 'uninstall') {

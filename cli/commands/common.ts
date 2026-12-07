@@ -3,8 +3,8 @@ import path from 'node:path';
 import type { Ctx } from '../core/context.ts';
 import { RulesmithError, EXIT } from '../core/output.ts';
 import { isRepo, repoRoot } from '../core/git.ts';
-import { statePath } from '../core/paths.ts';
-import { readText } from '../core/fsx.ts';
+import { cliPathFile, statePath } from '../core/paths.ts';
+import { readText, writeAtomic } from '../core/fsx.ts';
 
 /** Project root: the Git repository root. */
 export function projectRoot(ctx: Ctx): string {
@@ -15,6 +15,14 @@ export const isRulesmithProject = (root: string): boolean => fs.existsSync(state
 
 export function kitVersion(kitRoot: string): string {
   return JSON.parse(readText(path.join(kitRoot, 'package.json'))).version as string;
+}
+
+/** Record the CLI the hooks run. `.rulesmith/local/` is ignored by Git, so every clone records it once. */
+export function recordCliPath(root: string, cliPath: string): string {
+  const file = cliPathFile(root);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  writeAtomic(file, `${path.resolve(cliPath)}\n`);
+  return file;
 }
 
 /** Approval commands need a real terminal: an agent without one gets exit 4. */

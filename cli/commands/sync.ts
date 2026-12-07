@@ -8,7 +8,7 @@ import { readRulesState } from '../core/rules-state.ts';
 import { loadRuleSet } from '../core/rules-audit.ts';
 import { readText } from '../core/fsx.ts';
 import { filesFor, mergeClaudeSettings, wireClaude, wireOpenCode, opencodeWiringProblems, claudeWiringProblems, claudeSettingsProblems, TOOLS, type Tool } from '../../src/adapters/index.ts';
-import { projectRoot } from './common.ts';
+import { projectRoot, recordCliPath } from './common.ts';
 
 /** `rulesmith sync [--check]`: regenerate the tool files; `--check` fails on drift. */
 export function runSync(ctx: Ctx, args: { tool?: string; check?: boolean }): Result {
@@ -42,11 +42,12 @@ export function runSync(ctx: Ctx, args: { tool?: string; check?: boolean }): Res
     fs.mkdirSync(path.dirname(p), { recursive: true });
     fs.writeFileSync(p, w.content, 'utf8');
   }
-  const notes: string[] = [`${writes.length} generated file(s) written`];
+  recordCliPath(root, ctx.cliPath);
+  const notes: string[] = [`${writes.length} generated file(s) written`, 'CLI path recorded (.rulesmith/local/cli)'];
   if (targets.includes('opencode')) notes.push(wireOpenCode(root));
   if (targets.includes('claude-code')) {
     notes.push(wireClaude(root, [...rs.ruleFiles.keys()]));
-    notes.push(`.claude/settings.json: guard ${mergeClaudeSettings(path.join(root, '.claude', 'settings.json'), path.resolve(ctx.cliPath))}`);
+    notes.push(`.claude/settings.json: guard ${mergeClaudeSettings(path.join(root, '.claude', 'settings.json'))}`);
   }
   return {
     title: 'rulesmith sync', steps: writes.map((w) => `${w.path}`), result: notes.join(' '),

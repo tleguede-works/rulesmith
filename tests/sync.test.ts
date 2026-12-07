@@ -16,7 +16,10 @@ test('sync writes the OpenCode agent, command and guard, and --check reports dri
   const agent = read(d, '.opencode/agents/rules-reviewer.md');
   assert.match(agent, /mode: subagent/);
   assert.match(agent, /edit: deny/);
-  assert.match(read(d, '.opencode/plugins/rulesmith-guard.js'), /RulesmithGuard/);
+  const plugin = read(d, '.opencode/plugins/rulesmith-guard.js');
+  assert.match(plugin, /id: 'rulesmith\.guard'/);
+  assert.match(plugin, /async setup\(ctx\)/);
+  assert.match(plugin, /async server\(\)/);
   assert.equal((await cli(['sync', '--check'], d)).code, 0);
   fs.appendFileSync(path.join(d, '.opencode/agents/rules-reviewer.md'), 'drift\n');
   const drift = await cli(['sync', '--check'], d);
@@ -34,7 +37,10 @@ test('sync --tool claude-code writes the agent, the command and the guard hook, 
   const settings = JSON.parse(read(d, '.claude/settings.json'));
   assert.equal(settings.model, 'mine', 'every other key is kept');
   assert.ok(Array.isArray(settings.hooks.PreToolUse));
-  assert.match(settings.hooks.PreToolUse[0].hooks[0].command, /guard/);
+  assert.equal(settings.hooks.PreToolUse[0].hooks[0].command, 'node');
+  assert.match(settings.hooks.PreToolUse[0].hooks[0].args[0], /rulesmith-guard\.mjs$/);
+  assert.ok(fs.existsSync(path.join(d, '.claude', 'rulesmith-guard.mjs')), 'the portable wrapper is generated');
+  assert.ok(!read(d, '.claude/settings.json').includes(d), 'no absolute project path in the committed settings');
 });
 
 test('sync --check reports wiring drift, not only generated files', async () => {
@@ -61,6 +67,7 @@ test('sync --tool claude-code --check reports a missing @ import', async () => {
 test('doctor passes on an approved project and names the first missing piece on a bare one', async () => {
   const d = await witness();
   await ready(d);
+  assert.equal((await cli(['sync'], d)).code, 0);
   assert.equal((await cli(['approve', '--by', 'Owner'], d, yes)).code, 0);
   const ok = await cli(['doctor'], d);
   assert.equal(ok.code, 0, ok.out + ok.err);

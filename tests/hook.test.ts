@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { cli, yes, makeProject, gitRun, readyProject } from './helpers.ts';
+import { cli, yes, makeProject, gitRun, readyProject, edit } from './helpers.ts';
 import { witness, ready, put, read } from './rules-fixture.ts';
 
 async function gated(): Promise<string> {
@@ -92,4 +92,23 @@ test('the shim points at the recorded CLI path and carries its generated hash', 
   assert.match(text, /check --staged --hook/);
   const commitMsg = read(d, '.git/hooks/commit-msg');
   assert.match(commitMsg, /check --commit-msg "\$1"/);
+});
+
+test('verify refuses a trailer whose hash is not the commit tree', async () => {
+  const d = await gated();
+  const { execFileSync } = await import('node:child_process');
+  put(d, 'src/app.ts', 'export const x: number = 2;\n');
+  execFileSync('git', ['add', 'src/app.ts'], { cwd: d });
+  execFileSync('git', ['commit', '-qm', 'feat: forged\n\nRulesmith-Reviewed: rules-reviewer 000000000000', '--no-verify'], { cwd: d });
+  const r = await cli(['verify', '--base', 'HEAD~1'], d);
+  assert.equal(r.code, 1, r.out + r.err);
+  assert.match(r.err, /does not match the commit tree/);
+});
+
+test('verify refuses a generated reviewer that drifted from the kit', async () => {
+  const d = await gated();
+  edit(d, '.opencode/agents/rules-reviewer.md', (s) => `${s}drift\n`);
+  const r = await cli(['verify', '--base', 'HEAD~1'], d);
+  assert.equal(r.code, 1, r.out + r.err);
+  assert.match(r.err, /generated tool files or wiring drift/);
 });

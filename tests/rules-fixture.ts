@@ -69,6 +69,7 @@ export async function witness(): Promise<string> {
   put(d, '.rulesmith/rules/quality-gates.md', GATES);
   put(d, '.rulesmith/rules/security.md', SECURITY);
   assert.equal((await cli(['wire'], d)).code, 0);
+  assert.equal((await cli(['sync'], d)).code, 0);
   return d;
 }
 

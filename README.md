@@ -45,7 +45,8 @@ rulesmith sync --tool opencode
 ```
 
 writes `.opencode/agents/rules-reviewer.md`, the guard plugin and the command, and adds
-`.rulesmith/rules/*.md` to the `instructions` of `opencode.json`.
+`.rulesmith/rules/*.md` to the `instructions` of `opencode.json`. The guard uses the
+OpenCode 2 `setup(ctx)` API and keeps a `server()` bridge for OpenCode 1.x.
 
 ## Quickstart
 
@@ -97,7 +98,10 @@ terminal.
   a hand-typed `Rulesmith-Reviewed:` trailer is possible, and CI re-runs the gates
   regardless.
 - `review_exempt` in `.rulesmith/config.yaml` lists generated or vendored paths (a design
-  export, a lockfile) the reviewer does not read. The record still binds to the whole tree.
+  export, a lockfile) the reviewer does not read. The record still binds to the whole tree;
+  a change whose files are all exempt submits an empty `areas_read`.
+- A deleted file is reviewed from its old content and acknowledged with `lines: "0"`; a
+  binary file is normally listed in `review_exempt`.
 - `approve` and `waive` refuse a non-interactive stdin, so an agent cannot approve its own
   rule set.
 - A rule with no command, threshold or ban is prose. The audit cuts prose first; the

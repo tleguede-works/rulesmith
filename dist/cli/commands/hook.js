@@ -4,7 +4,7 @@ import { RulesmithError, EXIT } from "../core/output.js";
 import { gitDir } from "../core/git.js";
 import { readConfig } from "../core/config.js";
 import { HOOKS, isRulesmithShim, shimIntact, writeShim } from "../core/hooks.js";
-import { projectRoot } from "./common.js";
+import { projectRoot, recordCliPath } from "./common.js";
 const hooksDir = (root) => path.join(gitDir(root), 'hooks');
 const fileOf = (root, name) => path.join(hooksDir(root), name);
 /** `rulesmith hook install|uninstall|status`: the Git hooks that carry the gate. */
@@ -27,6 +27,8 @@ export function runHook(ctx, sub, args) {
             writeShim(hooksDir(root), name, profile);
             steps.push(`${name}: installed (${profile} profile)`);
         }
+        recordCliPath(root, ctx.cliPath);
+        steps.push('CLI path recorded for the hooks (.rulesmith/local/cli)');
         return { title: 'rulesmith hook install', steps, result: 'The commit gate is installed.', next: 'git add -A && git commit (the gate reviews the staged diff first)', exit: EXIT.OK };
     }
     if (sub === 'uninstall') {
