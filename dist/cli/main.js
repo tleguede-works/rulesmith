@@ -53,7 +53,7 @@ async function dispatch(ctx, cmd, pos, v) {
         case 'guard': return runGuard(ctx);
         case 'verify': return runVerify(ctx, { base: v.base });
         case 'sync': return runSync(ctx, { tool: v.tool, check: v.check });
-        case 'doctor': return runDoctor(ctx);
+        case 'doctor': return runDoctor(ctx, { strict: v.strict });
     }
     throw new RulesmithError('E-USAGE', `unknown command "${cmd}"`, `valid commands: ${COMMANDS.map((c) => c.name).join(', ')}`, EXIT.USAGE);
 }

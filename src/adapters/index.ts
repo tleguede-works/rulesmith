@@ -16,6 +16,7 @@ export const AGENT_PATH = (tool: 'opencode' | 'claude-code'): string =>
 export const COMMAND_PATH = (tool: 'opencode' | 'claude-code'): string =>
   tool === 'opencode' ? '.opencode/commands/rules-review.md' : '.claude/commands/rules-review.md';
 export const PLUGIN_PATH = '.opencode/plugins/rulesmith-guard.js';
+export const CLAUDE_GUARD_PATH = '.claude/rulesmith-guard.mjs';
 
 /** Commands the reviewer may run: the CLI, git reads, nothing that writes. */
 export const REVIEWER_COMMANDS = [
@@ -65,31 +66,92 @@ export function filesFor(tool: 'opencode' | 'claude-code', kitRoot: string, cliP
   } else {
     out.push({ path: AGENT_PATH('claude-code'), content: agent });
     out.push({ path: COMMAND_PATH('claude-code'), content: commandFile() });
+    out.push({ path: CLAUDE_GUARD_PATH, content: injectFacts(claudeGuardWrapper(), facts).result });
   }
   return out;
 }
 
-/** The Claude Code PreToolUse entry that installs the guard in a project that does not use the plugin. */
-export function claudeSettings(cliPath: string): Record<string, unknown> {
+/** The Claude Code hook wrapper: no absolute path in the committed settings, and fail-closed without the CLI. */
+export function claudeGuardWrapper(): string {
+  return [
+    '// Rulesmith guard for Claude Code. Generated from the kit: do not edit, run rulesmith sync.',
+    'import { spawnSync } from "node:child_process";',
+    'import fs from "node:fs";',
+    'import path from "node:path";',
+    '',
+    'const COMMIT_PUSH = new RegExp({{fact-json:guard.commit-push-pattern}}, "i");',
+    '',
+    'function findProject(dir) {',
+    '  let d = path.resolve(dir || process.cwd());',
+    '  for (;;) {',
+    '    if (fs.existsSync(path.join(d, ".rulesmith", "state.json"))) return d;',
+    '    const up = path.dirname(d);',
+    '    if (up === d) return null;',
+    '    d = up;',
+    '  }',
+    '}',
+    '',
+    'const input = fs.readFileSync(0, "utf8");',
+    'const root = findProject(process.env.CLAUDE_PROJECT_DIR || process.cwd()) || process.cwd();',
+    'let recorded = "";',
+    'try { recorded = fs.readFileSync(path.join(root, ".rulesmith", "local", "cli"), "utf8").trim(); } catch { /* not set up on this machine */ }',
+    '',
+    'const candidates = [["rulesmith", ["guard"]]];',
+    'if (recorded && fs.existsSync(recorded)) candidates.push(["node", [recorded, "guard"]]);',
+    'for (const [command, args] of candidates) {',
+    '  const r = spawnSync(command, args, {',
+    '    input, encoding: "utf8", windowsHide: true,',
+    '    shell: command === "rulesmith" && process.platform === "win32",',
+    '  });',
+    '  if (r.error) continue;',
+    '  if (r.stdout) process.stdout.write(r.stdout);',
+    '  if (r.stderr) process.stderr.write(r.stderr);',
+    '  process.exit(r.status ?? 0);',
+    '}',
+    '',
+    '// No CLI: fail closed on a commit or push, stay silent otherwise.',
+    'let event = {};',
+    'try { event = JSON.parse(input); } catch { /* not JSON: no command to judge */ }',
+    'const command = typeof event?.tool_input?.command === "string" ? event.tool_input.command : "";',
+    'if (COMMIT_PUSH.test(command)) {',
+    '  process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: "rulesmith-guard: the CLI was not found. A commit or push is refused until the guard works." } }) + "\\n");',
+    '}',
+    'process.exit(0);',
+    '',
+  ].join('\n');
+}
+
+/** The Claude Code PreToolUse entry: exec form keeps the path portable and placeholder-safe. */
+export function claudeSettings(): Record<string, unknown> {
   return {
     hooks: {
-      PreToolUse: [{ matcher: 'Bash|PowerShell', hooks: [{ type: 'command', command: `node "${cliPath}" guard` }] }],
+      PreToolUse: [{
+        matcher: 'Bash|PowerShell',
+        hooks: [{ type: 'command', command: 'node', args: [`\${CLAUDE_PROJECT_DIR}/${CLAUDE_GUARD_PATH}`] }],
+      }],
     },
   };
 }
 
+const isOurClaudeHook = (h: any): boolean => {
+  if (!h || typeof h !== 'object') return false;
+  const command = typeof h.command === 'string' ? h.command : '';
+  const args: string[] = Array.isArray(h.args) ? h.args.map(String) : [];
+  return command === 'node' && args.some((a: string) => a.endsWith(`/${CLAUDE_GUARD_PATH}`));
+};
+
 /** Merge the guard entry into .claude/settings.json, keeping every other key. */
-export function mergeClaudeSettings(file: string, cliPath: string): 'created' | 'updated' | 'unchanged' {
+export function mergeClaudeSettings(file: string): 'created' | 'updated' | 'unchanged' {
   let current: Record<string, any> = {};
   if (fs.existsSync(file)) {
     try { current = JSON.parse(readText(file)); } catch { return 'unchanged'; }
   }
   const hooks = (current.hooks ?? {}) as Record<string, any>;
   const pre: any[] = Array.isArray(hooks.PreToolUse) ? hooks.PreToolUse : [];
-  const ours = pre.find((e) => Array.isArray(e?.hooks) && e.hooks.some((h: any) => typeof h?.command === 'string' && h.command.includes('guard')));
-  const entry = claudeSettings(cliPath).hooks as any;
-  if (ours) ours.hooks = entry.PreToolUse[0].hooks;
-  else pre.push(entry.PreToolUse[0]);
+  const entry = (claudeSettings().hooks as any).PreToolUse[0];
+  const ours = pre.find((e) => Array.isArray(e?.hooks) && e.hooks.some(isOurClaudeHook));
+  if (ours) ours.hooks = entry.hooks;
+  else pre.push(entry);
   hooks.PreToolUse = pre;
   current.hooks = hooks;
   const next = JSON.stringify(current, null, 2) + '\n';
@@ -151,6 +213,6 @@ export function claudeSettingsProblems(file: string): string[] {
   let json: any;
   try { json = JSON.parse(readText(file)); } catch { return ['.claude/settings.json is not valid JSON']; }
   const pre: any[] = Array.isArray(json.hooks?.PreToolUse) ? json.hooks.PreToolUse : [];
-  const ours = pre.some((e) => Array.isArray(e?.hooks) && e.hooks.some((h: any) => typeof h?.command === 'string' && h.command.includes('guard')));
-  return ours ? [] : ['.claude/settings.json has no PreToolUse guard entry'];
+  const ours = pre.some((e) => Array.isArray(e?.hooks) && e.hooks.some(isOurClaudeHook));
+  return ours ? [] : [`.claude/settings.json has no portable PreToolUse guard entry (node ${CLAUDE_GUARD_PATH})`];
 }

@@ -116,3 +116,37 @@ test('a config exemption keeps generated files out of the review, and the record
   execFileSync('git', ['add', 'docs/design/screen.html'], { cwd: d });
   assert.equal((await cli(['check', '--staged'], d)).code, 4, 'the record binds to the whole tree, exempt files included');
 });
+
+test('a change whose files are all review-exempt can be recorded clean', async () => {
+  const d = await gated();
+  const cfg = read(d, '.rulesmith/config.yaml');
+  put(d, '.rulesmith/config.yaml', `${cfg.trimEnd()}\nreview_exempt: [docs/**]\n`);
+  put(d, 'docs/design/screen.html', '<html></html>\n');
+  const { execFileSync } = await import('node:child_process');
+  execFileSync('git', ['add', 'docs/design/screen.html'], { cwd: d });
+
+  const ctx = await cli(['review', 'context', '--staged'], d);
+  assert.equal(ctx.code, 0, ctx.out + ctx.err);
+  assert.match(ctx.out, /Every changed file is exempt from review/);
+
+  const r = await submit(d, { reviewer: 'rules-reviewer', findings: [], areas_read: [], unreadable_without: [] });
+  assert.equal(r.code, 0, r.out + r.err);
+  const ok = await cli(['check', '--staged'], d);
+  assert.equal(ok.code, 0, ok.out + ok.err);
+});
+
+test('a deleted file is read from its old content and acknowledged with lines 0', async () => {
+  const d = await gated();
+  const { execFileSync } = await import('node:child_process');
+  execFileSync('git', ['rm', 'src/app.ts'], { cwd: d });
+
+  const ctx = await cli(['review', 'context', '--staged'], d);
+  assert.equal(ctx.code, 0, ctx.out + ctx.err);
+  assert.match(ctx.out, /src\/app\.ts \(deleted\)/);
+  assert.match(ctx.out, /export const x = 1/);
+
+  const r = await submit(d, { reviewer: 'rules-reviewer', findings: [], areas_read: [{ file: 'src/app.ts', lines: '0' }] });
+  assert.equal(r.code, 0, r.out + r.err);
+  const ok = await cli(['check', '--staged'], d);
+  assert.equal(ok.code, 0, ok.out + ok.err);
+});

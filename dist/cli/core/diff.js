@@ -90,3 +90,9 @@ export function contentAfter(root, scope, file) {
     const p = path.join(root, file);
     return fs.existsSync(p) ? readText(p) : null;
 }
+/** The content a changed file had before the change, for a deleted file the reviewer can still read. */
+export function contentBefore(root, scope, file, base) {
+    const ref = scope === 'staged' ? 'HEAD' : base ?? 'HEAD';
+    const r = spawnSync('git', ['show', `${ref}:${file}`], { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    return r.status === 0 ? r.stdout.replace(/\r\n/g, '\n') : null;
+}

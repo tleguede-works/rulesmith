@@ -9,6 +9,7 @@ import { runGates } from "../core/check.js";
 import { parseTrailer } from "../core/trailer.js";
 import { git } from "../core/git.js";
 import { projectRoot } from "./common.js";
+import { runSync } from "./sync.js";
 function commitsIn(root, base) {
     const range = base ? `${base}..HEAD` : 'HEAD';
     const shas = git(root, ['rev-list', '--no-merges', range], { allowFail: true }).split('\n').filter(Boolean);
@@ -30,6 +31,11 @@ export function runVerify(ctx, args) {
     const standing = rulesStanding(ctx.kitRoot, root);
     if (standing !== 'approved' && standing !== 'waived')
         failures.push(`the rule set is ${standing}, not approved`);
+    const sync = runSync(ctx, { tool: cfg.tool ?? 'opencode', check: true });
+    if (sync.exit !== 0) {
+        const drift = (sync.steps ?? []).filter((s) => s.startsWith('DRIFT')).slice(0, 5).join('; ');
+        failures.push(`the generated tool files or wiring drift: ${drift || sync.result} (run rulesmith sync)`);
+    }
     const diff = readDiff(root, 'range', args.base);
     const violations = runGates(rs.gates, diff, root);
     for (const v of violations.filter((x) => x.severity === 'blocking'))
@@ -38,6 +44,12 @@ export function runVerify(ctx, args) {
     const missing = commits.filter((c) => !c.trailer);
     for (const c of missing)
         failures.push(`${c.sha.slice(0, 8)} ${c.subject}: no Rulesmith-Reviewed trailer (the hooks did not run)`);
+    for (const c of commits.filter((x) => x.trailer)) {
+        const hash = c.trailer.split(/\s+/).at(-1) ?? '';
+        const tree = git(root, ['rev-parse', `${c.sha}^{tree}`], { allowFail: true }).slice(0, 12);
+        if (hash !== tree)
+            failures.push(`${c.sha.slice(0, 8)} ${c.subject}: trailer hash ${hash} does not match the commit tree ${tree}`);
+    }
     return {
         title: 'rulesmith verify',
         steps: [

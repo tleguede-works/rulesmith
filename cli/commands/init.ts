@@ -6,11 +6,11 @@ import { isRepo, gitDir } from '../core/git.ts';
 import { buildMap } from '../core/mapper.ts';
 import { mapPath } from './map.ts';
 import { readConfig, writeConfig, type Config } from '../core/config.ts';
-import { configPath, localDir, rulesmithDir, statePath, cliPathFile } from '../core/paths.ts';
+import { configPath, rulesmithDir, statePath } from '../core/paths.ts';
 import { writeAtomic } from '../core/fsx.ts';
 import { mergeBlock } from '../core/agentsmd.ts';
 import { writeShim } from '../core/hooks.ts';
-import { kitVersion, projectRoot, requireHuman } from './common.ts';
+import { kitVersion, projectRoot, recordCliPath, requireHuman } from './common.ts';
 
 export interface InitArgs {
   profile?: string; language?: string; name?: string; tool?: string; confirm?: boolean;
@@ -56,8 +56,7 @@ export async function runInit(ctx: Ctx, args: InitArgs): Promise<Result> {
   steps.push(`wrote ${path.relative(root, configPath(root)).split(path.sep).join('/')} (unconfirmed) and the project map`);
 
   // The CLI that will run from the hooks: the entry script, so `node <path>` works from any directory.
-  fs.mkdirSync(localDir(root), { recursive: true });
-  writeAtomic(cliPathFile(root), `${path.resolve(ctx.cliPath)}\n`);
+  recordCliPath(root, ctx.cliPath);
   steps.push('recorded the CLI path for the Git hooks (.rulesmith/local/cli)');
 
   if (profile === 'guest') {

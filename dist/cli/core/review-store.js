@@ -42,7 +42,7 @@ export function evaluateReview(input, ctx) {
                 problems.push(`findings[${i}]: ${res.why}`);
         }
     });
-    if (!areas.length && !unreadable.length)
+    if (!areas.length && !unreadable.length && ctx.changedFiles.length > 0)
         problems.push('areas_read: list every file read with its lines, including the areas with no finding');
     areas.forEach((a, i) => {
         const file = String(a.file ?? '');
@@ -52,6 +52,11 @@ export function evaluateReview(input, ctx) {
         }
         const n = ctx.lineCount(file);
         const m = String(a.lines ?? '').match(/^(\d+)(?:-(\d+))?$/);
+        if (ctx.deletedFiles.has(file)) {
+            if (!m || m[1] !== '0' || m[2] !== undefined)
+                problems.push(`areas_read[${i}]: a deleted file is acknowledged with lines "0"`);
+            return;
+        }
         if (n === null)
             problems.push(`areas_read[${i}]: "${file}" is not a readable file`);
         else if (!m || Number(m[1]) < 1 || Number(m[2] ?? m[1]) > n || Number(m[2] ?? m[1]) < Number(m[1]))

@@ -5,11 +5,11 @@ import { isRepo, gitDir } from "../core/git.js";
 import { buildMap } from "../core/mapper.js";
 import { mapPath } from "./map.js";
 import { readConfig, writeConfig } from "../core/config.js";
-import { configPath, localDir, rulesmithDir, statePath, cliPathFile } from "../core/paths.js";
+import { configPath, rulesmithDir, statePath } from "../core/paths.js";
 import { writeAtomic } from "../core/fsx.js";
 import { mergeBlock } from "../core/agentsmd.js";
 import { writeShim } from "../core/hooks.js";
-import { kitVersion, projectRoot, requireHuman } from "./common.js";
+import { kitVersion, projectRoot, recordCliPath, requireHuman } from "./common.js";
 const TOOLS = ['opencode', 'claude-code', 'both'];
 /** Adopt Rulesmith in a project: detect the commands, write the config, install the hooks. Nothing is trusted until the owner confirms. */
 export async function runInit(ctx, args) {
@@ -50,8 +50,7 @@ export async function runInit(ctx, args) {
     writeAtomic(mapPath(root), JSON.stringify(map, null, 2) + '\n');
     steps.push(`wrote ${path.relative(root, configPath(root)).split(path.sep).join('/')} (unconfirmed) and the project map`);
     // The CLI that will run from the hooks: the entry script, so `node <path>` works from any directory.
-    fs.mkdirSync(localDir(root), { recursive: true });
-    writeAtomic(cliPathFile(root), `${path.resolve(ctx.cliPath)}\n`);
+    recordCliPath(root, ctx.cliPath);
     steps.push('recorded the CLI path for the Git hooks (.rulesmith/local/cli)');
     if (profile === 'guest') {
         const exclude = path.join(gitDir(root), 'info', 'exclude');

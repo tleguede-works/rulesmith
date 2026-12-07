@@ -1,6 +1,7 @@
-// Rulesmith guard for OpenCode. Generated from the kit: do not edit, run rulesmith sync.
+// Rulesmith guard for OpenCode 2. Generated from the kit: do not edit, run rulesmith sync.
 // It asks the rulesmith CLI to judge each tool call and refuses a call the CLI blocks.
 // Silent outside a Rulesmith project. Fail-closed only on a command that commits or pushes. Never waits more than the limit below.
+// V2 registers the hook through ctx.tool.hook; the server() method keeps OpenCode 1.x working through its compatibility entrypoint.
 // Limit stated plainly: an agent with a shell can write a command this plugin does not understand. Git hooks and CI do not depend on it.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -42,34 +43,71 @@ function runCli(root, payload) {
     let cli = '';
     try { cli = fs.readFileSync(path.join(root, '.rulesmith', 'local', 'cli'), 'utf8').trim(); } catch { /* not set up on this machine */ }
     if (!cli || !fs.existsSync(cli)) return { missing: true };
-    r = spawnSync('node', [cli, 'guard'], opts);
+    r = spawnSync('node', [cli, 'guard', '--json'], opts);
   }
   if (r.error || r.status === null) return { failed: true, why: r.error ? r.error.message : 'timeout' };
+  if (r.status !== 0) return { failed: true, why: `the CLI exited ${r.status}` };
   try {
-    return { decision: JSON.parse(r.stdout).data };
+    const answer = JSON.parse(r.stdout);
+    if (!answer || answer.ok !== true || !answer.data) return { failed: true, why: 'the CLI gave no decision' };
+    return { decision: answer.data };
   } catch {
     return { failed: true, why: `unreadable answer (exit ${r.status})` };
   }
 }
 
-export const RulesmithGuard = async ({ directory }) => ({
-  'tool.execute.before': async (input, output) => {
-    const tool = String(input.tool || '').toLowerCase();
-    if (READ_ONLY.has(tool)) return;
-    const root = findProject(directory);
-    if (!root) return;
-    const args = (output && output.args) || {};
-    const commits = typeof args.command === 'string' && COMMIT_PUSH.test(args.command);
-    const res = runCli(root, JSON.stringify({ tool, args, directory: root }));
-    if (res.decision) {
-      if (res.decision.decision === 'block') throw new Refused(res.decision.reason || 'rulesmith-guard: refused');
-      return;
-    }
-    const why = res.missing ? 'the rulesmith CLI was not found (install rulesmith-cli, or run rulesmith init)' : `the guard could not answer (${res.why})`;
-    if (profileOf(root) === 'guest') {
-      console.error(`rulesmith-guard: warning: ${why}; this call is not checked`);
-      return;
-    }
-    if (commits) throw new Refused(`rulesmith-guard: ${why}. A commit or push is refused until the guard works.`);
+function judge(root, tool, args) {
+  const commits = typeof args?.command === 'string' && COMMIT_PUSH.test(args.command);
+  const res = runCli(root, JSON.stringify({ tool, args, directory: root }));
+  if (res.decision) {
+    if (res.decision.decision === 'block') throw new Refused(res.decision.reason || 'rulesmith-guard: refused');
+    return;
+  }
+  const why = res.missing ? 'the rulesmith CLI was not found (install rulesmith-cli, or run rulesmith init)' : `the guard could not answer (${res.why})`;
+  if (profileOf(root) === 'guest') {
+    console.error(`rulesmith-guard: warning: ${why}; this call is not checked`);
+    return;
+  }
+  if (commits) throw new Refused(`rulesmith-guard: ${why}. A commit or push is refused until the guard works.`);
+}
+
+// A guard that cannot answer is silent except for a commit or push; an unexpected error must not crash the tool.
+function safeJudge(root, tool, args) {
+  try {
+    judge(root, tool, args);
+  } catch (e) {
+    if (e instanceof Refused) throw e;
+    const commits = typeof args?.command === 'string' && COMMIT_PUSH.test(args.command);
+    if (commits) throw new Refused(`rulesmith-guard: the guard failed (${e.message}). A commit or push is refused until the guard works.`);
+    console.error(`rulesmith-guard: warning: ${e.message}; this call is not checked`);
+  }
+}
+
+export default {
+  id: 'rulesmith.guard',
+
+  async setup(ctx) {
+    const directory = ctx?.location?.directory ?? process.cwd();
+    await ctx.tool.hook('execute.before', async (event) => {
+      const tool = String(event?.tool ?? '').toLowerCase();
+      if (READ_ONLY.has(tool)) return;
+      const root = findProject(directory);
+      if (!root) return;
+      safeJudge(root, tool, event?.input ?? {});
+    });
   },
-});
+
+  // OpenCode 1.x compatibility: it calls server() and uses the returned hook object.
+  async server() {
+    const directory = process.cwd();
+    return {
+      'tool.execute.before': async (input, output) => {
+        const tool = String(input?.tool ?? '').toLowerCase();
+        if (READ_ONLY.has(tool)) return;
+        const root = findProject(directory);
+        if (!root) return;
+        safeJudge(root, tool, output?.args ?? {});
+      },
+    };
+  },
+};

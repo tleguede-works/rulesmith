@@ -27,6 +27,8 @@ export interface ReviewCtx {
   changedFiles: string[];
   /** Lines of a file as it will be after the change (the index for a staged review). */
   lineCount: (file: string) => number | null;
+  /** Files deleted by the change: their old content is in the bundle and `lines: "0"` acknowledges them. */
+  deletedFiles: Set<string>;
   now: Date; attempt: number;
 }
 
@@ -53,12 +55,16 @@ export function evaluateReview(input: ReviewInput, ctx: ReviewCtx): { record?: R
     if (!rule) problems.push(`findings[${i}]: a finding names the rule it breaks ("file.md §Section")`);
     else { const res = sectionExists(ctx.rs, rule); if (!res.ok) problems.push(`findings[${i}]: ${res.why}`); }
   });
-  if (!areas.length && !unreadable.length) problems.push('areas_read: list every file read with its lines, including the areas with no finding');
+  if (!areas.length && !unreadable.length && ctx.changedFiles.length > 0) problems.push('areas_read: list every file read with its lines, including the areas with no finding');
   areas.forEach((a, i) => {
     const file = String(a.file ?? '');
     if (!changed.has(file)) { problems.push(`areas_read[${i}]: "${file}" is not in the diff under review`); return; }
     const n = ctx.lineCount(file);
     const m = String(a.lines ?? '').match(/^(\d+)(?:-(\d+))?$/);
+    if (ctx.deletedFiles.has(file)) {
+      if (!m || m[1] !== '0' || m[2] !== undefined) problems.push(`areas_read[${i}]: a deleted file is acknowledged with lines "0"`);
+      return;
+    }
     if (n === null) problems.push(`areas_read[${i}]: "${file}" is not a readable file`);
     else if (!m || Number(m[1]) < 1 || Number(m[2] ?? m[1]) > n || Number(m[2] ?? m[1]) < Number(m[1])) problems.push(`areas_read[${i}]: lines "${a.lines}" must be "a-b" inside 1-${n}`);
   });

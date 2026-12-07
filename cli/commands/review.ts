@@ -6,7 +6,7 @@ import { loadFacts } from '../core/facts.ts';
 import { loadRuleSet, type RuleSet } from '../core/rules-audit.ts';
 import { readRulesState } from '../core/rules-state.ts';
 import { indexTree } from '../core/git.ts';
-import { contentAfter, patchOf, readDiff, type Diff } from '../core/diff.ts';
+import { contentAfter, contentBefore, patchOf, readDiff } from '../core/diff.ts';
 import { evaluateReview, saveReview, nextAttempt, type ReviewInput } from '../core/review-store.ts';
 import { sha256 } from '../core/fsx.ts';
 import { projectRoot, stdin } from './common.ts';
@@ -55,6 +55,8 @@ export function runReviewContext(ctx: Ctx, args: ReviewArgs): Result {
     ...diff.files.map((f) => `- ${f.path} (${f.status})${reviewExempt(cfg, f.path) ? ' — exempt from review (config)' : ''}`),
     '',
     ...(exempt.length ? [`${exempt.length} file(s) are exempt from review by .rulesmith/config.yaml; their content is not in this bundle.`, ''] : []),
+    ...(reviewed.length === 0 ? ['Every changed file is exempt from review. Submit `areas_read: []` with no findings; the record still binds to the tree.', ''] : []),
+    ...(diff.files.some((f) => f.status === 'D') ? ['A deleted file is read from its old content below and acknowledged with `lines: "0"` in `areas_read`.', ''] : []),
     '## Rule files that govern these areas',
     ...chosen.flatMap((f) => [`### ${f}`, '', rs.ruleFiles.get(f) ?? '', '']),
     ...(rs.entryPath ? ['## Entry file', '', `### ${rs.entryPath}`, '', rs.entryText, ''] : []),
@@ -62,6 +64,8 @@ export function runReviewContext(ctx: Ctx, args: ReviewArgs): Result {
     '', '```diff', patchOf(root, diff.scope, diff.base, reviewed.map((f) => f.path)), '```', '',
     '## Content after the change',
     ...reviewed.filter((f) => f.status !== 'D').flatMap((f) => [`### ${f.path}`, '', '````', contentAfter(root, diff.scope, f.path) ?? '', '````', '']),
+    '## Content before the change (deleted files)',
+    ...reviewed.filter((f) => f.status === 'D').flatMap((f) => [`### ${f.path} (deleted)`, '', '````', contentBefore(root, diff.scope, f.path, diff.base) ?? '', '````', '']),
     '## What to do',
     '',
     'Read every changed file that is not exempt in full. For each applicable rule, find the evidence in the diff.',
@@ -89,9 +93,14 @@ export function runReviewSubmit(ctx: Ctx, args: ReviewArgs): Result {
   const target = args.staged ? 'staged' : 'range';
   const hash = targetHash(root, diff.scope, diff.base);
   const reviewed = diff.files.filter((f) => !reviewExempt(cfg, f.path)).map((f) => f.path);
+  const deletedFiles = new Set(diff.files.filter((f) => f.status === 'D').map((f) => f.path));
   const { record, problems } = evaluateReview(input, {
-    root, facts, rs, target, hash, changedFiles: reviewed,
-    lineCount: (file) => { const t = contentAfter(root, diff.scope, file); return t === null ? null : t.split('\n').length; },
+    root, facts, rs, target, hash, changedFiles: reviewed, deletedFiles,
+    lineCount: (file) => {
+      if (deletedFiles.has(file)) return 0;
+      const t = contentAfter(root, diff.scope, file);
+      return t === null ? null : t.split('\n').length;
+    },
     now: ctx.now(), attempt: nextAttempt(root, target, hash),
   });
   if (!record) throw new RulesmithError('E-REVIEW-INVALID', `the review is not accepted: ${problems[0]}`, 'fix the citations and submit again', EXIT.CHECK_FAILED);
@@ -101,7 +110,7 @@ export function runReviewSubmit(ctx: Ctx, args: ReviewArgs): Result {
     title: 'rulesmith review submit',
     steps: [...record.findings.map((f) => `${f.severity === 'blocking' ? 'FAIL' : 'NOTE'}  ${f.file}:${f.line} ${f.rule}: ${f.message}`), ...notes],
     result: record.result === 'clean'
-      ? `Review of the ${target} tree recorded as clean (${file}).`
+      ? `Review of the ${target} tree recorded as clean (${file})${reviewed.length === 0 ? '; every changed file was exempt' : ''}.`
       : `Review of the ${target} tree recorded as ${record.result} (${file})${notes.length ? `: ${problems[0]}` : ''}.`,
     next: record.result === 'clean' ? 'git commit (the gate now passes)' : 'fix what the review lists, stage again, and review the new tree',
     data: { result: record.result, hash, reviewer: record.reviewer, findings: record.findings.length, reviewed: reviewed.length, exempt: diff.files.length - reviewed.length },

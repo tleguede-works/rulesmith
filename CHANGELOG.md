@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.1.3
+
+- `doctor`: `hook install` and `sync` record `.rulesmith/local/cli` on a fresh clone; the
+  Node check is `>= 22.6`; a configured tool that differs from the installed one is a
+  warning, not a failure (`both` checks both tools); `core.hooksPath` is reported; generated
+  files and wiring drift are checked with `sync --check`; `doctor --strict` fails on warnings.
+- OpenCode guard: migrated to the V2 `setup(ctx)` plugin API, with a `server()` bridge for
+  OpenCode 1.x; no crash when the loader calls the plugin without a context; the CLI answer
+  is validated and only commit/push fails closed when the guard cannot answer.
+- Review: a change whose files are all exempt can be recorded clean with an empty
+  `areas_read`; a deleted file is read from its old content and acknowledged with
+  `lines: "0"`.
+- Claude Code: `.claude/settings.json` uses a generated `node .claude/rulesmith-guard.mjs`
+  wrapper instead of an absolute CLI path; `sync --check` covers the wrapper.
+- `verify` refuses generated tool files that drifted from the kit and a trailer whose hash
+  does not match the commit tree.
+
 ## 0.1.2
 
 - Fix: the npm package now ships `src/`. The audit reads its thresholds, accepted headings
