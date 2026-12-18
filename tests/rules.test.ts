@@ -174,9 +174,28 @@ test('domain statuses: core domains cannot be not-applicable; a reason is mandat
   assert.match((await cli(['domain', 'security', '--status', 'not-applicable', '--reason', 'x'], d)).err, /E-DOMAIN-CORE/);
   assert.match((await cli(['domain', 'forms', '--status', 'not-applicable'], d)).err, /E-USAGE-REASON/);
   assert.equal((await cli(['domain', 'forms', '--status', 'not-applicable', '--reason', 'no form in the code'], d)).code, 0);
-  await cli(['domain', 'testing', '--status', 'covered'], d);
+  const missing = await cli(['domain', 'testing', '--status', 'covered'], d);
+  assert.equal(missing.code, 1);
+  assert.match(missing.err, /E-DOMAIN-NO-FILE/);
+  put(d, '.rulesmith/rules/testing.md', '  \n');
+  assert.match((await cli(['domain', 'testing', '--status', 'covered'], d)).err, /E-DOMAIN-EMPTY-FILE/);
+  put(d, '.rulesmith/rules/testing.md', '# Testing\n\nEvery bug fix adds a test that fails before the fix.\n');
+  assert.equal((await cli(['domain', 'testing', '--status', 'covered'], d)).code, 0);
+  put(d, '.rulesmith/rules/testing.md', '');
   const s = await cli(['status', '--json'], d);
-  assert.ok(s.json.data.to_fix.some((x: string) => /testing.*does not exist/.test(x)));
+  assert.ok(s.json.data.to_fix.some((x: string) => /testing.*is empty/.test(x)), 'a file emptied after the status was set is reported');
+});
+
+test('status: the agent work comes first; an owner step pending never hides a missing rule file', async () => {
+  const d = makeProject();
+  assert.equal((await cli(['init'], d)).code, 0);
+  const s = await cli(['status', '--json'], d);
+  assert.equal(s.code, 1, 'domains left to settle are agent work, even with the commands unconfirmed');
+  assert.ok(s.json.data.owner_todo.some((x: string) => /init --confirm/.test(x)));
+  assert.ok(s.json.data.agent_todo.length > 0);
+  assert.match(s.json.next, /^fix the items marked TO FIX/);
+  assert.match(s.json.next, /keep working while the owner/);
+  assert.doesNotMatch(s.json.next, /rulesmith questions/);
 });
 
 test('status: green only when domains are resolved, questions answered and the audit passes; approve is human-only', async () => {

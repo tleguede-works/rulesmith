@@ -36,7 +36,7 @@ export function runBaseline(ctx, args) {
         title: 'rulesmith baseline',
         steps: [`mode: ${b.mode}`, `gates: ${b.summary.green} green, ${b.summary.red} red, ${b.summary.absent} absent`, ...b.indicators.map((i) => `${i.id}: ${i.value ?? i.status}`)],
         result: `Baseline recorded (${b.mode}).`,
-        next: 'report the gates, the mode and every absent to the owner before drafting a rule',
+        next: 'report the gates, the mode and every absent to the owner, then draft the rule files under .rulesmith/rules/',
         data: b,
         exit: EXIT.OK,
     };

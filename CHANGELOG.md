@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.2.1
+
+- The guard no longer refuses writes under `.rulesmith/rules/`. The rulesmith skill drafts those
+  files, so under OpenCode the agent was told to stop before writing a single rule. A change
+  after approval is still caught by the hash in `rules.lock`.
+- `rulesmith domain <d> --status covered` refuses a missing or empty `.rulesmith/rules/<d>.md`
+  (`E-DOMAIN-NO-FILE`, `E-DOMAIN-EMPTY-FILE`): `covered` records a fact, not an intention.
+  `status` also reports a covered domain whose file was emptied later.
+- `rulesmith status` puts the agent work first: it exits 1 while any TO FIX item remains, even
+  when an owner step is pending, and points at the first item. It exits 4 only when nothing is
+  left for the agent, and points at `questions` only when a question is open. `--json` adds
+  `agent_todo` and `owner_todo`.
+- SKILL.md marks a domain covered after its file is written (step 6), and says to keep drafting
+  while the owner confirms. The `next` of `init` and `baseline` no longer reads as a stop.
+
 ## 0.2.0
 
 - Gate exceptions: a `gates:` block accepts `exclude:` (a glob or `{ path, reason }`)

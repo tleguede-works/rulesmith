@@ -20,7 +20,6 @@ test('the guard blocks writes to the controls and allows a project file', async 
   const d = await project();
   for (const command of [
     'rm .rulesmith/config.yaml',
-    'sed -i s/a/b/ .rulesmith/rules/quality-gates.md',
     'echo x > .rulesmith/project/decisions/D-001.md',
     'rm .opencode/agents/rules-reviewer.md',
     'rm .opencode/commands/rules-review.md',
@@ -30,5 +29,7 @@ test('the guard blocks writes to the controls and allows a project file', async 
     assert.equal(await decide(d, command), 'block', command);
   }
   assert.equal(await decide(d, 'rm src/app.ts'), 'allow');
+  // The skill drafts the rule files: a direct write is the normal path, and the approval hash catches a later change.
+  assert.equal(await decide(d, 'sed -i s/a/b/ .rulesmith/rules/quality-gates.md'), 'allow');
   assert.equal(await decide(d, 'echo hello > README.md'), 'allow');
 });

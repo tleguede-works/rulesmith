@@ -75,7 +75,7 @@ export async function runInit(ctx: Ctx, args: InitArgs): Promise<Result> {
     title: 'rulesmith init',
     steps,
     result: `Rulesmith adopted (${profile} profile, ${tool}). Detected commands, not yet confirmed: ${cmds}`,
-    next: 'ask the owner to run `rulesmith init --confirm` in their own terminal, then run the rulesmith skill',
+    next: 'ask the owner to run `rulesmith init --confirm` in their own terminal, and run the rulesmith skill meanwhile: the confirmation does not block the drafting',
     data: { profile, tool, commands, modules: map.modules.length, confirmed: false },
     exit: EXIT.OK,
   };

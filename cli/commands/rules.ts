@@ -38,9 +38,10 @@ function blockers(root: string, rs: ReturnType<typeof load>['rs'], st: RulesStat
   if (!cfgConfirmed) human.push('the owner has not confirmed the commands (rulesmith init --confirm)');
   for (const d of domains) {
     const s = st.domains[d];
-    if (!s) check.push(`domain ${d} has no status (rulesmith domain ${d} --status covered|not-applicable|unknown-blocking)`);
+    if (!s) check.push(`domain ${d} has no status (write ${RULES_DIR}/${d}.md then rulesmith domain ${d} --status covered, or --status not-applicable|unknown-blocking --reason "<signal>")`);
     else if (s.status === 'unknown-blocking') human.push(`domain ${d} is unknown-blocking: ${s.reason ?? 'no reason given'}`);
     else if (s.status === 'covered' && !rs.ruleFiles.has(`${RULES_DIR}/${d}.md`)) check.push(`domain ${d} is marked covered but ${RULES_DIR}/${d}.md does not exist`);
+    else if (s.status === 'covered' && !rs.ruleFiles.get(`${RULES_DIR}/${d}.md`)!.trim()) check.push(`domain ${d} is marked covered but ${RULES_DIR}/${d}.md is empty`);
   }
   for (const q of st.questions.filter((x) => x.status === 'open')) human.push(`question ${q.id} (${q.domain}) is open`);
   const checks = audit(rs);
@@ -125,6 +126,13 @@ export async function runRules(ctx: Ctx, sub: string, pos: string[], a: RulesArg
     if (!a.status || !statuses.includes(a.status)) throw new RulesmithError('E-USAGE-STATUS', `status must be one of: ${statuses.join(', ')}`, `rulesmith domain ${d} --status covered`, EXIT.USAGE);
     if (a.status === 'not-applicable' && core.includes(d)) throw new RulesmithError('E-DOMAIN-CORE', `${d} is a core domain: it applies to every project`, 'cover it', EXIT.USAGE);
     if (a.status !== 'covered' && !a.reason?.trim()) throw new RulesmithError('E-USAGE-REASON', `${a.status} needs --reason (the signal or the missing information)`, `rulesmith domain ${d} --status ${a.status} --reason "<why>"`, EXIT.USAGE);
+    if (a.status === 'covered') {
+      // `covered` records a fact, never an intention: the rule file is written first.
+      const rel = `${RULES_DIR}/${d}.md`;
+      const text = rs.ruleFiles.get(rel);
+      if (text === undefined) throw new RulesmithError('E-DOMAIN-NO-FILE', `${d} cannot be covered: ${rel} does not exist`, `write ${rel} first, then run rulesmith domain ${d} --status covered`, EXIT.CHECK_FAILED);
+      if (!text.trim()) throw new RulesmithError('E-DOMAIN-EMPTY-FILE', `${d} cannot be covered: ${rel} is empty`, `write the rules in ${rel}, then run rulesmith domain ${d} --status covered`, EXIT.CHECK_FAILED);
+    }
     st.domains[d] = { status: a.status as 'covered', ...(a.reason ? { reason: a.reason.trim() } : {}) };
     writeRulesState(root, st);
     return { title: 'rulesmith domain', result: `${d}: ${a.status}`, next: 'rulesmith status', exit: EXIT.OK };
@@ -142,12 +150,14 @@ export async function runRules(ctx: Ctx, sub: string, pos: string[], a: RulesArg
   if (sub === 'status') {
     const b = blockers(root, rs, st, facts, cfg.confirmed);
     const lines = [...b.check.map((x) => `TO FIX    ${x}`), ...b.human.map((x) => `NEEDS HUMAN ${x}`)];
-    const exit = b.human.length ? EXIT.HUMAN_DECISION : b.check.length ? EXIT.CHECK_FAILED : EXIT.OK;
+    // The agent's own work comes first: an owner decision still pending never hides a rule file left to write.
+    const exit = b.check.length ? EXIT.CHECK_FAILED : b.human.length ? EXIT.HUMAN_DECISION : EXIT.OK;
+    const openQuestions = st.questions.some((q) => q.status === 'open');
     const noStatus = b.check.map((x) => x.match(/^domain (\S+) has no status/)?.[1]).filter((x): x is string => !!x);
     const other = b.check.filter((x) => !/^domain \S+ has no status/.test(x));
     const view: View = {
       header: `Project rules · ${b.approval === 'approved' ? 'approved' : 'not approved yet'}`, sections: [
-        ...(noStatus.length ? [{ label: 'Domains', lines: [{ kind: 'fail' as const, text: `${noStatus.length} without a status:` }, ...wrap(noStatus.join(', '), 80).map((t) => ({ text: `  ${t}` })), { text: '  set each one: rulesmith domain <name> --status covered|not-applicable|unknown-blocking' }] as ViewLine[] }] : []),
+        ...(noStatus.length ? [{ label: 'Domains', lines: [{ kind: 'fail' as const, text: `${noStatus.length} without a status:` }, ...wrap(noStatus.join(', '), 80).map((t) => ({ text: `  ${t}` })), { text: '  write .rulesmith/rules/<name>.md, then: rulesmith domain <name> --status covered' }, { text: '  or omit it: rulesmith domain <name> --status not-applicable|unknown-blocking --reason "<signal>"' }] as ViewLine[] }] : []),
         ...(other.length ? [{ label: 'Audit', lines: other.map((x) => ({ kind: 'fail' as const, text: x })) }] : []),
         ...(b.human.length ? [{ label: 'Owner', lines: b.human.map((x) => ({ kind: 'wait' as const, text: x })) }] : []),
         ...(!noStatus.length && !other.length && !b.human.length ? [{ label: 'Rules', lines: [{ kind: 'pass' as const, text: 'every domain has a status and the audit passes' }] }] : []),
@@ -155,9 +165,17 @@ export async function runRules(ctx: Ctx, sub: string, pos: string[], a: RulesArg
     };
     return {
       view, title: 'rulesmith status', steps: lines,
-      result: exit === 0 ? `Rules are ready${b.approval === 'approved' ? ' and approved' : ' for approval'}.` : exit === 4 ? 'A human decision is needed.' : 'Not ready.',
-      next: exit === 0 ? (b.approval === 'approved' ? undefined : 'ask the owner to run `rulesmith approve --by "<name>"` in their own terminal') : b.human.length ? 'rulesmith questions' : 'fix the items marked TO FIX',
-      data: { approval: b.approval, human: b.human, to_fix: b.check, audit: b.checks.map((c) => ({ id: c.id, status: c.status })) }, exit,
+      result: exit === 0
+        ? `Rules are ready${b.approval === 'approved' ? ' and approved' : ' for approval'}.`
+        : exit === EXIT.CHECK_FAILED
+          ? `Not ready: ${b.check.length} item(s) for the agent to fix${b.human.length ? `, ${b.human.length} waiting on the owner` : ''}.`
+          : 'A human decision is needed; nothing is left for the agent to fix.',
+      next: exit === EXIT.CHECK_FAILED
+        ? `fix the items marked TO FIX (first: ${b.check[0]})${b.human.length ? '; keep working while the owner settles the NEEDS HUMAN items' : ''}`
+        : exit === EXIT.HUMAN_DECISION
+          ? (openQuestions ? 'rulesmith questions, then put the round to the owner word for word' : `ask the owner: ${b.human[0]}`)
+          : (b.approval === 'approved' ? undefined : 'ask the owner to run `rulesmith approve --by "<name>"` in their own terminal'),
+      data: { approval: b.approval, human: b.human, to_fix: b.check, agent_todo: b.check, owner_todo: b.human, audit: b.checks.map((c) => ({ id: c.id, status: c.status })) }, exit,
     };
   }
 

@@ -7,9 +7,10 @@ timeout-ms: 10000
 # Tools that never change files: the guard lets them pass without a check.
 read-only-tools: [read, grep, glob, list, webfetch, websearch, skill, question, todowrite, todoread, task, agent, lsp]
 # Files only the CLI writes, and the files that carry the controls. A direct write is refused.
+# `.rulesmith/rules/` is not listed: the rulesmith skill drafts those files, and a change after
+# approval is caught by the hash in rules.lock (status `changed`, a new approval is needed).
 state-paths:
   - '(^|/)\.rulesmith/config\.yaml$'
-  - '(^|/)\.rulesmith/rules/'
   - '(^|/)\.rulesmith/state\.json$'
   - '(^|/)\.rulesmith/project/rules\.json$'
   - '(^|/)\.rulesmith/project/rules\.lock$'
