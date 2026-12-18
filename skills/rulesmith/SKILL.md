@@ -82,11 +82,19 @@ contradicts (`domain-signals`).
 For every selected template, `templates/<tier>/<name>.md` becomes
 `.rulesmith/rules/<name>.md` (the entry file template becomes `AGENTS.md`):
 
-1. **Copy the file as it is.** Keep its sections, their order and their wording. The
+1. **Read the `GENERATOR NOTES` block before anything else**, the template's and every
+   overlay's, in full. It is the only place that says: the signal that selects the template
+   (`Detection`), what it owns and what it leaves to another file (`Owns` / `Does not own`:
+   a reference to a file the project will not have is rewritten or dropped), the standards and
+   versions to re-verify against the installed stack, the conditional sections, and any
+   declaration the emitted file has to carry (an overlay's status). Then write one line per
+   template in the report: `notes: <file>.md — <what the notes changed in this file>`.
+   The `template-coverage` check refuses a rule file whose template has notes and no such line.
+2. **Copy the file as it is.** Keep its sections, their order and their wording. The
    order is already the priority order; a template is never re-cut into another shape.
-2. **Delete the `GENERATOR NOTES` block** and the `# Template · …` / `# Overlay · …` title
-   line, and `# Variant · …` for a variant. Read the notes first: they say which holes matter and why. A rule that needs its
-   reason to be applied keeps that reason in one clause on the rule itself.
+   Then **delete the `GENERATOR NOTES` block** and the `# Template · …` / `# Overlay · …`
+   title line (`# Variant · …` for a variant). A rule that needs its reason to be applied
+   keeps that reason in one clause on the rule itself.
 3. **Fill every `{{…}}` hole** from the project: a path, a command, a symbol read in the
    code (`[deduced: file:line]`), or an owner answer (`[decided: D-NNN]`). A hole the code
    cannot fill is a question (Step 1), never a guess and never left in place.
@@ -172,7 +180,7 @@ you have not checked.
 
 - `AGENTS.md` at the project root: commands, Definition of done, priorities, escalation, rule-file index. Nothing names the tool outside its managed block.
 - `.rulesmith/rules/<domain>.md` for every domain marked covered: the filled template, with a `gates:` block wherever the file states a ban, a threshold or a required import.
-- `.rulesmith/project/rules-report.md`: the template selection with the signal behind each choice, the row that excluded each omitted template, the provenance of every adapted section, one `omitted:` line per template section left out, and the kit limits found (R3, R9, R10).
+- `.rulesmith/project/rules-report.md`: the template selection with the signal behind each choice, the row that excluded each omitted template, the provenance of every adapted section, one `notes:` line per template saying what its generator notes changed, one `omitted:` line per template section left out, and the kit limits found (R3, R9, R10).
 
 ## Out of scope
 

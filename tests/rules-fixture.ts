@@ -15,8 +15,10 @@ export function recordOmissions(d: string): void {
   for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.md')).sort()) {
     const tpl = ['core', 'domain'].map((t) => path.join(TEMPLATES, t, f)).find((x) => fs.existsSync(x));
     if (!tpl) continue;
+    lines.push(`- notes: ${f} — read; the fixture keeps only the sections a test needs`);
     for (const sec of templateSections(fs.readFileSync(tpl, 'utf8'))) if (!sec.conditional) lines.push(`- omitted: ${f} §${sec.title} — not part of this test fixture`);
   }
+  lines.push('- notes: entry-file.md — read; the fixture entry file is a minimal index');
   put(d, '.rulesmith/project/rules-report.md', lines.join('\n') + '\n');
 }
 

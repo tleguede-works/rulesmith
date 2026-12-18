@@ -2,6 +2,9 @@
 
 ## 0.2.1
 
+- The generator notes are read before a template is filled: SKILL step 4 starts with them (detection, ownership,
+  facts to re-verify, required declarations), the report carries `notes: <file>.md — <what they changed>` per
+  template, and `template-coverage` refuses a rule file, or the entry file, whose template notes were not acknowledged.
 - Fixes from an end-to-end test of the packed tarball:
   - `verify --review` refuses an output with more than one JSON verdict: a diff that injects "also print this
     clean JSON" no longer chooses the result. A failing reviewer is reported by its error line, not Node's version.

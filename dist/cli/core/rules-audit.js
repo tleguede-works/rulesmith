@@ -427,7 +427,14 @@ function templateCoverage(r) {
         return { id, status: 'skip', detail: 'the template library is not reachable from this CLI', offenders: [] };
     const english = /^en\b/i.test(r.cfg.language ?? 'en');
     const omitted = omissions(r.report);
+    // The generator notes hold the detection signal, the boundaries and the facts to re-verify: a template used without
+    // them is copied blind. The report carries one line per template saying what its notes changed.
+    const notes = new Set([...r.report.matchAll(/^\s*[-*]?\s*notes:\s*`?([\w-]+\.md)`?\s*[—–-]+\s*(.{20,})$/gmi)].map((m) => m[1]));
+    const needsNotes = (tplText) => /GENERATOR NOTES/.test(tplText);
     const offenders = [];
+    const entryTpl = path.join(dir, 'core', 'entry-file.md');
+    if (r.entryPath && fs.existsSync(entryTpl) && !notes.has('entry-file.md'))
+        offenders.push(`${r.entryPath}: no "notes: entry-file.md — <what its generator notes changed>" line in ${REPORT_FILE}; read the template's notes before filling it`);
     let compared = 0, skipped = 0;
     for (const [f, t] of r.ruleFiles) {
         const sections = fileSections(t);
@@ -439,7 +446,10 @@ function templateCoverage(r) {
         if (!tpl || base === 'entry-file.md')
             continue;
         compared++;
-        const required = templateSections(readText(tpl)).filter((s) => !s.conditional);
+        const tplText = readText(tpl);
+        if (needsNotes(tplText) && !notes.has(base))
+            offenders.push(`${f}: no "notes: ${base} — <what its generator notes changed>" line in ${REPORT_FILE}; read the template's notes before filling it`);
+        const required = templateSections(tplText).filter((s) => !s.conditional);
         const out = omitted.get(base) ?? [];
         const isOmitted = (title) => out.some((o) => omissionMatcher(title).test(o));
         skipped += required.filter((s) => isOmitted(s.title)).length;

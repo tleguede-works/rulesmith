@@ -355,3 +355,12 @@ test('cross-references: a same-file section and a rule file the project does not
   assert.ok(c.offenders.some((o: string) => /security\.md has no section "Pagination/.test(o)), c.offenders.join('\n'));
   assert.ok(c.offenders.some((o: string) => /names error-codes\.md, which this rule set does not have/.test(o)), c.offenders.join('\n'));
 });
+
+test('template-coverage refuses a rule file whose template notes were not acknowledged in the report', async () => {
+  const d = await witness();
+  edit(d, '.rulesmith/project/rules-report.md', (s) => s.replace(/^- notes: security\.md — .*\n/m, ''));
+  const r = await cli(['audit', '--json'], d);
+  const c = r.json.data.checks.find((x: { id: string }) => x.id === 'template-coverage');
+  assert.equal(c.status, 'fail');
+  assert.ok(c.offenders.some((o: string) => /security\.md: no "notes: security\.md — <what its generator notes changed>" line/.test(o)), c.offenders.join('\n'));
+});
