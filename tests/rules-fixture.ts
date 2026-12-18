@@ -3,6 +3,22 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { cli, readyProject, edit } from './helpers.ts';
+import { templateSections } from '../cli/core/rules-audit.ts';
+
+const TEMPLATES = path.join(import.meta.dirname, '..', 'skills', 'rulesmith', 'templates');
+
+/** The fixture's rule files are short stand-ins for filled templates: the report records every template section they
+ *  leave out, as a run that omits a section must. The template-coverage tests remove lines from it. */
+export function recordOmissions(d: string): void {
+  const dir = path.join(d, '.rulesmith', 'rules');
+  const lines = ['# Rules report', ''];
+  for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.md')).sort()) {
+    const tpl = ['core', 'domain'].map((t) => path.join(TEMPLATES, t, f)).find((x) => fs.existsSync(x));
+    if (!tpl) continue;
+    for (const sec of templateSections(fs.readFileSync(tpl, 'utf8'))) if (!sec.conditional) lines.push(`- omitted: ${f} §${sec.title} — not part of this test fixture`);
+  }
+  put(d, '.rulesmith/project/rules-report.md', lines.join('\n') + '\n');
+}
 
 export const read = (d: string, f: string) => fs.readFileSync(path.join(d, f), 'utf8');
 export const put = (d: string, f: string, t: string) => { fs.mkdirSync(path.dirname(path.join(d, f)), { recursive: true }); fs.writeFileSync(path.join(d, f), t); };
@@ -68,6 +84,7 @@ export async function witness(): Promise<string> {
   put(d, 'AGENTS.md', ENTRY + block.slice(block.indexOf('<!-- rulesmith:start -->')));
   put(d, '.rulesmith/rules/quality-gates.md', GATES);
   put(d, '.rulesmith/rules/security.md', SECURITY);
+  recordOmissions(d);
   assert.equal((await cli(['wire'], d)).code, 0);
   assert.equal((await cli(['sync'], d)).code, 0);
   return d;
@@ -84,5 +101,6 @@ export async function ready(d: string): Promise<void> {
     }
     await cli(['domain', c, '--status', 'covered'], d);
   }
+  recordOmissions(d);
   for (const o of optional.filter((x) => x !== 'testing')) await cli(['domain', o, '--status', 'not-applicable', '--reason', 'no signal in the code'], d);
 }

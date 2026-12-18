@@ -2,6 +2,12 @@
 
 ## 0.2.1
 
+- New audit check `template-coverage`: a rule file copied from a template keeps every section of the
+  template that is not conditional, or the rules report says why it was left out
+  (`omitted: security.md §Token Handling — <reason>`). A heading with nothing under it fails too. In
+  English the headings are matched by name (a `{{hole}}` in a heading matches its filled text); in
+  another language they are counted. A rule set written before this check by rewriting the templates
+  fails it until each dropped section is restored or recorded as omitted.
 - SKILL.md is rewritten around the template library: a selected template is copied, its
   `GENERATOR NOTES` deleted, its `{{…}}` holes filled from the code or an owner decision, and its
   inapplicable conditional sections deleted. It is never rewritten, reordered or re-cut into another

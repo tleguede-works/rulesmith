@@ -1,4 +1,4 @@
-// rulesmith audit: thirteen decided checks on a delivered rule set.
+// rulesmith audit: the decided checks on a delivered rule set.
 // Each check has a mutation fixture in tests/rules.test.ts. A check that cannot run is `skip`, never `pass`.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -6,7 +6,7 @@ import type { Config } from './config.ts';
 import type { Facts } from './facts.ts';
 import { readText } from './fsx.ts';
 import { projectFiles } from './mapper.ts';
-import { ENTRY_FILE, RULES_DIR } from './paths.ts';
+import { ENTRY_FILE, RULES_DIR, projectDir } from './paths.ts';
 import { decisionsDir } from './rules-state.ts';
 import { parseGates, type Gate } from './gates.ts';
 import { gateExceptions, normalizeExceptionList } from './config.ts';
@@ -25,7 +25,10 @@ export interface RuleSet {
   domains: { [domain: string]: { status: string; reason?: string } }; // the statuses recorded by `rulesmith domain`
   gates: Gate[];
   gateProblems: string[];
+  report: string;                                          // .rulesmith/project/rules-report.md, '' when absent
 }
+
+export const REPORT_FILE = '.rulesmith/project/rules-report.md';
 
 export const BLOCK_START = '<!-- rulesmith:start -->';
 export const BLOCK_END = '<!-- rulesmith:end -->';
@@ -36,6 +39,8 @@ export function stripManagedBlock(text: string): string {
   const i = text.indexOf(BLOCK_START), j = text.indexOf(BLOCK_END);
   return i >= 0 && j > i ? text.slice(0, i) + text.slice(j + BLOCK_END.length) : text;
 }
+
+const readIf = (f: string): string => { try { return fs.existsSync(f) ? readText(f) : ''; } catch { return ''; } };
 
 export function loadRuleSet(root: string, cfg: Config, facts: Facts, domains: RuleSet['domains'] = {}): RuleSet {
   const dir = path.join(root, RULES_DIR);
@@ -53,7 +58,7 @@ export function loadRuleSet(root: string, cfg: Config, facts: Facts, domains: Ru
   const files = new Set(projectFiles(root));
   const manifestText = [...files].filter((f) => MANIFESTS.test(f)).map((f) => { try { return readText(path.join(root, f)); } catch { return ''; } }).join('\n');
   const parsed = parseGates(ruleFiles);
-  return { root, cfg, facts, entryPath: fs.existsSync(entry) ? ENTRY_FILE : null, entryText: fs.existsSync(entry) ? stripManagedBlock(readText(entry)) : '', ruleFiles, files, manifestText, domains, gates: parsed.gates, gateProblems: parsed.problems };
+  return { root, cfg, facts, entryPath: fs.existsSync(entry) ? ENTRY_FILE : null, entryText: fs.existsSync(entry) ? stripManagedBlock(readText(entry)) : '', ruleFiles, files, manifestText, domains, gates: parsed.gates, gateProblems: parsed.problems, report: readIf(path.join(projectDir(root), 'rules-report.md')) };
 }
 
 export const deaccent = (s: string): string => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
@@ -276,6 +281,102 @@ function budget(r: RuleSet): AuditCheck {
   };
 }
 
+interface TemplateSection { title: string; conditional: boolean }
+
+/** The `##` sections of a template, outside its comments and code. A section is conditional when a tag
+ *  (`<!-- tech:web -->`) stands right before it, or an "only where … delete this section" comment opens it. */
+export function templateSections(text: string): TemplateSection[] {
+  const out: TemplateSection[] = [];
+  // A tag before a heading makes the section conditional; a tag right under a heading opens a platform subsection.
+  const CONDITION = /tech:|only where|only for|emit this section only|delete this section/i;
+  const OPENS = /only where|only for|emit this section only|delete this section/i;
+  let fence = false, comment = false, pending = false, fresh = false;
+  for (const line of text.split('\n')) {
+    if (/^\s*(```|~~~)/.test(line)) { fence = !fence; pending = false; fresh = false; continue; }
+    if (fence) continue;
+    if (comment) { if (line.includes('-->')) comment = false; continue; }
+    if (/^\s*<!--/.test(line)) {
+      if (!line.includes('-->')) comment = true;
+      if (fresh && OPENS.test(line)) out[out.length - 1].conditional = true;
+      else if (!fresh && CONDITION.test(line)) pending = true;
+      continue;
+    }
+    if (!line.trim()) continue;
+    const h = line.match(/^##\s+(.+?)\s*$/);
+    if (h) { out.push({ title: h[1], conditional: pending }); pending = false; fresh = true; continue; }
+    pending = false; fresh = false;
+  }
+  return out;
+}
+
+const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, (c) => `\\${c}`);
+/** A template heading as a matcher: its holes (`{{Stack}}`, `{{fact:quality.coverage-min}}`) match any filled text. */
+const headingMatcher = (title: string): RegExp => new RegExp(`^${title.split(/\{\{[^}]*\}\}/).map((p) => escapeRe(normSection(p))).join('.*')}$`);
+
+/** The `##` sections of a rule file, each with whether it holds anything besides comments. */
+function fileSections(text: string): { key: string; title: string; empty: boolean }[] {
+  const out: { key: string; title: string; empty: boolean }[] = [];
+  let fence = false;
+  for (const line of text.replace(/<!--[\s\S]*?-->/g, '').split('\n')) {
+    if (/^\s*(```|~~~)/.test(line)) fence = !fence;
+    const h = !fence && line.match(/^##\s+(.+?)\s*$/);
+    if (h) { out.push({ key: headingKey(line), title: h[1], empty: true }); continue; }
+    if (!fence && /^#\s/.test(line)) continue;
+    if (out.length && line.trim()) out[out.length - 1].empty = false;
+  }
+  return out;
+}
+
+/** What the report says was omitted on purpose, per file: the text after `omitted: security.md §`, heading and reason. */
+function omissions(report: string): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  for (const m of report.matchAll(/omitted:\s*`?([\w.-]+\.md)`?\s*§\s*(.+)$/gim)) out.set(m[1], [...(out.get(m[1]) ?? []), m[2].trim()]);
+  return out;
+}
+
+/** An omission names the whole heading (it may hold a dash itself), then a separator and a reason. */
+const omissionMatcher = (title: string): RegExp => new RegExp(`^${title.split(/\{\{[^}]*\}\}/).map(escapeRe).join('.+?')}\\s+(?:—|–|-|:)\\s+\\S`, 'i');
+
+/**
+ * A rule file copied from a template keeps the template's sections. The template is the source (SKILL.md R3): a filled
+ * file that dropped a section lost rules, and a section left with a heading and nothing under it reads as covered.
+ * A conditional section may go; any other omission is written, with its reason, in the rules report the owner reads.
+ * In English the headings are matched by name; in another language, where the headings are translated, by count.
+ */
+function templateCoverage(r: RuleSet): AuditCheck {
+  const id = 'template-coverage';
+  const dir = String(r.facts['kit.templates-dir'] ?? '');
+  if (!dir || !fs.existsSync(dir)) return { id, status: 'skip', detail: 'the template library is not reachable from this CLI', offenders: [] };
+  const english = /^en\b/i.test(r.cfg.language ?? 'en');
+  const omitted = omissions(r.report);
+  const offenders: string[] = [];
+  let compared = 0, skipped = 0;
+  for (const [f, t] of r.ruleFiles) {
+    const sections = fileSections(t);
+    for (const s of sections) if (s.empty) offenders.push(`${f}: §${s.title} has a heading and nothing under it`);
+    const base = path.posix.basename(f);
+    const tpl = ['core', 'domain'].map((tier) => path.join(dir, tier, base)).find((p) => fs.existsSync(p));
+    if (!tpl || base === 'entry-file.md') continue;
+    compared++;
+    const required = templateSections(readText(tpl)).filter((s) => !s.conditional);
+    const out = omitted.get(base) ?? [];
+    const isOmitted = (title: string) => out.some((o) => omissionMatcher(title).test(o));
+    skipped += required.filter((s) => isOmitted(s.title)).length;
+    if (english) {
+      const keys = sections.map((s) => s.key);
+      for (const s of required) if (!isOmitted(s.title) && !keys.some((k) => headingMatcher(s.title).test(k))) offenders.push(`${f}: the template section §${s.title} is missing; fill it, or record "omitted: ${base} §${s.title} — <reason>" in ${REPORT_FILE}`);
+    } else {
+      const due = required.filter((s) => !isOmitted(s.title)).length;
+      if (sections.length < due) offenders.push(`${f} has ${sections.length} section(s); its template has ${due} that are neither conditional nor recorded as omitted in ${REPORT_FILE}`);
+    }
+  }
+  return {
+    id, status: offenders.length ? 'fail' : 'pass',
+    detail: offenders.length ? 'a filled template lost sections: the template is the source' : `${compared} rule file(s) compared with their template${skipped ? `; ${skipped} section(s) omitted with a reason in the report` : ''}`,
+    offenders: offenders.slice(0, 20),
+  };
+}
+
 /** A domain marked not-applicable while the project carries a signal that makes it apply is refused (a thin rule set is a pressure valve). */
 function domainSignals(r: RuleSet): AuditCheck {
   const offenders: string[] = [];
@@ -384,5 +485,5 @@ function exceptions(r: RuleSet): AuditCheck {
 }
 
 export function audit(r: RuleSet): AuditCheck[] {
-  return [wiring, index, placeholders, crossRefs, thresholds, toolCoupling, contamination, clarity, gatesAreCommands, budget, domainSignals, ruleStatuses, gatesResolve, exceptions].map((c) => c(r));
+  return [wiring, index, placeholders, crossRefs, thresholds, toolCoupling, contamination, clarity, gatesAreCommands, budget, domainSignals, ruleStatuses, gatesResolve, exceptions, templateCoverage].map((c) => c(r));
 }

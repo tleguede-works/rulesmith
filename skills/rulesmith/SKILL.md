@@ -88,7 +88,11 @@ For every selected template, `templates/<tier>/<name>.md` becomes
    cannot fill is a question (Step 1), never a guess and never left in place.
 4. **Delete a conditional section that does not apply** (`<!-- tech:web -->`,
    `<!-- tech:mobile -->`, "only where…" comments), then delete the comment itself.
-   Deleting a section is allowed; rewriting one is not.
+   Deleting a section is allowed; rewriting one is not. Any other section the project
+   truly has no use for stays out only with a line in the report:
+   `omitted: <file>.md §<Section heading> — <reason>`. The `template-coverage` check
+   compares every rule file with its template and refuses a section that vanished
+   without that line, or a heading left with nothing under it.
 5. **Merge the overlay into its host file** at the section the overlay names; an overlay
    adds rules, it does not replace the host's.
 6. **Give every ban, threshold and required import a `gates:` entry** in the file that
@@ -162,7 +166,7 @@ you have not checked.
 
 - `AGENTS.md` at the project root: commands, Definition of done, priorities, escalation, rule-file index. Nothing names the tool outside its managed block.
 - `.rulesmith/rules/<domain>.md` for every domain marked covered: the filled template, with a `gates:` block wherever the file states a ban, a threshold or a required import.
-- `.rulesmith/project/rules-report.md`: the template selection with the signal behind each choice, the row that excluded each omitted template, the provenance of every adapted section, and the kit limits found (R3, R9, R10).
+- `.rulesmith/project/rules-report.md`: the template selection with the signal behind each choice, the row that excluded each omitted template, the provenance of every adapted section, one `omitted:` line per template section left out, and the kit limits found (R3, R9, R10).
 
 ## Out of scope
 

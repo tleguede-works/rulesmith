@@ -53,7 +53,7 @@ OpenCode 2 `setup(ctx)` API and keeps a `server()` bridge for OpenCode 1.x.
 ```
 rulesmith init            # detect the stack and the commands, install the hooks
 # then ask the agent to run the rulesmith skill
-rulesmith audit           # 14 checks, a failure is a defect to fix
+rulesmith audit           # 15 checks, a failure is a defect to fix
 rulesmith status          # domains, questions, approval standing
 rulesmith approve --by "<your name>"   # owner only, in a terminal
 ```
@@ -71,7 +71,7 @@ rulesmith review submit --staged < review.json
 | Command | Purpose |
 |---|---|
 | `init`, `map`, `baseline` | detect the stack, the modules and the quality reference |
-| `audit`, `status`, `where` | the 14 checks, the standing, the rule file for an area |
+| `audit`, `status`, `where` | the 15 checks, the standing, the rule file for an area |
 | `domain`, `ask`, `questions`, `answer` | domain coverage and owner decisions (`D-NNN`) |
 | `wire`, `sync` | load the rule files in the target tool |
 | `approve`, `waive` | owner-only, terminal-only |

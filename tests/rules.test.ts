@@ -12,11 +12,11 @@ const gateYaml = (lines: string[]): string => ['gates:', ...lines].join('\n');
 const moreGates = (d: string, yaml: string): void =>
   edit(d, '.rulesmith/rules/quality-gates.md', (s) => `${s}\n## More gates\n\n\`\`\`yaml\n${yaml}\n\`\`\`\n`);
 
-test('witness: a clean wired rule set passes all fourteen checks', async () => {
+test('witness: a clean wired rule set passes all fifteen checks', async () => {
   const d = await witness();
   const r = await cli(['audit', '--json'], d);
   assert.equal(r.code, 0, JSON.stringify(r.json.data.checks.filter((c: any) => c.status !== 'pass')));
-  assert.equal(r.json.data.checks.length, 14);
+  assert.equal(r.json.data.checks.length, 15);
   assert.ok(r.json.data.checks.every((c: any) => c.status === 'pass'));
 });
 
@@ -32,6 +32,9 @@ const mutations: [string, string, (d: string) => void][] = [
   ['placeholders', 'a placeholder in a gates block', (d) => moreGates(d, gateYaml(['  - id: g9', '    rule: quality-gates.md §Limits', '    on: "{{src glob}}"', '    forbid: x']))],
   ['no-contamination', 'a generator-notes block left in the file', (d) => edit(d, '.rulesmith/rules/security.md', (s) => s + '\n<!--\nGENERATOR NOTES — delete this block in the emitted file.\n-->\n')],
   ['no-contamination', 'a provenance line names the template', (d) => edit(d, '.rulesmith/rules/security.md', (s) => s + '\n<!-- adapted from: domain/forms.md -->\n')],
+  ['template-coverage', 'a template section is gone and the report does not say why', (d) => edit(d, '.rulesmith/project/rules-report.md', (s) => s.replace(/^- omitted: security\.md §Token Handling.*\n/m, ''))],
+  ['template-coverage', 'an omission without a reason', (d) => edit(d, '.rulesmith/project/rules-report.md', (s) => s.replace(/^(- omitted: security\.md §Token Handling).*$/m, '$1'))],
+  ['template-coverage', 'a section with a heading and nothing under it', (d) => edit(d, '.rulesmith/rules/security.md', (s) => s + '\n## Token Handling\n\n<!-- later -->\n')],
   ['placeholders', 'a TODO survived', (d) => edit(d, '.rulesmith/rules/security.md', (s) => s + '\nTODO write this\n')],
   ['cross-references', 'a section reference points at nothing', (d) => edit(d, '.rulesmith/rules/security.md', (s) => s.replace('§Commands', '§Nonexistent'))],
   ['cross-references', 'a reference names a file outside the rule set', (d) => edit(d, '.rulesmith/rules/security.md', (s) => s + '\nSee ghost.md §Intro.\n')],
@@ -188,6 +191,27 @@ test('domain statuses: core domains cannot be not-applicable; a reason is mandat
   put(d, '.rulesmith/rules/testing.md', '');
   const s = await cli(['status', '--json'], d);
   assert.ok(s.json.data.to_fix.some((x: string) => /testing.*is empty/.test(x)), 'a file emptied after the status was set is reported');
+});
+
+test('template-coverage: a section filled under the template heading passes; its omission line is not needed', async () => {
+  const d = await witness();
+  edit(d, '.rulesmith/project/rules-report.md', (s) => s.replace(/^- omitted: security\.md §Token Handling.*\n/m, ''));
+  edit(d, '.rulesmith/rules/security.md', (s) => s + '\n## Token Handling\n\n- Tokens live in memory only, never in localStorage.\n');
+  const c = await status(d, 'template-coverage');
+  assert.equal(c.status, 'pass', JSON.stringify(c.offenders));
+  assert.match(c.detail, /rule file\(s\) compared with their template/);
+});
+
+test('template-coverage: in another language the headings are translated, so the sections are counted', async () => {
+  const d = await witness();
+  edit(d, '.rulesmith/config.yaml', (s) => s.replace(/^language: .*$/m, 'language: fr'));
+  // security.md holds one section (§Secrets); two template sections are now due.
+  edit(d, '.rulesmith/project/rules-report.md', (s) => s.replace(/^- omitted: security\.md §(Token Handling|Session Teardown).*\n/gm, ''));
+  const missing = await status(d, 'template-coverage');
+  assert.equal(missing.status, 'fail', missing.detail);
+  assert.match(missing.offenders.join('\n'), /security\.md has \d+ section\(s\); its template has 2/);
+  edit(d, '.rulesmith/rules/security.md', (s) => s + '\n## Gestion des jetons\n\n- Les jetons restent en mémoire.\n');
+  assert.equal((await status(d, 'template-coverage')).status, 'pass');
 });
 
 test('placeholders: an interpolation with a space inside a code span is not a hole', async () => {
