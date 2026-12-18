@@ -16,8 +16,7 @@ Run first. It is a probe, not a question.
 
 | Signal | Mode |
 |---|---|
-| The caller asked for the context scaffold — a planning skill that has not decided the stack yet | **Context scaffold** — `SKILL.md` § The context scaffold. Short-circuits before the probe. |
-| No `AGENTS.md`, no `CLAUDE.md`, no `.opencode/`, no `.cursor/rules/`, no `.github/copilot-instructions.md`, no `CLAUDE.local.md` | **Bootstrap** — the project is empty of instructions. `SKILL.md` §Bootstrap |
+| No `AGENTS.md`, no `CLAUDE.md`, no `.opencode/`, no `.cursor/rules/`, no `.github/copilot-instructions.md`, no `CLAUDE.local.md` | **Bootstrap** — the project is empty of instructions. `SKILL.md` §Step 3 — Choose the mode |
 | Any of the above present, or instruction files present but empty or a stub | **Adoption** — this protocol |
 
 **An existing project with a single `README.md` and no instruction files is
@@ -25,7 +24,7 @@ Bootstrap.** A README is documentation, not rules.
 
 **Adoption on a project with no code** (instruction files but an empty tree) is
 Bootstrap with a prior — the existing instruction files are the material to
-consolidate, and Step 5b's content-preservation audit applies to them.
+consolidate, and `SKILL.md` Step 5b's content-preservation audit applies to them.
 
 ## Choosing a depth: light or full
 

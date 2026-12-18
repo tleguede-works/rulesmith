@@ -54,7 +54,7 @@ not report them as verified when they were not.
 - [ ] Any two files mentioning the same library — do they agree on the version and
       on the banned patterns? A gap isn't a contradiction yet, but it's a gap.
 - [ ] Any small file closely related to another small file — should they merge?
-      **If yes, it's an absorb, and Step 4's verification runs immediately.**
+      **If yes, it's an absorb, and `SKILL.md` Step 4b's verification runs immediately.**
 - [ ] **No rule appears in both a domain file and the entry file.** The entry
       file carries the index and the summary, not the domain rules.
 - [ ] For a consolidation: no rule file contains a **second, condensed
@@ -104,7 +104,7 @@ not report them as verified when they were not.
       Move the rationale to human-facing docs, or compress it to a trailing clause
       on the rule.
 - [ ] Any rule that passes none of the four checkability tests — a command, a glob
-      match, a banned-list lookup, or the Principle 1 "would the agent violate
+      match, a banned-list lookup, or the `principles.md` Principle 1 "would the agent violate
       this?" test? **Rewrite it; don't cut it on sight.**
 - [ ] Any hedge that carries a rule's authority and a guess's reliability —
       "probably X, but verify"? A hedge is not a weaker rule, it's an unusable

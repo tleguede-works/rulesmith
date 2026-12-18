@@ -9,7 +9,7 @@ useful: commands, the definition of done, how to break a tie, what to do when
 blocked, and where everything else lives. It does NOT restate domain rules — it
 points at them.
 
-Fill order is fixed and is the priority order from SKILL.md: commands → done →
+Fill order is fixed and is the priority order of the entry file: commands → done →
 tie-break → blocked → git → stack → index → memory. Style never appears here.
 
 This file carries only what is needed **before** the agent can act, and a
@@ -162,7 +162,7 @@ The three rules that matter, without their detail:
 <!-- This is a POINTER, and it is one for a reason. The full discipline used to
      live here, which meant ~60 lines of detail paid for on every single
      session to be read only at the moment of committing — the opposite of what
-     Principle 6 says. The entry file is the always-loaded tier: a threshold
+     `principles.md` Principle 6 says. The entry file is the always-loaded tier: a threshold
      there is a floor, a paragraph there is a ceiling. It keeps the strategy
      name and the message format (both read constantly) and references the
      rest. -->

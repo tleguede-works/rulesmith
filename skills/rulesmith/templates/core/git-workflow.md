@@ -28,7 +28,7 @@ validation tool (`quality-gates.md` owns them; here we describe what is
 **This project uses: `{{trunk-based | git-flow | release-train | project-specific}}`.**
 
 <!--
-DECIDE, do not guess. This is a Step 1 question, because it is the only git
+DECIDE, do not guess. This is a `SKILL.md` Step 1 question, because it is the only git
 decision the repository cannot answer, and because the two branches of the
 decision have opposite costs:
 

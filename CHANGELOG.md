@@ -2,6 +2,20 @@
 
 ## 0.2.1
 
+- SKILL.md is rewritten around the template library: a selected template is copied, its
+  `GENERATOR NOTES` deleted, its `{{…}}` holes filled from the code or an owner decision, and its
+  inapplicable conditional sections deleted. It is never rewritten, reordered or re-cut into another
+  shape. The procedure has named steps again (Step 0b to Step 6, with 4b and 5b for a consolidation),
+  so the references that cite them resolve. The Reference map table is back, with the `templates/`
+  folders named (the old link pointed at `references/templates/`, which does not exist). The rules
+  report is part of the output, and rule files are written in the project language.
+- `rule-file-template.md` is the fallback for a concern with no template and the home of the
+  `gates:` syntax; it no longer claims to be the shape of every emitted file, and an emitted file
+  carries no section tags.
+- Dangling references to removed steps and principles (`§Bootstrap`, `§ The context scaffold`,
+  `SKILL.md Principle 6b`, …) now point at `SKILL.md` steps or `principles.md`.
+- The ceiling per rule file goes from 150 to 500 lines, above the largest template, so a faithful
+  copy passes the audit. `AGENTS.md` keeps its 150-line ceiling.
 - The guard no longer refuses writes under `.rulesmith/rules/`. The rulesmith skill drafts those
   files, so under OpenCode the agent was told to stop before writing a single rule. A change
   after approval is still caught by the hash in `rules.lock`.

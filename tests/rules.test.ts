@@ -48,7 +48,7 @@ const mutations: [string, string, (d: string) => void][] = [
   ['gates-are-commands', 'a fictional script', (d) => edit(d, '.rulesmith/rules/quality-gates.md', (s) => s + '\nLint: `npm run lint` exits 0.\n')],
   ['gates-are-commands', 'the entry file has no Definition of done', (d) => edit(d, 'AGENTS.md', (s) => s.replace('## Definition of done', '## Finish line'))],
   ['budget', 'entry file over its ceiling', (d) => edit(d, 'AGENTS.md', (s) => s.replace('## Rule files', 'Filler line.\n'.repeat(160) + '\n## Rule files'))],
-  ['budget', 'one rule file over its ceiling', (d) => edit(d, '.rulesmith/rules/security.md', (s) => s + 'A fact.\n'.repeat(151))],
+  ['budget', 'one rule file over its ceiling', (d) => edit(d, '.rulesmith/rules/security.md', (s) => s + 'A fact.\n'.repeat(501))],
   ['gates-resolve', 'a gate points at a section that does not exist', (d) => moreGates(d, gateYaml(['  - id: g1', '    rule: quality-gates.md §Ghost', '    on: "src/**/*.ts"', '    forbid: x']))],
   ['gates-resolve', 'two gates share an id', (d) => moreGates(d, gateYaml(['  - id: no-any', '    rule: quality-gates.md §Limits', '    on: "src/**/*.ts"', '    forbid: x']))],
   ['gates-resolve', 'a forbid regex does not compile', (d) => moreGates(d, gateYaml(['  - id: g2', '    rule: quality-gates.md §Limits', '    on: "src/**/*.ts"', "    forbid: '['"]))],

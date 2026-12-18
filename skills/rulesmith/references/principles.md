@@ -77,7 +77,7 @@ draft, not the principle.
    any, **add more scoped files rather than trimming operational content.** If
    it is under budget, that is not licence to cut further — it is a signal to
    ask **what is missing**, because the usual reason a generated set is thin is
-   that a pressure valve fired (see § Step 0b).
+   that a pressure valve fired (see `SKILL.md` §Step 0b).
 
 6b. **On OpenCode every rule file loads every session; the enforced limit is per file.**
 
