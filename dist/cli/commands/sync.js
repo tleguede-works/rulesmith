@@ -6,7 +6,7 @@ import { loadFacts } from "../core/facts.js";
 import { readRulesState } from "../core/rules-state.js";
 import { loadRuleSet } from "../core/rules-audit.js";
 import { readText } from "../core/fsx.js";
-import { filesFor, mergeClaudeSettings, wireClaude, wireOpenCode, opencodeWiringProblems, claudeWiringProblems, claudeSettingsProblems, TOOLS } from "../../src/adapters/index.js";
+import { filesFor, mergeClaudeSettings, wireClaude, wireOpenCode, opencodeWiringProblems, claudeWiringProblems, claudeSettingsProblems, TOOLS, UNWIRED } from "../../src/adapters/index.js";
 import { projectRoot, recordCliPath } from "./common.js";
 /** `rulesmith sync [--check]`: regenerate the tool files; `--check` fails on drift. */
 export function runSync(ctx, args) {
@@ -46,10 +46,11 @@ export function runSync(ctx, args) {
         notes.push(wireOpenCode(root));
     if (targets.includes('claude-code')) {
         notes.push(wireClaude(root, [...rs.ruleFiles.keys()]));
-        notes.push(`.claude/settings.json: guard ${mergeClaudeSettings(path.join(root, '.claude', 'settings.json'))}`);
+        const merged = mergeClaudeSettings(path.join(root, '.claude', 'settings.json'));
+        notes.push(merged === 'invalid' ? `${UNWIRED} .claude/settings.json is not valid JSON: the guard hook is not installed; fix the file, then rulesmith sync.` : `.claude/settings.json: guard ${merged}`);
     }
     return {
-        title: 'rulesmith sync', steps: writes.map((w) => `${w.path}`), result: notes.join(' '),
-        next: 'rulesmith audit', data: { tool, files: writes.map((w) => w.path) }, exit: EXIT.OK,
+        title: 'rulesmith sync', steps: [...writes.map((w) => `${w.path}`), ...notes.filter((n) => n.startsWith(UNWIRED)).map((n) => `WARN  ${n.slice(UNWIRED.length).trim()}`)], result: notes.join(' '),
+        next: 'rulesmith audit', data: { tool, files: writes.map((w) => w.path), unwired: notes.filter((n) => n.startsWith(UNWIRED)).map((n) => n.slice(UNWIRED.length).trim()) }, exit: EXIT.OK,
     };
 }

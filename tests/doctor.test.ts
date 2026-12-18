@@ -62,5 +62,33 @@ test('setup installs the skill for each tool, --check finds a stale copy, and do
   assert.match(drift.out + drift.err, /DRIFT opencode.*SKILL\.md/);
   assert.equal((await cli(['init', '--no-input'], d)).code, 0);
   const doc = await cliEnv(['doctor'], d, env);
-  assert.match(doc.out + doc.err, /WARN  the rulesmith skill for opencode is older than this CLI/);
+  assert.match(doc.out + doc.err, /WARN  the rulesmith skill for opencode is different from the copy this CLI ships/);
+});
+
+test('init says when it cannot wire a commented opencode.json, and keeps a file it replaces as .bak', async () => {
+  const d = makeProject();
+  fs.writeFileSync(path.join(d, 'opencode.json'), '{\n  // mine\n  "model": "x",\n}\n');
+  fs.mkdirSync(path.join(d, '.opencode', 'agents'), { recursive: true });
+  fs.writeFileSync(path.join(d, '.opencode', 'agents', 'rules-reviewer.md'), 'MY OWN REVIEWER\n');
+  const r = await cli(['init', '--tool', 'opencode', '--no-input'], d);
+  const all = r.out + r.err;
+  assert.equal(r.code, 0, all);
+  assert.match(all, /WARN  opencode\.json has comments, which a rewrite would lose/);
+  assert.match(all, /WARN  \.opencode\/agents\/rules-reviewer\.md existed and was replaced/);
+  assert.equal(fs.readFileSync(path.join(d, '.opencode', 'agents', 'rules-reviewer.md.bak'), 'utf8'), 'MY OWN REVIEWER\n');
+  assert.match(fs.readFileSync(path.join(d, 'opencode.json'), 'utf8'), /\/\/ mine/);
+  // Wired by hand, with the comment kept: the audit reads JSONC.
+  fs.writeFileSync(path.join(d, 'opencode.json'), '{\n  // mine\n  "instructions": [".rulesmith/rules/*.md"],\n}\n');
+  const s = await cli(['sync', '--check'], d);
+  assert.doesNotMatch(s.out + s.err, /opencode\.json/);
+});
+
+test('setup --check reports a file the kit does not ship', async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'rulesmith-home-'));
+  const d = makeProject();
+  assert.equal((await cliEnv(['setup', '--tool', 'opencode'], d, { RULESMITH_HOME: home })).code, 0);
+  fs.writeFileSync(path.join(home, '.config', 'opencode', 'skills', 'rulesmith', 'references', 'extra.md'), 'x\n');
+  const r = await cliEnv(['setup', '--check', '--tool', 'opencode'], d, { RULESMITH_HOME: home });
+  assert.equal(r.code, 1);
+  assert.match(r.out + r.err, /references\/extra\.md \(not in the kit\)/);
 });

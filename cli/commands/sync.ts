@@ -7,7 +7,7 @@ import { loadFacts } from '../core/facts.ts';
 import { readRulesState } from '../core/rules-state.ts';
 import { loadRuleSet } from '../core/rules-audit.ts';
 import { readText } from '../core/fsx.ts';
-import { filesFor, mergeClaudeSettings, wireClaude, wireOpenCode, opencodeWiringProblems, claudeWiringProblems, claudeSettingsProblems, TOOLS, type Tool } from '../../src/adapters/index.ts';
+import { filesFor, mergeClaudeSettings, wireClaude, wireOpenCode, opencodeWiringProblems, claudeWiringProblems, claudeSettingsProblems, TOOLS, UNWIRED, type Tool } from '../../src/adapters/index.ts';
 import { projectRoot, recordCliPath } from './common.ts';
 
 /** `rulesmith sync [--check]`: regenerate the tool files; `--check` fails on drift. */
@@ -47,10 +47,11 @@ export function runSync(ctx: Ctx, args: { tool?: string; check?: boolean }): Res
   if (targets.includes('opencode')) notes.push(wireOpenCode(root));
   if (targets.includes('claude-code')) {
     notes.push(wireClaude(root, [...rs.ruleFiles.keys()]));
-    notes.push(`.claude/settings.json: guard ${mergeClaudeSettings(path.join(root, '.claude', 'settings.json'))}`);
+    const merged = mergeClaudeSettings(path.join(root, '.claude', 'settings.json'));
+    notes.push(merged === 'invalid' ? `${UNWIRED} .claude/settings.json is not valid JSON: the guard hook is not installed; fix the file, then rulesmith sync.` : `.claude/settings.json: guard ${merged}`);
   }
   return {
-    title: 'rulesmith sync', steps: writes.map((w) => `${w.path}`), result: notes.join(' '),
-    next: 'rulesmith audit', data: { tool, files: writes.map((w) => w.path) }, exit: EXIT.OK,
+    title: 'rulesmith sync', steps: [...writes.map((w) => `${w.path}`), ...notes.filter((n) => n.startsWith(UNWIRED)).map((n) => `WARN  ${n.slice(UNWIRED.length).trim()}`)], result: notes.join(' '),
+    next: 'rulesmith audit', data: { tool, files: writes.map((w) => w.path), unwired: notes.filter((n) => n.startsWith(UNWIRED)).map((n) => n.slice(UNWIRED.length).trim()) }, exit: EXIT.OK,
   };
 }

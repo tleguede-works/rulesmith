@@ -86,7 +86,7 @@ Detection without this section produces a finding nobody acts on
 
 4. **Apply, then re-run the full gate** — not just the scanner. A version bump
    is a change to code the team did not write and has not read.
-   `{{quality-gates.md}}` §The Gate Table, all seven.
+   `quality-gates.md` §The Gate Table, all seven.
 5. **Re-scan and prove it.** The finding must be **gone from the output**, not
    merely downgraded. A finding that moved from `high` to `moderate` is still
    a finding.

@@ -26,30 +26,41 @@ export function fill(text: string): string {
 const NOISE = /not listed in the entry file|is not in any manifest|max-lines: X1|§Status has a heading and nothing under it/;
 const CHECKS = ['no-unenforceable-prose', 'no-contamination', 'placeholders', 'cross-references', 'thresholds'];
 
-async function offenders(dir: string, files: string[], rename: (f: string) => string = (f) => f): Promise<string[]> {
+/** One project holding a faithful copy of every template, so a reference between two templates finds its target. */
+async function fullSet(): Promise<string[]> {
   const d = await witness();
   put(d, '.rulesmith/project/rules-report.md', '# report\n');
-  for (const f of files) put(d, `.rulesmith/rules/${rename(f)}`, fill(fs.readFileSync(path.join(dir, f), 'utf8')));
+  const add = (dir: string, files: string[], rename: (f: string) => string = (f) => f): void => {
+    for (const f of files) put(d, `.rulesmith/rules/${rename(f)}`, fill(fs.readFileSync(path.join(dir, f), 'utf8')));
+  };
+  const core = path.join(TEMPLATES, 'core');
+  const domain = path.join(TEMPLATES, 'domain');
+  const tech = path.join(TEMPLATES, 'tech');
+  add(core, fs.readdirSync(core).filter((f) => f !== 'entry-file.md'));
+  add(domain, fs.readdirSync(domain));
+  add(tech, [...fs.readdirSync(tech).filter((f) => f.endsWith('.md')), ...fs.readdirSync(path.join(tech, 'variants')).map((f) => `variants/${f}`)], (f) => f.replace('variants/', 'variant-'));
+  put(d, 'AGENTS.md', fill(fs.readFileSync(path.join(core, 'entry-file.md'), 'utf8').replace(/<!--[\s\S]*?-->/g, '')));
   const a = await cli(['audit', '--json'], d);
   return a.json.data.checks
     .filter((c: { id: string; status: string }) => c.status === 'fail' && CHECKS.includes(c.id))
     .flatMap((c: { id: string; offenders: string[] }) => c.offenders.filter((o) => !NOISE.test(o)).map((o) => `${c.id}: ${o}`));
 }
 
+let found: Promise<string[]> | null = null;
+const offendersOf = (prefix: RegExp): Promise<string[]> => (found ??= fullSet()).then((all) => all.filter((o) => prefix.test(o)));
+const CORE = /\.rulesmith\/rules\/(architecture|code-review|coding-standards|git-workflow|quality-gates|security|workflow)\.md|AGENTS\.md:/;
+const TECH = /\.rulesmith\/rules\/(angular|flutter-dart|java-spring|nextjs|node-nestjs|react-native-expo|react|typescript-javascript|variant-[\w-]+)\.md/;
+
 test('a faithful copy of every core template passes the audit', async () => {
-  const dir = path.join(TEMPLATES, 'core');
-  assert.deepEqual(await offenders(dir, fs.readdirSync(dir).filter((f) => f !== 'entry-file.md')), []);
+  assert.deepEqual(await offendersOf(CORE), []);
 });
 
 test('a faithful copy of every domain template passes the audit', async () => {
-  const dir = path.join(TEMPLATES, 'domain');
-  assert.deepEqual(await offenders(dir, fs.readdirSync(dir)), []);
+  assert.deepEqual((await offendersOf(/./)).filter((o) => !CORE.test(o) && !TECH.test(o)), []);
 });
 
 test('a faithful copy of every technology overlay and variant passes the audit', async () => {
-  const dir = path.join(TEMPLATES, 'tech');
-  const files = [...fs.readdirSync(dir).filter((f) => f.endsWith('.md')), ...fs.readdirSync(path.join(dir, 'variants')).map((f) => `variants/${f}`)];
-  assert.deepEqual(await offenders(dir, files, (f) => f.replace('variants/', 'variant-')), []);
+  assert.deepEqual(await offendersOf(TECH), []);
 });
 
 test('the emitted entry file stays under its line ceiling with every optional section kept', () => {

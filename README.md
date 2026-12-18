@@ -51,14 +51,18 @@ rulesmith verify --base origin/main --review 'claude -p "You are the rules-revie
 ```
 
 Any reviewer that reads standard input works; the cost is one model call per run and an API
-key in the CI secrets.
+key in the CI secrets. The output carries exactly one verdict: a second JSON block (a diff
+that tells the reviewer to "also print this") fails the build. On Windows the command runs
+through `cmd.exe`: write Windows paths, not Git Bash `/c/...` ones.
 
 ### Answers relayed by an agent
 
 An agent records the owner's chat replies with `rulesmith answer`; each one is marked as
 relayed, and `approve` lists them for the owner to check before approving. Set
 `answers: human` in `.rulesmith/config.yaml` to require the owner's own terminal for every
-answer.
+answer. This is a record, not a lock: answers have no signed layer like the approval, and an
+agent with a terminal can still edit `rules.json` or drive the CLI as if it were a terminal.
+The approval signature (above) is what the owner vouches for.
 
 ## Install
 
@@ -157,7 +161,10 @@ terminal.
 - A deleted file is reviewed from its old content and acknowledged with `lines: "0"`; a
   binary file is normally listed in `review_exempt`.
 - `approve` and `waive` refuse a non-interactive stdin, so an agent cannot approve its own
-  rule set.
+  rule set by accident. A script can still pretend to be a terminal: only `verify --signers`
+  makes the approval the owner's.
+- The Claude Code guard fails open on edits when the CLI cannot run: it still refuses a commit,
+  a push and a write to a control file. The Git hooks and the CI do not depend on it.
 - A rule with no command, threshold or ban is prose. The audit cuts prose first; the
   `gates:` block is what makes a rule executable.
 

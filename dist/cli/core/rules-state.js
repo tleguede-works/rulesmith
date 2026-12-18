@@ -34,7 +34,7 @@ export function writeDecision(root, s, q, now) {
     const id = nextDecisionId(root);
     s.counters.decision += 1;
     writeAtomic(path.join(decisionsDir(root), `${id}.md`), [
-        `# ${id}: ${q.text}`, '', `- Date: ${now.toISOString().slice(0, 10)}`, `- Decided by: ${q.by}`, `- Domain: ${q.domain}`, `- Question: ${q.id}`,
+        `# ${id}: ${q.text}`, '', `- Date: ${now.toISOString().slice(0, 10)}`, `- Decided by: ${q.by}${q.via === 'agent' ? ' (relayed by an agent)' : q.via === 'terminal' ? ' (typed in a terminal)' : ''}`, `- Domain: ${q.domain}`, `- Question: ${q.id}`,
         `- Options: ${q.options.length ? q.options.join(' | ') : 'free answer'}`, `- Recommended: ${q.recommended ?? 'none'}`, `- Answer: ${q.answer}`, '',
     ].join('\n'));
     return id;

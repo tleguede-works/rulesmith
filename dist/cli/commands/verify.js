@@ -17,6 +17,12 @@ import { runSync } from "./sync.js";
 import { spawnSync } from 'node:child_process';
 import { runReviewContext, judgeRange, reviewJsonIn } from "./review.js";
 const REVIEW_TIMEOUT_MS = 20 * 60 * 1000;
+/** The line of a failed command's stderr that says why: the last one naming an error, not Node's closing version line. */
+export function stderrCause(stderr) {
+    const lines = (stderr ?? '').split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !/^Node\.js v\d/.test(l) && !/^at\s/.test(l));
+    const why = [...lines].reverse().find((l) => /error|denied|not (set|found)|refused|invalid|missing|unauthori[sz]ed/i.test(l)) ?? lines.at(-1);
+    return why ? `: ${why.slice(0, 300)}` : '';
+}
 /**
  * The CI's own review: the bundle `review context --range` builds goes to the reviewer command on standard input, and its
  * JSON verdict is judged by the same rules as `review submit` (every changed file read, every citation real). A trailer
@@ -32,11 +38,11 @@ function reviewInCi(ctx, root, base, command) {
     }
     const r = spawnSync(command, { cwd: root, input: bundle, encoding: 'utf8', shell: true, timeout: REVIEW_TIMEOUT_MS, maxBuffer: 64 * 1024 * 1024, env: { ...ctx.env, RULESMITH_REVIEW_BASE: base ?? '' } });
     if (r.error || r.status !== 0)
-        return { failures: [`the reviewer command failed (${r.error ? r.error.message : `exit ${r.status}`}): ${(r.stderr || '').trim().split('\n').slice(-1)[0] ?? ''}`], result: 'error' };
-    const input = reviewJsonIn(r.stdout);
-    if (!input)
-        return { failures: ['the reviewer command printed no JSON verdict'], result: 'error' };
-    const j = judgeRange(ctx, base, input);
+        return { failures: [`the reviewer command failed (${r.error ? r.error.message : `exit ${r.status}`})${stderrCause(r.stderr)}`], result: 'error' };
+    const parsed = reviewJsonIn(r.stdout);
+    if (!parsed.input)
+        return { failures: [parsed.error], result: 'error' };
+    const j = judgeRange(ctx, base, parsed.input);
     if (j.result === 'invalid')
         return { failures: [`the CI review is not valid: ${j.problems[0]}`], result: 'invalid' };
     const failures = j.blocking.map((b) => `review: ${b}`);

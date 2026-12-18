@@ -2,7 +2,7 @@
 // Each check has a mutation fixture in tests/rules.test.ts. A check that cannot run is `skip`, never `pass`.
 import fs from 'node:fs';
 import path from 'node:path';
-import { readText } from "./fsx.js";
+import { readText, parseJsonc } from "./fsx.js";
 import { projectFiles } from "./mapper.js";
 import { ENTRY_FILE, RULES_DIR, projectDir } from "./paths.js";
 import { decisionsDir } from "./rules-state.js";
@@ -75,7 +75,7 @@ export function sectionExists(r, ref) {
     if (!hs)
         return { ok: false, why: `${m[1]} is not part of the rule set` };
     const want = normSection(m[2]);
-    if (want && !hs.some((h) => h === want || h.startsWith(want)))
+    if (want && !hs.some((h) => h === want || h.startsWith(want) || want.startsWith(`${h} `)))
         return { ok: false, why: `${base} has no section "${m[2].trim()}"` };
     return { ok: true };
 }
@@ -112,16 +112,13 @@ function claudeWiring(r, id) {
     return { id, status: offenders.length ? 'fail' : 'pass', detail: offenders.length ? 'wiring is broken' : `CLAUDE.md imports AGENTS.md and ${r.ruleFiles.size} rule file(s)`, offenders: offenders.length ? [...offenders, 'run rulesmith wire'] : [] };
 }
 function openCodeWiring(r, id) {
-    const file = path.join(r.root, 'opencode.json');
+    const jsonc = path.join(r.root, 'opencode.jsonc');
+    const file = fs.existsSync(jsonc) ? jsonc : path.join(r.root, 'opencode.json');
     if (!fs.existsSync(file))
         return { id, status: 'fail', detail: 'opencode.json is missing: the rule files would load nowhere', offenders: ['run rulesmith wire'] };
-    let cfg;
-    try {
-        cfg = JSON.parse(readText(file));
-    }
-    catch (e) {
-        return { id, status: 'fail', detail: `opencode.json is not valid JSON: ${e.message}`, offenders: [] };
-    }
+    const cfg = parseJsonc(readText(file));
+    if (!cfg || typeof cfg !== 'object')
+        return { id, status: 'fail', detail: `${path.basename(file)} is not valid JSON`, offenders: [] };
     const ins = cfg.instructions;
     if (!Array.isArray(ins) || ins.length === 0)
         return { id, status: 'fail', detail: 'no "instructions" key: no rule is loaded', offenders: ['run rulesmith wire'] };
@@ -186,11 +183,31 @@ function placeholders(r) {
 }
 function crossRefs(r) {
     const offenders = [];
+    const domains = new Set([...asList(r.facts['rules.core-domains']), ...asList(r.facts['rules.optional-domains'])].map((d) => `${d}.md`));
+    const present = new Set([...r.ruleFiles.keys()].map((f) => path.posix.basename(f)));
     for (const [f, t] of targets(r)) {
-        for (const m of stripCode(t).matchAll(/([\w./-]+\.md)\s*§\s*([^\n.;,)|]+)/g)) {
+        // Fenced examples are skipped; inline code is read, since rule files cite \`security.md\` §Logging that way.
+        const text = t.replace(/```[\s\S]*?```/g, (m) => m.replace(/[^\n]/g, ' '));
+        const self = path.posix.basename(f);
+        const cited = new Set();
+        for (const m of text.matchAll(/`?([\w./-]+\.md)`?\s*§[ \t]*([^\n.;,)|`(]+)/g)) {
+            cited.add(m.index + m[0].indexOf('§'));
             const res = sectionExists(r, `${m[1]} §${m[2].trim()}`);
             if (!res.ok)
                 offenders.push(`${f}:${lineOf(t, m.index)} ${res.why}`);
+        }
+        // A bare § names a section of the same file.
+        for (const m of text.matchAll(/§[ \t]*([A-Z][^\n.;,)|`(]*)/g)) {
+            if (cited.has(m.index) || f === r.entryPath)
+                continue;
+            const res = sectionExists(r, `${self} §${m[1].trim()}`);
+            if (!res.ok)
+                offenders.push(`${f}:${lineOf(t, m.index)} ${res.why}`);
+        }
+        // A rule file of the kit's own domains that this project does not have is a pointer to nothing.
+        for (const m of text.matchAll(/`([\w-]+\.md)`/g)) {
+            if (domains.has(m[1]) && !present.has(m[1]))
+                offenders.push(`${f}:${lineOf(t, m.index)} names ${m[1]}, which this rule set does not have`);
         }
     }
     return { id: 'cross-references', status: offenders.length ? 'fail' : 'pass', detail: offenders.length ? 'a section reference points at nothing' : 'every section reference resolves', offenders };

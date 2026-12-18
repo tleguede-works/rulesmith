@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Config } from './config.ts';
 import type { Facts } from './facts.ts';
-import { readText } from './fsx.ts';
+import { readText, parseJsonc } from './fsx.ts';
 import { projectFiles } from './mapper.ts';
 import { ENTRY_FILE, RULES_DIR, projectDir } from './paths.ts';
 import { decisionsDir } from './rules-state.ts';
@@ -88,7 +88,7 @@ export function sectionExists(r: RuleSet, ref: string): { ok: boolean; why?: str
   const hs = headings(r).get(base);
   if (!hs) return { ok: false, why: `${m[1]} is not part of the rule set` };
   const want = normSection(m[2]);
-  if (want && !hs.some((h) => h === want || h.startsWith(want))) return { ok: false, why: `${base} has no section "${m[2].trim()}"` };
+  if (want && !hs.some((h) => h === want || h.startsWith(want) || want.startsWith(`${h} `))) return { ok: false, why: `${base} has no section "${m[2].trim()}"` };
   return { ok: true };
 }
 
@@ -120,10 +120,11 @@ function claudeWiring(r: RuleSet, id: string): AuditCheck {
 }
 
 function openCodeWiring(r: RuleSet, id: string): AuditCheck {
-  const file = path.join(r.root, 'opencode.json');
+  const jsonc = path.join(r.root, 'opencode.jsonc');
+  const file = fs.existsSync(jsonc) ? jsonc : path.join(r.root, 'opencode.json');
   if (!fs.existsSync(file)) return { id, status: 'fail', detail: 'opencode.json is missing: the rule files would load nowhere', offenders: ['run rulesmith wire'] };
-  let cfg: any;
-  try { cfg = JSON.parse(readText(file)); } catch (e) { return { id, status: 'fail', detail: `opencode.json is not valid JSON: ${(e as Error).message}`, offenders: [] }; }
+  const cfg: any = parseJsonc(readText(file));
+  if (!cfg || typeof cfg !== 'object') return { id, status: 'fail', detail: `${path.basename(file)} is not valid JSON`, offenders: [] };
   const ins: unknown = cfg.instructions;
   if (!Array.isArray(ins) || ins.length === 0) return { id, status: 'fail', detail: 'no "instructions" key: no rule is loaded', offenders: ['run rulesmith wire'] };
   const offenders: string[] = [];
@@ -173,10 +174,27 @@ function placeholders(r: RuleSet): AuditCheck {
 
 function crossRefs(r: RuleSet): AuditCheck {
   const offenders: string[] = [];
+  const domains = new Set([...asList(r.facts['rules.core-domains']), ...asList(r.facts['rules.optional-domains'])].map((d) => `${d}.md`));
+  const present = new Set([...r.ruleFiles.keys()].map((f) => path.posix.basename(f)));
   for (const [f, t] of targets(r)) {
-    for (const m of stripCode(t).matchAll(/([\w./-]+\.md)\s*§\s*([^\n.;,)|]+)/g)) {
+    // Fenced examples are skipped; inline code is read, since rule files cite \`security.md\` §Logging that way.
+    const text = t.replace(/```[\s\S]*?```/g, (m) => m.replace(/[^\n]/g, ' '));
+    const self = path.posix.basename(f);
+    const cited = new Set<number>();
+    for (const m of text.matchAll(/`?([\w./-]+\.md)`?\s*§[ \t]*([^\n.;,)|`(]+)/g)) {
+      cited.add(m.index! + m[0].indexOf('§'));
       const res = sectionExists(r, `${m[1]} §${m[2].trim()}`);
       if (!res.ok) offenders.push(`${f}:${lineOf(t, m.index!)} ${res.why}`);
+    }
+    // A bare § names a section of the same file.
+    for (const m of text.matchAll(/§[ \t]*([A-Z][^\n.;,)|`(]*)/g)) {
+      if (cited.has(m.index!) || f === r.entryPath) continue;
+      const res = sectionExists(r, `${self} §${m[1].trim()}`);
+      if (!res.ok) offenders.push(`${f}:${lineOf(t, m.index!)} ${res.why}`);
+    }
+    // A rule file of the kit's own domains that this project does not have is a pointer to nothing.
+    for (const m of text.matchAll(/`([\w-]+\.md)`/g)) {
+      if (domains.has(m[1]) && !present.has(m[1])) offenders.push(`${f}:${lineOf(t, m.index!)} names ${m[1]}, which this rule set does not have`);
     }
   }
   return { id: 'cross-references', status: offenders.length ? 'fail' : 'pass', detail: offenders.length ? 'a section reference points at nothing' : 'every section reference resolves', offenders };

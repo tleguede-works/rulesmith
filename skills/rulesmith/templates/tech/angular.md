@@ -168,7 +168,7 @@ This is the one place where a performance bug looks like a style preference.
   reason. `ng build` failing on a budget is the mechanism working; raising it to
   make the build pass is the mechanism being defeated.
 - **A component style over budget means the component owns too much CSS** — it
-  is a `ui-components.md` §Primitive problem, not a budget problem.
+  is a problem for `ui-components.md` §Primitives Over Custom, not a budget problem.
 
 ## Generated Code
 

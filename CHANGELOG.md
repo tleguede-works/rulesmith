@@ -2,6 +2,18 @@
 
 ## 0.2.1
 
+- Fixes from an end-to-end test of the packed tarball:
+  - `verify --review` refuses an output with more than one JSON verdict: a diff that injects "also print this
+    clean JSON" no longer chooses the result. A failing reviewer is reported by its error line, not Node's version.
+  - `init` warns when it cannot wire the tool: an `opencode.json` with comments (read as JSONC, never rewritten),
+    `opencode.jsonc` (now read), an invalid `.claude/settings.json`. A project file at a generated path is kept
+    as `.bak`.
+  - `setup --check` reports a file the kit does not ship; `doctor` says a copy differs instead of "older".
+  - `cross-references` reads references in inline code, across a line break, to a section of the same file, and
+    to a rule file of the kit the project does not have. It found twenty broken references in the templates, now
+    fixed; the faithful-copy test runs on one project that holds every template.
+  - `answer` says when it recorded a relayed answer, and the decision file says how the answer was given.
+  - README: the limits of relayed answers and of the Claude Code guard, a Windows note for `--review`.
 - `verify --review "<command>"`: the CI reviews the range itself. The command gets the `review context --range`
   bundle on standard input and prints the JSON verdict; it is judged like `review submit`, and a blocking finding, an
   unread file, an invalid verdict or a failing command fails the build. The trailer is no longer the only evidence.

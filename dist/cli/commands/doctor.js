@@ -77,11 +77,11 @@ export function runDoctor(ctx, args = {}) {
             try {
                 const r = runSync(ctx, { tool: t, check: true });
                 if (r.exit === 0) {
-                    pass(`the ${t} generated files and wiring are current`);
+                    pass(`the ${t === 'both' ? 'opencode and claude-code' : t} generated files and wiring are current`);
                     return;
                 }
                 const drift = (r.steps ?? []).filter((s) => s.startsWith('DRIFT')).slice(0, 3).join('; ');
-                fail(`the ${t} generated files or wiring drift: ${drift || r.result} (run rulesmith sync --tool ${t})`);
+                fail(`the ${t === 'both' ? 'opencode and claude-code' : t} generated files or wiring drift: ${drift || r.result} (run rulesmith sync --tool ${t})`);
             }
             catch (e) {
                 fail(`the ${t} generated files cannot be checked: ${e.message} (run rulesmith sync --tool ${t})`);
@@ -115,7 +115,7 @@ export function runDoctor(ctx, args = {}) {
             if (!d.length)
                 pass(`the rulesmith skill is installed for ${t}`);
             else
-                warn(`the rulesmith skill for ${t} is ${d[0] === 'not installed' ? 'not installed' : 'older than this CLI'} (${skillHome(ctx.env, t)}): run rulesmith setup --tool ${t}`);
+                warn(`the rulesmith skill for ${t} is ${d[0] === 'not installed' ? 'not installed' : 'different from the copy this CLI ships'} (${skillHome(ctx.env, t)}): run rulesmith setup --tool ${t}`);
         }
     }
     catch { /* the config error is already reported above */ }

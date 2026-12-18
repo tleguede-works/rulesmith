@@ -65,7 +65,7 @@ recovery surface) stays in `errors-and-loading-states.md`.
   the outer layer wants one shape everywhere.}}
 
 - **The one error type that crosses into UI code is the normalized one**
-  (`errors-and-loading-states.md` §Normalized Error Type). A raw error from a
+  (`errors-and-loading-states.md` §The Normalized Error Type). A raw error from a
   third-party client never reaches a component.
 
 ## Naming
@@ -95,8 +95,8 @@ constant, not a repeated literal.**
   URL, no repeated status code, no magic threshold or retry count.
 - Name it near its point of use, or in the designated constants module when more
   than one feature needs it.
-- **Routes are the one case with a dedicated rule** (`architecture.md`
-  §Conventions — one central definition). Everything else follows this general
+- **Routes are the one case with a dedicated rule** (one central definition:
+  `architecture.md` §Conventions). Everything else follows this general
   rule and does not need a special case of its own.
 - **Additions to a centralized module are made there first.** An inline literal
   is a violation even when the module doesn't have the value yet.

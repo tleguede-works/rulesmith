@@ -41,8 +41,7 @@ the project does not have stays, with status `absent` (§Status), never deleted.
 ## Status
 
 <!--
-Chosen AUTOMATICALLY from the baseline measurement, never by interview. See
-`baseline-scan.md` §Mode selection.
+Chosen AUTOMATICALLY from the baseline measurement, never by interview.
 
   - `greenfield`        no source files, or every threshold met
   - `ratchet`           source present, at least one threshold violated

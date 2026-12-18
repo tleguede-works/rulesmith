@@ -2,6 +2,52 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+/** JSON with comments and trailing commas (opencode.json accepts both) read as JSON; null when it is not even that. */
+export function parseJsonc(text) {
+    try {
+        return JSON.parse(text);
+    }
+    catch { /* try without comments */ }
+    let out = '';
+    let inStr = false;
+    for (let i = 0; i < text.length; i++) {
+        const c = text[i];
+        if (inStr) {
+            out += c;
+            if (c === '\\') {
+                out += text[++i] ?? '';
+            }
+            else if (c === '"')
+                inStr = false;
+            continue;
+        }
+        if (c === '"') {
+            inStr = true;
+            out += c;
+            continue;
+        }
+        if (c === '/' && text[i + 1] === '/') {
+            while (i < text.length && text[i] !== '\n')
+                i++;
+            out += '\n';
+            continue;
+        }
+        if (c === '/' && text[i + 1] === '*') {
+            i += 2;
+            while (i < text.length && !(text[i] === '*' && text[i + 1] === '/'))
+                i++;
+            i++;
+            continue;
+        }
+        out += c;
+    }
+    try {
+        return JSON.parse(out.replace(/,(\s*[}\]])/g, '$1'));
+    }
+    catch {
+        return null;
+    }
+}
 export const sha256 = (s) => 'sha256:' + crypto.createHash('sha256').update(s).digest('hex');
 /** Read a text file with LF newlines. */
 export const readText = (p) => fs.readFileSync(p, 'utf8').replace(/\r\n/g, '\n');

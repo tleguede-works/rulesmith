@@ -33,11 +33,26 @@ export function skillDrift(kitRoot, target) {
     if (!fs.existsSync(path.join(target, 'SKILL.md')))
         return ['not installed'];
     const drift = [];
-    for (const [rel, bytes] of kitSkill(kitRoot)) {
+    const kit = kitSkill(kitRoot);
+    for (const [rel, bytes] of kit) {
         const p = path.join(target, rel);
         if (!fs.existsSync(p) || !fs.readFileSync(p).equals(bytes))
             drift.push(rel);
     }
+    // A file the kit does not ship (left by an older version, or added by hand) is read by the agent too.
+    const walk = (d) => {
+        for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+            const p = path.join(d, e.name);
+            if (e.isDirectory())
+                walk(p);
+            else {
+                const rel = path.relative(target, p).split(path.sep).join('/');
+                if (!kit.has(rel))
+                    drift.push(`${rel} (not in the kit)`);
+            }
+        }
+    };
+    walk(target);
     return drift;
 }
 const targetsOf = (tool) => tool === 'both' ? ['opencode', 'claude-code'] : [tool];

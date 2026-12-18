@@ -132,7 +132,7 @@ with a different response to a red result, is a different check.
 ```
 
 Then the **full gate** — `{{gate command}}`, which adds coverage, duplication
-and vulnerabilities (`{{quality gate file}}` §The Gate Table) — and the
+and vulnerabilities (`quality-gates.md` §The Gate Table) — and the
 **Definition of Done** in `AGENTS.md`, all items, checked, not assumed.
 
 **Do not finish with a red tree.** Fix every issue you introduced. If the task
@@ -251,8 +251,8 @@ Pick per grep, and write the choice down:
 **Also check the regex dialect, not the intent.** A pattern written with `-E` and
 a pattern written without it do not match the same lines; a real project
 concluded "no-op" on a rule that matched 1 560 lines because it cited its own
-grep without re-reading which flags it used. An exit code is not a result — see
-`{{rules file}}` §Verification Discipline.
+grep without re-reading which flags it used. An exit code is not a result: read the
+output before concluding.
 
 ### Verify against the rule files
 
@@ -336,7 +336,7 @@ failure.
 - **No magic strings or numbers** outside a designated constants module
   (`coding-standards.md` §Magic Values).
 - {{e.g. Strings and money go through their single source of truth
-  (`{{constants module}}` §Strings).}}
+  ({{constants module}}).}}
 
 ## Session Continuity
 

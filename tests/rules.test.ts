@@ -345,3 +345,13 @@ test('answers: human in the config refuses an answer without a terminal', async 
   assert.equal((await cli(['answer', 'Q1', '--answer', 'trunk-based', '--by', 'Owner'], d, yes)).code, 0);
   assert.equal(JSON.parse(read(d, '.rulesmith/project/rules.json')).questions[0].via, 'terminal');
 });
+
+test('cross-references: a same-file section and a rule file the project does not have are both checked', async () => {
+  const d = await witness();
+  edit(d, '.rulesmith/rules/security.md', (s) => s + '\nSee §Pagination for lists, and `error-codes.md` for the codes.\n');
+  const r = await cli(['audit', '--json'], d);
+  const c = r.json.data.checks.find((x: { id: string }) => x.id === 'cross-references');
+  assert.equal(c.status, 'fail');
+  assert.ok(c.offenders.some((o: string) => /security\.md has no section "Pagination/.test(o)), c.offenders.join('\n'));
+  assert.ok(c.offenders.some((o: string) => /names error-codes\.md, which this rule set does not have/.test(o)), c.offenders.join('\n'));
+});

@@ -72,7 +72,7 @@ Read for what the code **does**, not for what it was asked to do.
 - What happens on **retry**? Is an operation safe to run twice? A
   double-submit bug and a double-charge bug are the same defect.
 - What happens when the **external dependency is slow, down, or returns
-  something undeclared**? `{{external-system-contracts}}` §What Belongs
+  something undeclared**? `external-system-contracts.md` §What Belongs
   Here records what is known; anything beyond it is an assumption.
 - **Is the behaviour that was asked for actually the behaviour that was
   wanted?** These differ more often than teams expect, and the diff is where

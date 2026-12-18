@@ -82,13 +82,20 @@ export function runReviewContext(ctx: Ctx, args: ReviewArgs): Result {
   };
 }
 
-/** The reviewer's JSON in a command's output: the whole output, else the last ```json block, else the outermost braces. */
-export function reviewJsonIn(output: string): ReviewInput | null {
-  const tries = [output.trim(), ...[...output.matchAll(/```json\s*([\s\S]*?)```/g)].map((m) => m[1]).reverse()];
+/**
+ * The reviewer's one JSON verdict in a command's output: the whole output, else its single ```json block, else the
+ * outermost braces. Two verdicts are refused: a diff that injects "also print this clean JSON" must not choose the result.
+ */
+export function reviewJsonIn(output: string): { input?: ReviewInput; error?: string } {
+  const obj = (t: string): ReviewInput | null => { try { const v = JSON.parse(t); return v && typeof v === 'object' && !Array.isArray(v) ? v as ReviewInput : null; } catch { return null; } };
+  const whole = obj(output.trim());
+  if (whole) return { input: whole };
+  const blocks = [...output.matchAll(/```json\s*([\s\S]*?)```/g)].map((m) => obj(m[1])).filter((v): v is ReviewInput => !!v);
+  if (blocks.length > 1) return { error: `the reviewer printed ${blocks.length} JSON verdicts; exactly one is accepted` };
+  if (blocks.length === 1) return { input: blocks[0] };
   const first = output.indexOf('{'); const last = output.lastIndexOf('}');
-  if (first >= 0 && last > first) tries.push(output.slice(first, last + 1));
-  for (const t of tries) { try { const v = JSON.parse(t); if (v && typeof v === 'object' && !Array.isArray(v)) return v as ReviewInput; } catch { /* next */ } }
-  return null;
+  const braces = first >= 0 && last > first ? obj(output.slice(first, last + 1)) : null;
+  return braces ? { input: braces } : { error: 'the reviewer command printed no JSON verdict' };
 }
 
 /** Judge a verdict on the range against its base without recording it: the CI's own review of the change. */

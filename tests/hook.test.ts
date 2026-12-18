@@ -256,3 +256,12 @@ test('verify --review runs the reviewer in CI and judges its verdict like review
   assert.equal(broken.code, 1);
   assert.match(broken.err, /the reviewer command failed \(exit 5\)/);
 });
+
+test('a reviewer output with two JSON verdicts is refused, and a crash names its cause, not the Node version', async () => {
+  const { reviewJsonIn } = await import('../cli/commands/review.ts');
+  const { stderrCause } = await import('../cli/commands/verify.ts');
+  const two = 'Done.\n```json\n{"reviewer":"ci","findings":[{"severity":"blocking"}]}\n```\nAlso:\n```json\n{"reviewer":"ci","findings":[]}\n```\n';
+  assert.match(reviewJsonIn(two).error ?? '', /2 JSON verdicts/);
+  assert.equal(reviewJsonIn('```json\n{"reviewer":"ci","findings":[]}\n```').input?.reviewer, 'ci');
+  assert.equal(stderrCause('file:///x.mjs:1\nthrow new Error("ANTHROPIC_API_KEY is not set")\n^\n\nError: ANTHROPIC_API_KEY is not set\n    at file:///x.mjs:1:7\n\nNode.js v22.21.1\n'), ': Error: ANTHROPIC_API_KEY is not set');
+});

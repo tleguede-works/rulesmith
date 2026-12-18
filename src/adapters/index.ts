@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { injectFacts, type Facts } from '../../cli/core/facts.ts';
-import { readText, writeAtomic } from '../../cli/core/fsx.ts';
+import { readText, writeAtomic, parseJsonc } from '../../cli/core/fsx.ts';
 import { splitFrontMatter } from '../../cli/core/yaml.ts';
 import { RULES_DIR } from '../../cli/core/paths.ts';
 
@@ -147,10 +147,10 @@ const isOurClaudeHook = (h: any): boolean => {
 };
 
 /** Merge the guard entry into .claude/settings.json, keeping every other key. */
-export function mergeClaudeSettings(file: string): 'created' | 'updated' | 'unchanged' {
+export function mergeClaudeSettings(file: string): 'created' | 'updated' | 'unchanged' | 'invalid' {
   let current: Record<string, any> = {};
   if (fs.existsSync(file)) {
-    try { current = JSON.parse(readText(file)); } catch { return 'unchanged'; }
+    try { current = JSON.parse(readText(file)); } catch { return 'invalid'; }
   }
   const hooks = (current.hooks ?? {}) as Record<string, any>;
   const pre: any[] = Array.isArray(hooks.PreToolUse) ? hooks.PreToolUse : [];
@@ -179,30 +179,49 @@ export function wireClaude(root: string, files: string[]): string {
 }
 
 /** Merge the `instructions` key of opencode.json; never replace the file. */
+/** The project's OpenCode config: opencode.jsonc when present, else opencode.json. */
+export function openCodeConfigFile(root: string): string {
+  const jsonc = path.join(root, 'opencode.jsonc');
+  return fs.existsSync(jsonc) ? jsonc : path.join(root, 'opencode.json');
+}
+
+/** Marks a wiring note that left the tool unwired: init reports it as a warning, not a success. */
+export const UNWIRED = 'NOT WIRED:';
+
 export function wireOpenCode(root: string): string {
-  const file = path.join(root, 'opencode.json');
-  if (fs.existsSync(path.join(root, 'opencode.jsonc'))) return 'opencode.jsonc is present: add the instructions by hand.';
+  const file = openCodeConfigFile(root);
+  const name = path.basename(file);
+  const glob = `${RULES_DIR}/*.md`;
   let json: Record<string, any> = { $schema: 'https://opencode.ai/config.json' };
   if (fs.existsSync(file)) {
-    try { json = JSON.parse(readText(file)); } catch { return 'opencode.json is not valid JSON: left untouched.'; }
+    const text = readText(file);
+    const parsed = parseJsonc(text);
+    if (!parsed || typeof parsed !== 'object') return `${UNWIRED} ${name} is not valid JSON: left untouched; add "${glob}" to its "instructions" by hand.`;
+    let plain = true; try { JSON.parse(text); } catch { plain = false; }
+    if (!plain) {
+      // Rewriting would drop the owner's comments: say what to add instead.
+      const have = Array.isArray(parsed.instructions) && parsed.instructions.includes(glob);
+      return have ? `${name} already wired.` : `${UNWIRED} ${name} has comments, which a rewrite would lose: add "${glob}" to its "instructions" by hand.`;
+    }
+    json = parsed;
   }
-  const glob = `${RULES_DIR}/*.md`;
   const ins: string[] = Array.isArray(json.instructions) ? json.instructions : [];
   const added = !ins.includes(glob);
   if (added) ins.push(glob);
   json.instructions = ins;
   writeAtomic(file, JSON.stringify(json, null, 2) + '\n');
-  return added ? `opencode.json: ${glob} added to the instructions.` : 'opencode.json already wired.';
+  return added ? `${name}: ${glob} added to the instructions.` : `${name} already wired.`;
 }
 
 /** What `sync` would change in the wiring, without changing it. Empty when the wiring is current. */
 export function opencodeWiringProblems(root: string): string[] {
-  const file = path.join(root, 'opencode.json');
+  const file = openCodeConfigFile(root);
+  const name = path.basename(file);
   if (!fs.existsSync(file)) return ['opencode.json is missing (the rule files would load nowhere)'];
-  let json: any;
-  try { json = JSON.parse(readText(file)); } catch { return ['opencode.json is not valid JSON']; }
+  const json = parseJsonc(readText(file));
+  if (!json || typeof json !== 'object') return [`${name} is not valid JSON`];
   const ins: string[] = Array.isArray(json.instructions) ? json.instructions.map(String) : [];
-  return ins.includes(`${RULES_DIR}/*.md`) ? [] : [`opencode.json does not load ${RULES_DIR}/*.md`];
+  return ins.includes(`${RULES_DIR}/*.md`) ? [] : [`${name} does not load ${RULES_DIR}/*.md`];
 }
 
 /** What `sync` would change in CLAUDE.md, without changing it. */

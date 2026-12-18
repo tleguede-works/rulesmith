@@ -10,6 +10,8 @@ import { writeAtomic } from "../core/fsx.js";
 import { mergeBlock } from "../core/agentsmd.js";
 import { writeShim } from "../core/hooks.js";
 import { runSync } from "./sync.js";
+import { loadFacts } from "../core/facts.js";
+import { filesFor } from "../../src/adapters/index.js";
 import { kitVersion, projectRoot, recordCliPath, requireHuman } from "./common.js";
 const TOOLS = ['opencode', 'claude-code', 'both'];
 /** Adopt Rulesmith in a project: detect the commands, write the config, install the hooks. Nothing is trusted until the owner confirms. */
@@ -67,15 +69,30 @@ export async function runInit(ctx, args) {
     }
     // The tool's files (reviewer agent, review command, guard, wiring): without them the tool has no reviewer and doctor fails.
     // A guest touches no shared file (opencode.json, CLAUDE.md): it runs rulesmith sync itself when it wants them.
+    const warnings = [];
     if (profile === 'owned') {
+        // A file of the project's own at a generated path is kept as .bak, never replaced in silence.
+        const facts = loadFacts(ctx.kitRoot);
+        for (const t of (tool === 'both' ? ['opencode', 'claude-code'] : [tool])) {
+            for (const f of filesFor(t, ctx.kitRoot, ctx.cliPath, facts)) {
+                const p = path.join(root, f.path);
+                if (fs.existsSync(p) && fs.readFileSync(p, 'utf8') !== f.content) {
+                    fs.copyFileSync(p, `${p}.bak`);
+                    warnings.push(`${f.path} existed and was replaced by the generated file; yours is kept as ${f.path}.bak`);
+                }
+            }
+        }
         const synced = runSync(ctx, { tool });
-        steps.push(`${tool} files: ${synced.data.files.join(', ')}`);
+        const data = synced.data;
+        steps.push(`${tool} files: ${data.files.join(', ')}`);
+        warnings.push(...(data.unwired ?? []));
     }
+    steps.push(...warnings.map((w) => `WARN  ${w}`));
     const cmds = map.modules.map((m) => `${m.name} [${Object.entries(m.name === map.modules[0].name ? commands : m.commands).map(([k, v]) => `${k}: ${v ?? 'absent'}`).join(', ')}]`).join('; ');
     return {
         title: 'rulesmith init',
         steps,
-        result: `Rulesmith adopted (${profile} profile, ${tool}). Detected commands, not yet confirmed: ${cmds}`,
+        result: `Rulesmith adopted (${profile} profile, ${tool})${warnings.length ? `, with ${warnings.length} warning(s) above` : ''}. Detected commands, not yet confirmed: ${cmds}`,
         next: 'ask the owner to run `rulesmith init --confirm` in their own terminal, and run the rulesmith skill meanwhile: the confirmation does not block the drafting',
         data: { profile, tool, commands, modules: map.modules.length, confirmed: false },
         exit: EXIT.OK,

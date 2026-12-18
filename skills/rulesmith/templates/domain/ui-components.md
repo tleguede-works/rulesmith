@@ -107,7 +107,7 @@ placement table above.
 - **The shared loading/error/empty state components are used everywhere.** No
   per-screen hand-rolled three-way branch.
 - **User-facing strings are keys, not phrases**, from the string module
-  (`forms.md` §Messages, `i18n.md` when emitted). No inline string literals in
+  (`i18n.md` when emitted). No inline string literals in
   markup.
 - **Formatted values — money, dates, numbers — go through their one formatter.**
   Never assembled inline at the call site.

@@ -42,7 +42,7 @@ configured HTTP client; the backend is not called from Server Components.*
 **Applying this variant supersedes that decision.** It does not amend it.
 Superseding a closed decision means a new entry in the decision record that references
 the one it replaces, and the old entry stays with a superseded marker
-(`workflow.md` §Memory File Triggers).
+(`architecture.md` §Decisions).
 
 **Two data-fetching strategies coexisting without a decision is the failure
 mode this variant exists to prevent** — a codebase where some data comes from a
@@ -80,7 +80,7 @@ it belongs in the decision record with the rule for which data goes where.
   contradicts itself on the next navigation — and the fix is not a manual
   refresh, it is the revalidation.
 - **The client-side cache-invalidation rules still apply to client-owned
-  state** (`data-and-state.md` §Cache Invalidation). They are not replaced by
+  state** (`data-and-state.md` §Cache Keys & Invalidation). They are not replaced by
   server revalidation; they govern a different thing.
 - **An optimistic update on server-rendered data is still an optimistic
   update** — applied to the client cache, rolled back on failure, revalidated on

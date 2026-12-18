@@ -210,7 +210,7 @@ The three rules that matter, without their detail:
 <!-- tech:react-native-expo — emit this section only for fast-moving SDKs -->
 ## {{Stack}} changes faster than your training data — verify before you write
 
-{{Stack}} ships breaking changes every release. An API you remember is likely
+{{Stack}} ships breaking changes every release. An API you remember is often
 renamed, moved, or removed. Before writing code that touches any {{Stack}} API:
 
 1. Read the installed major version from `{{manifest file}}`.

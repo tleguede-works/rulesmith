@@ -230,7 +230,7 @@ The reference entry, from the source material:
   staleness risk everywhere it lands.
 - **If a fix requires fetching a larger asset to work around a client-side
   limitation:** change the data layer to carry the right-sized asset
-  (`data-and-state.md` §Images). Don't add a download-then-process step in the
+  (`data-and-state.md` §Normalizers / Mappers). Don't add a download-then-process step in the
   client.
 - **If the fix is to disable a framework optimisation:** that is the wrong fix.
   Find the cause of the mis-sizing or the double-fetch.

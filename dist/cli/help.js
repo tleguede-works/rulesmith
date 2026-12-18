@@ -5,7 +5,7 @@ const GROUPS = [
     { id: 'diagnose', label: 'Diagnose' },
 ];
 export const COMMANDS = [
-    { name: 'init', usage: 'init [--tool opencode|claude-code|both] [--profile owned|guest] [--build C] [--lint C] [--typecheck C] [--test C] [--no-input] | init --confirm', summary: 'Detect the stack and the commands, write .rulesmith/, install the commit gate. --confirm is the owner\'s, in a terminal.', group: 'start', flags: ['--tool', '--profile', '--language', '--name', '--build', '--lint', '--typecheck', '--test', '--confirm', '--no-input'], example: 'rulesmith init --tool opencode' },
+    { name: 'init', usage: 'init [--tool opencode|claude-code|both] [--profile owned|guest] [--build C] [--lint C] [--typecheck C] [--test C] [--no-input] | init --confirm', summary: 'Detect the stack and the commands, write .rulesmith/ and the tool files (reviewer, guard, wiring). --confirm, the owner\'s in a terminal, confirms the commands and installs the commit hooks.', group: 'start', flags: ['--tool', '--profile', '--language', '--name', '--build', '--lint', '--typecheck', '--test', '--confirm', '--no-input'], example: 'rulesmith init --tool opencode' },
     { name: 'map', usage: 'map [--check]', summary: 'Produce the project map (modules, commands, languages); --check fails when the manifests changed since.', group: 'start', flags: ['--check'] },
     { name: 'baseline', usage: 'baseline [--check | --update]', summary: 'Measure the quality reference; --check is the ratchet, --update the owner\'s re-measure.', group: 'start', flags: ['--check', '--update'] },
     { name: 'audit', usage: 'audit', summary: 'The fourteen decided checks on the rule set. A failed check is a defect to fix, never a point to discuss.', group: 'rules' },

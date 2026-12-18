@@ -115,7 +115,7 @@ export async function runRules(ctx, sub, pos, a) {
         Object.assign(q, { status: 'answered', answer, by: a.by.trim(), answered_at: ctx.now().toISOString(), via: ctx.prompter.interactive ? 'terminal' : 'agent' });
         q.decision = writeDecision(root, st, q, ctx.now());
         writeRulesState(root, st);
-        return { title: 'rulesmith answer', result: `${q.id} answered: ${q.decision} written.`, next: 'update the rule files this decision settles, then rulesmith status', data: { id: q.id, decision: q.decision }, exit: EXIT.OK };
+        return { title: 'rulesmith answer', result: `${q.id} answered: ${q.decision} written${q.via === 'agent' ? ' (recorded as relayed by an agent: the owner checks it at approve)' : ''}.`, next: 'update the rule files this decision settles, then rulesmith status', data: { id: q.id, decision: q.decision }, exit: EXIT.OK };
     }
     if (sub === 'domain') {
         const d = pos[0];
