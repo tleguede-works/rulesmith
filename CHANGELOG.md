@@ -2,6 +2,17 @@
 
 ## 0.2.1
 
+- `rulesmith init` writes the configured tool's files (reviewer agent, `/rules-review`, guard, wiring) for an
+  owned project. Before, an OpenCode-only project had no reviewer until a separate `rulesmith sync`, and `doctor`
+  stopped complaining only once a Claude Code init created `.claude/agents/`.
+- `doctor` fails when the configured tool's reviewer agent is missing, even if the other tool's is present: the
+  configured tool never reads the other one. It used to be a warning.
+- New `rulesmith setup [--tool] [--check]`: copies the rulesmith skill to `~/.config/opencode/skills/rulesmith` and
+  `~/.claude/skills/rulesmith`, where each tool finds it in every project. A global npm install runs it
+  (`RULESMITH_SKIP_SETUP=1` skips it); `doctor` warns when the copy is missing or older than the CLI.
+- OpenCode's `/rules-review` runs in the reviewer itself (`agent: rules-reviewer`, `subtask: true`). The agent's V1
+  permission keys stay: OpenCode 2 translates them (checked against opencode.ai/docs/migrate-v1, December 2026).
+- The Claude Code plugin manifest carries the package version (it still said 0.1.2).
 - Technology overlays checked against each framework's current release (December 2026):
   - `nextjs`: §Server Actions (a public endpoint: authenticate, authorize, validate inside each
     action); the Next.js 16 conventions (`proxy.ts`, async request APIs, no `next lint`).

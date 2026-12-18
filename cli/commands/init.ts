@@ -10,6 +10,7 @@ import { configPath, rulesmithDir, statePath } from '../core/paths.ts';
 import { writeAtomic } from '../core/fsx.ts';
 import { mergeBlock } from '../core/agentsmd.ts';
 import { writeShim } from '../core/hooks.ts';
+import { runSync } from './sync.ts';
 import { kitVersion, projectRoot, recordCliPath, requireHuman } from './common.ts';
 
 export interface InitArgs {
@@ -68,6 +69,13 @@ export async function runInit(ctx: Ctx, args: InitArgs): Promise<Result> {
     steps.push('guest profile: Rulesmith files excluded locally (.git/info/exclude); no shared file touched');
   } else {
     steps.push(`AGENTS.md: managed block ${mergeBlock(path.join(root, 'AGENTS.md'))}`);
+  }
+
+  // The tool's files (reviewer agent, review command, guard, wiring): without them the tool has no reviewer and doctor fails.
+  // A guest touches no shared file (opencode.json, CLAUDE.md): it runs rulesmith sync itself when it wants them.
+  if (profile === 'owned') {
+    const synced = runSync(ctx, { tool });
+    steps.push(`${tool} files: ${(synced.data as { files: string[] }).files.join(', ')}`);
   }
 
   const cmds = map.modules.map((m) => `${m.name} [${Object.entries(m.name === map.modules[0].name ? commands : m.commands).map(([k, v]) => `${k}: ${v ?? 'absent'}`).join(', ')}]`).join('; ');

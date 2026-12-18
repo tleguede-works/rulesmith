@@ -15,6 +15,7 @@ import { runVerify } from "./commands/verify.js";
 import { runSync } from "./commands/sync.js";
 import { runDoctor } from "./commands/doctor.js";
 import { runExceptions } from "./commands/exceptions.js";
+import { runSetup } from "./commands/setup.js";
 const OPTIONS = {
     json: { type: 'boolean' }, version: { type: 'boolean', short: 'v' }, help: { type: 'boolean', short: 'h' }, quiet: { type: 'boolean', short: 'q' },
     'no-color': { type: 'boolean' }, 'no-input': { type: 'boolean' },
@@ -55,6 +56,7 @@ async function dispatch(ctx, cmd, pos, v) {
         case 'verify': return runVerify(ctx, { base: v.base, signers: v.signers });
         case 'sync': return runSync(ctx, { tool: v.tool, check: v.check });
         case 'doctor': return runDoctor(ctx, { strict: v.strict });
+        case 'setup': return runSetup(ctx, { tool: v.tool, check: v.check });
         case 'exceptions': return runExceptions(ctx, { check: v.check, strict: v.strict });
     }
     throw new RulesmithError('E-USAGE', `unknown command "${cmd}"`, `valid commands: ${COMMANDS.map((c) => c.name).join(', ')}`, EXIT.USAGE);

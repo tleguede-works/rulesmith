@@ -52,20 +52,26 @@ signing key behind a passphrase or a hardware touch.
 npm config set @tleguede-works:registry https://npm.pkg.github.com
 npm config set //npm.pkg.github.com/:_authToken <a GitHub token with read:packages>
 npm i -g @tleguede-works/rulesmith
+rulesmith setup           # done by the global install; run it again after an upgrade
 ```
+
+`rulesmith setup` copies the rulesmith skill to `~/.config/opencode/skills/rulesmith` and
+`~/.claude/skills/rulesmith`, where both tools find it in every project: an agent asked to
+"set up rulesmith" in an empty folder loads it instead of searching the npm install. A global
+install runs it for you (set `RULESMITH_SKIP_SETUP=1` to skip); `rulesmith doctor` warns
+when the copy is missing or older than the CLI.
 
 GitHub Packages requires a token even for a public package. If you would rather not use one,
 the Claude Code plugin below needs no npm at all; the plugin ships the same CLI in `dist/`.
 
 **OpenCode**
 
-```
-rulesmith sync --tool opencode
-```
-
-writes `.opencode/agents/rules-reviewer.md`, the guard plugin and the command, and adds
+`rulesmith init --tool opencode` (or `rulesmith sync --tool opencode` later) writes `.opencode/agents/rules-reviewer.md`, the guard plugin and the command, and adds
 `.rulesmith/rules/*.md` to the `instructions` of `opencode.json`. The guard uses the
-OpenCode 2 `setup(ctx)` API and keeps a `server()` bridge for OpenCode 1.x.
+OpenCode 2 `setup(ctx)` API and keeps a `server()` bridge for OpenCode 1.x. The reviewer is a
+subagent (`mode: subagent`), not a mode you switch to like Build or Plan: `/rules-review` runs
+it in a child session (`agent: rules-reviewer`, `subtask: true`), and its frontmatter uses the
+V1 permission keys, which OpenCode 2 still translates.
 
 ## Quickstart
 

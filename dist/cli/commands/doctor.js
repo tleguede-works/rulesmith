@@ -12,6 +12,7 @@ import { configPath, statePath, cliPathFile } from "../core/paths.js";
 import { readText } from "../core/fsx.js";
 import { projectRoot } from "./common.js";
 import { runSync } from "./sync.js";
+import { skillDrift, skillHome } from "./setup.js";
 const MIN_NODE = { major: 22, minor: 6 };
 const AGENT = {
     opencode: '.opencode/agents/rules-reviewer.md',
@@ -98,17 +99,26 @@ export function runDoctor(ctx, args = {}) {
         }
         else {
             const other = tool === 'opencode' ? 'claude-code' : 'opencode';
-            if (hasAgent(other)) {
-                warn(`the configured tool is ${tool}, but the ${other} reviewer agent is installed; set tool: ${other} in .rulesmith/config.yaml or run rulesmith sync --tool ${tool}`);
-            }
-            else {
-                fail('the reviewer agent is not installed (run rulesmith sync)');
-            }
+            fail(hasAgent(other)
+                ? `the ${tool} reviewer agent is missing (${AGENT[tool]}); only the ${other} one is installed, and ${tool} never reads it (run rulesmith sync, or set tool: both in .rulesmith/config.yaml if both tools are used)`
+                : `the reviewer agent is not installed (${AGENT[tool]}): run rulesmith sync`);
         }
     }
     catch (e) {
         fail(e.message);
     }
+    // The skill an agent loads to write the rules: installed once per user, current with this CLI.
+    try {
+        const cfgTool = fs.existsSync(configPath(root)) ? (readConfig(root).tool ?? 'opencode') : 'opencode';
+        for (const t of (cfgTool === 'both' ? ['opencode', 'claude-code'] : [cfgTool])) {
+            const d = skillDrift(ctx.kitRoot, skillHome(ctx.env, t));
+            if (!d.length)
+                pass(`the rulesmith skill is installed for ${t}`);
+            else
+                warn(`the rulesmith skill for ${t} is ${d[0] === 'not installed' ? 'not installed' : 'older than this CLI'} (${skillHome(ctx.env, t)}): run rulesmith setup --tool ${t}`);
+        }
+    }
+    catch { /* the config error is already reported above */ }
     const result = failures
         ? `${failures} problem(s)${warnings ? `, ${warnings} warning(s)` : ''}`
         : warnings

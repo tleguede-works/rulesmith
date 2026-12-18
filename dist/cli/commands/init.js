@@ -9,6 +9,7 @@ import { configPath, rulesmithDir, statePath } from "../core/paths.js";
 import { writeAtomic } from "../core/fsx.js";
 import { mergeBlock } from "../core/agentsmd.js";
 import { writeShim } from "../core/hooks.js";
+import { runSync } from "./sync.js";
 import { kitVersion, projectRoot, recordCliPath, requireHuman } from "./common.js";
 const TOOLS = ['opencode', 'claude-code', 'both'];
 /** Adopt Rulesmith in a project: detect the commands, write the config, install the hooks. Nothing is trusted until the owner confirms. */
@@ -63,6 +64,12 @@ export async function runInit(ctx, args) {
     }
     else {
         steps.push(`AGENTS.md: managed block ${mergeBlock(path.join(root, 'AGENTS.md'))}`);
+    }
+    // The tool's files (reviewer agent, review command, guard, wiring): without them the tool has no reviewer and doctor fails.
+    // A guest touches no shared file (opencode.json, CLAUDE.md): it runs rulesmith sync itself when it wants them.
+    if (profile === 'owned') {
+        const synced = runSync(ctx, { tool });
+        steps.push(`${tool} files: ${synced.data.files.join(', ')}`);
     }
     const cmds = map.modules.map((m) => `${m.name} [${Object.entries(m.name === map.modules[0].name ? commands : m.commands).map(([k, v]) => `${k}: ${v ?? 'absent'}`).join(', ')}]`).join('; ');
     return {

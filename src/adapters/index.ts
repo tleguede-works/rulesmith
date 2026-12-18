@@ -35,11 +35,12 @@ export function convertAgent(text: string): string {
   return lines.join('\n') + body;
 }
 
-/** The `/rules-review` command for a tool. */
-export function commandFile(): string {
+/** The `/rules-review` command for a tool. OpenCode runs it in the reviewer agent itself, in a child session. */
+export function commandFile(tool: 'opencode' | 'claude-code' = 'claude-code'): string {
   return [
     '---',
     'description: Review the staged diff against the project rules and record the verdict.',
+    ...(tool === 'opencode' ? ['agent: rules-reviewer', 'subtask: true'] : []),
     '---',
     '',
     '# /rules-review',
@@ -60,7 +61,7 @@ export function filesFor(tool: 'opencode' | 'claude-code', kitRoot: string, cliP
   const out: SyncFile[] = [];
   if (tool === 'opencode') {
     out.push({ path: AGENT_PATH('opencode'), content: convertAgent(agent) });
-    out.push({ path: COMMAND_PATH('opencode'), content: commandFile() });
+    out.push({ path: COMMAND_PATH('opencode'), content: commandFile('opencode') });
     const plugin = readText(path.join(kitRoot, 'src', 'adapters', 'opencode', 'guard-plugin.js'));
     out.push({ path: PLUGIN_PATH, content: injectFacts(plugin, facts).result });
   } else {
