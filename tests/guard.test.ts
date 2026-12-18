@@ -33,3 +33,16 @@ test('the guard blocks writes to the controls and allows a project file', async 
   assert.equal(await decide(d, 'sed -i s/a/b/ .rulesmith/rules/quality-gates.md'), 'allow');
   assert.equal(await decide(d, 'echo hello > README.md'), 'allow');
 });
+
+test('Claude Code file tools are judged too: a control file is refused, a rule file is not', async () => {
+  const d = await project();
+  const claude = async (tool_name: string, tool_input: Record<string, unknown>) => {
+    const r = await cli(['guard'], d, undefined, JSON.stringify({ tool_name, tool_input, cwd: d }));
+    assert.equal(r.code, 0, r.out + r.err);
+    return r.out.trim() ? JSON.parse(r.out).hookSpecificOutput.permissionDecision : 'allow';
+  };
+  assert.equal(await claude('Write', { file_path: `${d}/.git/hooks/pre-commit`, content: 'exit 0' }), 'deny');
+  assert.equal(await claude('Edit', { file_path: `${d}/.rulesmith/project/rules.lock`, old_string: 'a', new_string: 'b' }), 'deny');
+  assert.equal(await claude('NotebookEdit', { notebook_path: `${d}/.rulesmith/config.yaml`, new_source: 'x' }), 'deny');
+  assert.equal(await claude('Write', { file_path: `${d}/.rulesmith/rules/testing.md`, content: '# Testing' }), 'allow');
+});

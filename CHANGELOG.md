@@ -14,6 +14,24 @@
   `agent_todo` and `owner_todo`.
 - SKILL.md marks a domain covered after its file is written (step 6), and says to keep drafting
   while the owner confirms. The `next` of `init` and `baseline` no longer reads as a stop.
+- `verify` and `check --range` fail (exit 3, `E-BASE-UNKNOWN`) when the base is not a commit in the
+  clone, instead of passing over an empty diff. A git error while reading a diff is an error, never an
+  empty diff.
+- The diff is read in a neutral mode (`--no-ext-diff --no-textconv --text --no-color`, fixed prefixes):
+  a `-diff` attribute, a NUL byte, an external diff driver or a colour setting no longer hides a line
+  from the gates.
+- `verify` checks merge commits: a merge whose tree is not the one Git computes from its parents
+  (`git merge-tree --write-tree`) adds content of its own and needs a trailer like any commit.
+- The Claude Code guard also judges `Write`, `Edit`, `MultiEdit` and `NotebookEdit`. The generated
+  wrapper tries the recorded CLI first, treats a non-zero status as "not found" (a missing `rulesmith`
+  exits 1 through the Windows shell), and with no CLI refuses a direct write to `.git/`, `.rulesmith/`
+  (except `rules/`) and the Claude settings, as well as a commit or push.
+- `hook uninstall` needs the owner (exit 4 for an agent). `baseline` no longer overwrites a recorded
+  baseline: re-measuring it is `baseline --update`, the owner's call.
+- The `placeholders` check also finds a template hole inside a code span or a `gates:` block
+  (`{{npm run lint}}`); an interpolation with a space (`{{ x }}`) is left alone. `no-contamination`
+  refuses a leftover `GENERATOR NOTES` block and an `adapted from` provenance line, and
+  `rule-file-template.md` now puts provenance in the report, not in the rule file (R9).
 
 ## 0.2.0
 

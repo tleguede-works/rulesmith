@@ -36,7 +36,9 @@ test('hook install refuses a foreign hook and --force keeps it as .bak', async (
 
 test('hook uninstall removes only its own hooks', async () => {
   const d = await readyProject();
-  assert.equal((await cli(['hook', 'uninstall'], d)).code, 0);
+  assert.equal((await cli(['hook', 'uninstall'], d)).code, 4, 'an agent cannot remove the gate');
+  assert.ok(fs.existsSync(path.join(d, '.git', 'hooks', 'pre-commit')));
+  assert.equal((await cli(['hook', 'uninstall'], d, yes)).code, 0);
   assert.ok(!fs.existsSync(path.join(d, '.git', 'hooks', 'pre-commit')));
   const status = await cli(['hook', 'status'], d);
   assert.equal(status.code, 1);
@@ -108,7 +110,70 @@ test('verify refuses a trailer whose hash is not the commit tree', async () => {
 test('verify refuses a generated reviewer that drifted from the kit', async () => {
   const d = await gated();
   edit(d, '.opencode/agents/rules-reviewer.md', (s) => `${s}drift\n`);
-  const r = await cli(['verify', '--base', 'HEAD~1'], d);
+  const r = await cli(['verify', '--base', 'HEAD'], d);
   assert.equal(r.code, 1, r.out + r.err);
   assert.match(r.err, /generated tool files or wiring drift/);
+});
+
+/** A commit that carries a well-formed trailer for its own tree, as a hook would write it. */
+function trailered(d: string, message: string): void {
+  const tree = gitRun(d, ['write-tree']).out.trim().slice(0, 12);
+  const r = gitRun(d, ['commit', '-q', '--no-verify', '-m', message, '-m', `Rulesmith-Reviewed: rules-reviewer ${tree}`]);
+  assert.equal(r.code, 0, r.out);
+}
+
+test('verify fails, never passes empty, when the base is not in the clone', async () => {
+  const d = await gated();
+  const r = await cli(['verify', '--base', 'origin/does-not-exist'], d);
+  assert.equal(r.code, 3, r.out + r.err);
+  assert.match(r.err, /E-BASE-UNKNOWN/);
+  assert.equal((await cli(['check', '--range', '--base', 'nope'], d)).code, 3);
+});
+
+test('the gates read the diff in a neutral mode: a -diff attribute, a NUL byte or a colour setting hides nothing', async () => {
+  const d = await gated();
+  put(d, '.gitattributes', '*.ts -diff\n');
+  put(d, 'src/app.ts', 'export const x: any = 1; // \u0000\n');
+  gitRun(d, ['add', '.gitattributes', 'src/app.ts']);
+  trailered(d, 'feat: hidden');
+  gitRun(d, ['config', 'color.diff', 'always']);
+  gitRun(d, ['config', 'diff.mnemonicPrefix', 'true']);
+  const r = await cli(['verify', '--base', 'HEAD~1'], d);
+  assert.equal(r.code, 1, r.out + r.err);
+  assert.match(r.err, /no-any/);
+});
+
+test('verify accepts a clean merge and refuses a merge that adds content of its own', async () => {
+  const d = await gated();
+  const base = gitRun(d, ['rev-parse', 'HEAD']).out.trim();
+  const main = gitRun(d, ['rev-parse', '--abbrev-ref', 'HEAD']).out.trim();
+  gitRun(d, ['checkout', '-q', '-b', 'side']);
+  put(d, 'src/side.ts', 'export const side = 1;\n');
+  gitRun(d, ['add', 'src/side.ts']);
+  trailered(d, 'feat: side');
+  gitRun(d, ['checkout', '-q', main]);
+  put(d, 'src/main.ts', 'export const main = 1;\n');
+  gitRun(d, ['add', 'src/main.ts']);
+  trailered(d, 'feat: main');
+
+  assert.equal(gitRun(d, ['merge', '-q', '--no-ff', '--no-verify', '-m', 'merge side', 'side']).code, 0);
+  const clean = await cli(['verify', '--base', base], d);
+  assert.equal(clean.code, 0, clean.out + clean.err);
+
+  gitRun(d, ['reset', '-q', '--hard', 'HEAD~1']);
+  assert.equal(gitRun(d, ['merge', '-q', '--no-ff', '--no-commit', 'side']).code, 0);
+  put(d, 'src/evil.ts', 'export const evil = 1;\n');
+  gitRun(d, ['add', 'src/evil.ts']);
+  assert.equal(gitRun(d, ['commit', '-q', '--no-verify', '-m', 'merge side']).code, 0);
+  const evil = await cli(['verify', '--base', base], d);
+  assert.equal(evil.code, 1, evil.out + evil.err);
+  assert.match(evil.err, /a merge that adds content of its own/);
+});
+
+test('baseline never overwrites a recorded reference without the owner', async () => {
+  const d = await gated();
+  assert.equal((await cli(['baseline'], d)).code, 0);
+  const again = await cli(['baseline'], d);
+  assert.equal(again.code, 4, again.out + again.err);
+  assert.match(again.out + again.err, /not overwritten/);
 });

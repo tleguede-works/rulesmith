@@ -30,6 +30,11 @@ export function runBaseline(ctx, args) {
     }
     if (args.update)
         requireHuman(ctx, 're-measuring the quality baseline');
+    else if (readBaseline(root)) {
+        // A recorded baseline is the reference the ratchet compares against: re-measuring it is the owner's call,
+        // otherwise a regression disappears by re-recording it.
+        return { title: 'rulesmith baseline', result: 'a baseline is already recorded; it is not overwritten', next: 'rulesmith baseline --check, or ask the owner to run rulesmith baseline --update', data: { recorded: true }, exit: EXIT.HUMAN_DECISION };
+    }
     const b = measure(root, cfg, ctx.env, ctx.now());
     writeAtomic(baselinePath(root), JSON.stringify(b, null, 2) + '\n');
     return {

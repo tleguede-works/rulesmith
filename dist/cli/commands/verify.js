@@ -12,11 +12,20 @@ import { projectRoot } from "./common.js";
 import { runSync } from "./sync.js";
 function commitsIn(root, base) {
     const range = base ? `${base}..HEAD` : 'HEAD';
-    const shas = git(root, ['rev-list', '--no-merges', range], { allowFail: true }).split('\n').filter(Boolean);
+    const shas = git(root, ['rev-list', range]).split('\n').filter(Boolean);
     return shas.map((sha) => {
-        const message = git(root, ['log', '-1', '--format=%B', sha], { allowFail: true });
-        return { sha, subject: message.split('\n')[0] ?? '', trailer: parseTrailer(message) };
+        const message = git(root, ['log', '-1', '--format=%B', sha]);
+        const parents = git(root, ['rev-list', '--parents', '-n', '1', sha]).split(/\s+/).slice(1);
+        return { sha, subject: message.split('\n')[0] ?? '', trailer: parseTrailer(message), parents };
     });
+}
+/** A merge adds nothing of its own when its tree is the one Git computes from its parents. Anything else (a conflict
+ * resolution, a file slipped into the merge) is content no reviewer read, so it needs a trailer like any commit. */
+function cleanMerge(root, c) {
+    if (c.parents.length !== 2)
+        return false;
+    const merged = git(root, ['merge-tree', '--write-tree', c.parents[0], c.parents[1]], { allowFail: true }).split('\n')[0]?.trim();
+    return !!merged && merged === git(root, ['rev-parse', `${c.sha}^{tree}`]);
 }
 /** `rulesmith verify --base <ref>`: the CI entry point. It trusts nothing recorded on a developer's machine. */
 export function runVerify(ctx, args) {
@@ -40,13 +49,14 @@ export function runVerify(ctx, args) {
     const { violations, exemptions } = runGates(rs.gates, diff, root, gateExceptions(cfg));
     for (const v of violations.filter((x) => x.severity === 'blocking'))
         failures.push(`${v.file}:${v.line} ${v.gate}: ${v.rule}`);
-    const commits = commitsIn(root, diff.base);
+    const all = commitsIn(root, diff.base);
+    const commits = all.filter((c) => c.parents.length < 2 || c.trailer || !cleanMerge(root, c));
     const missing = commits.filter((c) => !c.trailer);
     for (const c of missing)
-        failures.push(`${c.sha.slice(0, 8)} ${c.subject}: no Rulesmith-Reviewed trailer (the hooks did not run)`);
+        failures.push(`${c.sha.slice(0, 8)} ${c.subject}: no Rulesmith-Reviewed trailer (${c.parents.length > 1 ? 'a merge that adds content of its own' : 'the hooks did not run'})`);
     for (const c of commits.filter((x) => x.trailer)) {
         const hash = c.trailer.split(/\s+/).at(-1) ?? '';
-        const tree = git(root, ['rev-parse', `${c.sha}^{tree}`], { allowFail: true }).slice(0, 12);
+        const tree = git(root, ['rev-parse', `${c.sha}^{tree}`]).slice(0, 12);
         if (hash !== tree)
             failures.push(`${c.sha.slice(0, 8)} ${c.subject}: trailer hash ${hash} does not match the commit tree ${tree}`);
     }

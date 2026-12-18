@@ -28,6 +28,10 @@ const mutations: [string, string, (d: string) => void][] = [
   ['index', 'a rule file is not listed', (d) => put(d, '.rulesmith/rules/testing.md', '# Testing\n\nWrite tests.\n')],
   ['index', 'the index lists a file that does not exist', (d) => edit(d, 'AGENTS.md', (s) => s.replace('| `security.md`', '| `.rulesmith/rules/ghost.md` | x | y |\n| `security.md`'))],
   ['placeholders', 'a template placeholder survived', (d) => edit(d, '.rulesmith/rules/security.md', (s) => s + '\nOwner: {{OWNER}}\n')],
+  ['placeholders', 'a placeholder inside a code span', (d) => edit(d, '.rulesmith/rules/security.md', (s) => s + '\nLint: `{{npm run lint}}` exits 0.\n')],
+  ['placeholders', 'a placeholder in a gates block', (d) => moreGates(d, gateYaml(['  - id: g9', '    rule: quality-gates.md §Limits', '    on: "{{src glob}}"', '    forbid: x']))],
+  ['no-contamination', 'a generator-notes block left in the file', (d) => edit(d, '.rulesmith/rules/security.md', (s) => s + '\n<!--\nGENERATOR NOTES — delete this block in the emitted file.\n-->\n')],
+  ['no-contamination', 'a provenance line names the template', (d) => edit(d, '.rulesmith/rules/security.md', (s) => s + '\n<!-- adapted from: domain/forms.md -->\n')],
   ['placeholders', 'a TODO survived', (d) => edit(d, '.rulesmith/rules/security.md', (s) => s + '\nTODO write this\n')],
   ['cross-references', 'a section reference points at nothing', (d) => edit(d, '.rulesmith/rules/security.md', (s) => s.replace('§Commands', '§Nonexistent'))],
   ['cross-references', 'a reference names a file outside the rule set', (d) => edit(d, '.rulesmith/rules/security.md', (s) => s + '\nSee ghost.md §Intro.\n')],
@@ -184,6 +188,12 @@ test('domain statuses: core domains cannot be not-applicable; a reason is mandat
   put(d, '.rulesmith/rules/testing.md', '');
   const s = await cli(['status', '--json'], d);
   assert.ok(s.json.data.to_fix.some((x: string) => /testing.*is empty/.test(x)), 'a file emptied after the status was set is reported');
+});
+
+test('placeholders: an interpolation with a space inside a code span is not a hole', async () => {
+  const d = await witness();
+  edit(d, '.rulesmith/rules/security.md', (s) => s + '\nNever bind a token into a template (`{{ user.token }}`).\n');
+  assert.equal((await status(d, 'placeholders')).status, 'pass');
 });
 
 test('status: the agent work comes first; an owner step pending never hides a missing rule file', async () => {

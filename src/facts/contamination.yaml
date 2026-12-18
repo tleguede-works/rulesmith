@@ -2,4 +2,5 @@
 # A name is flagged only when it appears in no manifest of the project. Names are matched as whole words.
 foreign-libraries: [Riverpod, flutter_bloc, createAsyncThunk, createSlice, "Redux Toolkit", Zustand, shadcn, TanStack, jQuery, RxJS, NgModule, HttpClientModule, getServerSideProps, getStaticProps, JpaRepository, SpringBootApplication, "@nestjs/"]
 process-vocabulary: ['\.plan\.md', 'MIGRATION_ROADMAP', 'source profiles?', 'super-linter']
-self-reference: ['per the profiles', 'the profiles', 'this profile', 'as in the \w+ profile', 'the \w+ profile', 'according to the template', 'le gabarit', 'source profile']
+# The kit's own markers: a generator-notes block or a provenance line left in an emitted file names the template (R9).
+self-reference: ['per the profiles', 'the profiles', 'this profile', 'as in the \w+ profile', 'the \w+ profile', 'according to the template', 'le gabarit', 'source profile', 'GENERATOR NOTES', 'adapted from', 'Template · \w+', 'Overlay · \w+', 'Variant · \w+']

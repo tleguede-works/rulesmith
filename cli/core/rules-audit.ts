@@ -154,6 +154,14 @@ function placeholders(r: RuleSet): AuditCheck {
   for (const [f, t] of targets(r)) {
     const text = stripCode(t);
     for (const re of [/\{\{[^}\n]*\}\}/g, /<<[A-Z_ ]+>>/g, /\b(TODO|FIXME|TBD)\b/g]) for (const m of text.matchAll(re)) offenders.push(`${f}:${lineOf(text, m.index!)} ${m[0]}`);
+    // A template hole survives inside a code span or a `gates:` YAML block too (`{{npm run lint}}`, `on: "{{src glob}}"`).
+    // Holes never start with a space; an interpolation such as Angular's `{{ user.name }}` does, and is left alone.
+    // Other fenced code (a pasted example) is skipped.
+    const code = t.replace(/```(\w*)[^\n]*\n[\s\S]*?```/g, (m, lang: string) => (/^(ya?ml)?$/i.test(lang) && /^\s*gates:/m.test(m) ? m : m.replace(/[^\n]/g, ' ')));
+    for (const m of code.matchAll(/\{\{[^\s{}][^}\n]*\}\}/g)) {
+      const at = `${f}:${lineOf(code, m.index!)} ${m[0]}`;
+      if (!offenders.includes(at)) offenders.push(at);
+    }
   }
   return { id: 'placeholders', status: offenders.length ? 'fail' : 'pass', detail: offenders.length ? 'placeholder residue survived generation' : 'no residue', offenders };
 }

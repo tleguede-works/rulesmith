@@ -62,9 +62,11 @@ example carries a symbol from the source stack. `postmortems.md` Case 2's
 addendum is exactly this: the contaminating word in a correctly-adapted rule is
 almost always an example, not the rule around it.
 
-**And say so in the emitted file's provenance line** — `<!-- adapted from:
-domain/ui-components.md, tech:mobile branch -->` — so a later session knows a
-rule arrived from somewhere and can check whether it still fits.
+**Record the provenance in the report, never in the emitted file.** Which
+template and which branch a section came from goes in
+`.rulesmith/project/rules-report.md`. A rule file never names its source
+template (R9); the audit refuses `adapted from` and a leftover
+`GENERATOR NOTES` block.
 
 **A tagged section is still audited by the emitted set, not by the template.**
 Tagging decides what survives; `audit-checklist.md` decides whether what

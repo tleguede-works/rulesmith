@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { git } from './git.ts';
+import { RulesmithError, EXIT } from './output.ts';
 import { readText } from './fsx.ts';
 
 export type Scope = 'staged' | 'range';
@@ -12,11 +13,22 @@ export interface AddedLine { line: number; text: string }
 export interface Diff { scope: Scope; base: string | null; files: ChangedFile[]; added: Map<string, AddedLine[]> }
 
 const EMPTY_TREE = '4b825dc642cb199ee55a5d5bf5c9aa05d4d4a5b';
-const GIT = ['-c', 'core.quotepath=false'];
+// The diff is read in a neutral mode: a user or repository setting (colour, prefixes, an external diff driver,
+// a textconv filter, a `-diff` attribute, a NUL byte) must never change what the gates see.
+const GIT = [
+  '-c', 'core.quotepath=false', '-c', 'color.diff=false', '-c', 'color.ui=false',
+  '-c', 'diff.noprefix=false', '-c', 'diff.mnemonicPrefix=false', '-c', 'diff.srcPrefix=a/', '-c', 'diff.dstPrefix=b/',
+  '-c', 'diff.relative=false', '-c', 'diff.external=',
+];
+const NEUTRAL = ['--no-ext-diff', '--no-textconv', '--text', '--no-color', '--src-prefix=a/', '--dst-prefix=b/'];
 
+/** Run a read-only git diff. A failure is an error, never an empty diff: an empty diff passes every gate. */
 function raw(root: string, args: string[]): string {
-  const r = spawnSync('git', [...GIT, ...args], { cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
-  return r.status === 0 ? r.stdout : '';
+  const [cmd, ...rest] = args;
+  const full = cmd === 'diff' ? ['diff', ...NEUTRAL, ...rest] : args;
+  const r = spawnSync('git', [...GIT, ...full], { cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
+  if (r.status !== 0) throw new RulesmithError('E-GIT-DIFF', `git ${full.join(' ')} failed: ${(r.stderr ?? '').trim() || r.error?.message || 'no output'}`, 'check the base ref and the clone depth (CI: fetch-depth: 0)', EXIT.MISSING_PREREQ);
+  return r.stdout;
 }
 
 const refExists = (root: string, ref: string): boolean => spawnSync('git', ['rev-parse', '--verify', '-q', `${ref}^{commit}`], { cwd: root }).status === 0;
@@ -58,6 +70,9 @@ export function readDiff(root: string, scope: Scope, base?: string | null): Diff
   if (scope === 'staged') {
     const files = parseStatus(raw(root, ['diff', '--cached', '--no-renames', '--name-status']));
     return { scope, base: null, files, added: parseAdded(raw(root, ['diff', '--cached', '--no-renames', '-U0'])) };
+  }
+  if (base && !refExists(root, base)) {
+    throw new RulesmithError('E-BASE-UNKNOWN', `the base "${base}" is not a commit in this clone`, 'fetch it first (CI: actions/checkout with fetch-depth: 0), or pass a base that exists', EXIT.MISSING_PREREQ);
   }
   const b = base ?? defaultBase(root);
   const range = b ? `${b}...HEAD` : null;
