@@ -2,6 +2,9 @@
 
 ## 0.2.1
 
+- `tests/templates.test.ts`: a faithful, filled copy of every core, domain and technology template runs through the
+  audit in `npm test`, and the emitted entry file is held under 150 lines. A template that brings back banned
+  wording or a path no project has now fails the build instead of a user's audit.
 - `rulesmith init` writes the configured tool's files (reviewer agent, `/rules-review`, guard, wiring) for an
   owned project. Before, an OpenCode-only project had no reviewer until a separate `rulesmith sync`, and `doctor`
   stopped complaining only once a Claude Code init created `.claude/agents/`.
