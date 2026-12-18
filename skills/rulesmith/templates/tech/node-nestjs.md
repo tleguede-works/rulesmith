@@ -21,7 +21,13 @@ in `core/` and `domain/`. This file supplies the NestJS mechanisms.
 
 Verified December 2026: NestJS 12 (12.7 in December 2026; 11 still patched). A
 filter bound through `APP_FILTER` in a module is global and can inject
-dependencies, which `useGlobalFilters()` cannot. 12.7 rejects every file in a
+dependencies, which `useGlobalFilters()` cannot. `APP_PIPE` does the same for pipes (docs.nestjs.com/pipes, "Global scoped
+pipes"). The 11 → 12 migration guide: the v12 packages are ESM-only
+(`require(esm)` keeps a CommonJS app working), Node.js 20.19+ or 22.12+ is
+required, a `schema` option on `@Body()` and a `StandardSchemaValidationPipe`
+accept any Standard Schema validator (class-validator stays supported), and a
+new ESM project is scaffolded with Vitest (CommonJS projects keep Jest).
+12.7 rejects every file in a
 `FileTypeValidator` without `fileType`.
 -->
 
@@ -124,6 +130,18 @@ dependencies, which `useGlobalFilters()` cannot. 12.7 rejects every file in a
 - Never: return a bare object with a `message` from a handler as an error;
   catch-and-return inside a service to hide a failure; log a secret while
   normalising an error.
+
+## NestJS 12
+
+<!-- Only where the project is on NestJS 12 or migrating to it. Delete otherwise. -->
+
+- **The runtime is Node.js {{22.12+}}**: NestJS 12 packages are ESM-only and
+  rely on `require(esm)` for a CommonJS application.
+- **One validation style for the whole API**: `{{class-validator DTOs with
+  ValidationPipe | a Standard Schema library (Zod, Valibot, ArkType) through the
+  `schema` option and StandardSchemaValidationPipe}}`. Never both on one route.
+- **The test runner is {{Vitest | Jest}}**, as the project's module format set
+  it; a new test file uses that runner's API only.
 
 ## Node Runtime Security
 

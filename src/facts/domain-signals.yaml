@@ -26,6 +26,18 @@ data-and-state:
 error-codes:
   dependencies: [express, fastify, koa, "@hapi/hapi", "@nestjs/core", hono, flask, django, fastapi, starlette, spring-boot-starter-web, spring-boot-starter-webflux, gin-gonic/gin, labstack/echo, gofiber/fiber, actix-web, axum, rocket, laravel/framework, rails]
   extensions: []
+# A served HTTP API has a contract, status codes, pagination and versioning to keep consistent.
+api-design:
+  dependencies: [express, fastify, koa, "@hapi/hapi", "@nestjs/core", hono, flask, django, djangorestframework, fastapi, starlette, spring-boot-starter-web, spring-boot-starter-webmvc, spring-boot-starter-webflux, gin-gonic/gin, labstack/echo, gofiber/fiber, actix-web, axum, rocket, laravel/framework, rails]
+  extensions: []
+# A running service, or a telemetry library already present.
+observability:
+  dependencies: [express, fastify, koa, "@hapi/hapi", "@nestjs/core", hono, flask, django, fastapi, starlette, spring-boot-starter-web, spring-boot-starter-webmvc, spring-boot-starter-webflux, gin-gonic/gin, labstack/echo, gofiber/fiber, actix-web, axum, rocket, laravel/framework, rails, "@opentelemetry/api", opentelemetry-api, micrometer-core, pino, winston, structlog, serilog, prom-client, "@sentry/node"]
+  extensions: []
+# A migration tool or an ORM that owns a schema.
+database-migrations:
+  dependencies: [prisma, typeorm, sequelize, knex, drizzle-kit, drizzle-orm, alembic, flyway-core, liquibase-core, golang-migrate/migrate, diesel, sqlx, activerecord, "@mikro-orm/core"]
+  extensions: [sql]
 external-system-contracts:
   dependencies: [axios, node-fetch, got, requests, httpx, reqwest, okhttp, retrofit, "@aws-sdk/client-s3", stripe, dio]
   extensions: []

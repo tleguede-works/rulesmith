@@ -22,9 +22,10 @@ When this overlay is applied, the emitted file carries a `source:` marker on any
 rule the project re-derived (`documentation-sources.md`).
 
 Verified December 2026: Expo SDK 58 (October 2026;
-SDK 58 ships React Native 0.88, SDK 59 in beta). The legacy architecture is no longer
-available in current React Native; the SDK that removed it was not confirmed in
-December 2026, so do not quote a version for it.
+SDK 58 ships React Native 0.88, SDK 59 in beta). React Native 0.82 (October 2025) is the
+first to run entirely on the New Architecture; Expo SDK 55 (February 2026, React
+Native 0.83) dropped the legacy architecture and the `newArchEnabled` option,
+and SDK 54 was the last to support it.
 -->
 
 # React Native / Expo
@@ -58,7 +59,8 @@ work around it silently.
 ## New Architecture
 
 - **The app runs the New Architecture** (Fabric, TurboModules); there is no
-  legacy mode to fall back to. **A native library is added only if it supports
+  legacy mode to fall back to from Expo SDK 55, and `newArchEnabled` no longer
+  exists in the app config. **A native library is added only if it supports
   it**: check {{reactnative.directory}} before `{{npx expo install}}`.
 
 ## Installation

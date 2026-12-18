@@ -135,6 +135,9 @@ reported with its reason, so "why is there no forms rule?" has an answer.
 | A localisation layer: a locale directory, translation source files, a locale config, or more than one locale in configuration | `domain/i18n.md` | "single-locale project" |
 | A design contract: a design/brand document, a token module, a theme file, or a design-token configuration | `domain/design-system.md` | "no design contract" |
 | The project serves an HTTP API (a server framework in a manifest), or its documents hold an error catalogue (`ERR-…`, a table of error messages) | `domain/error-codes.md` | "no API served and no error catalogue" |
+| The project serves an HTTP API: a server framework in a manifest, route or controller files, or an OpenAPI / AsyncAPI document | `domain/api-design.md` | "no API served" |
+| The project runs as a service, a worker, a consumer or a scheduled job, or already has a logging, tracing or metrics dependency | `domain/observability.md` | "no running service" — e.g. a library or a static site |
+| A migration tool or folder, or an ORM that owns a schema (Flyway, Liquibase, Prisma, Alembic, Django or Rails migrations, Knex, TypeORM, Drizzle Kit, EF Core) | `domain/database-migrations.md` | "no database schema owned by the project" |
 | The project calls an external system whose documentation doesn't fully specify its behaviour: a third-party API, a legacy backend, a payment or auth provider, a vendor platform | `domain/external-system-contracts.md` | "no external system" |
 | The project has network data access at all | `domain/data-and-state.md` | "no data layer" — still emitted for a project with a data layer, even a simple one |
 | A UI layer exists | `domain/ui-components.md`, `domain/accessibility.md` | "no UI layer" — e.g. a pure API service |

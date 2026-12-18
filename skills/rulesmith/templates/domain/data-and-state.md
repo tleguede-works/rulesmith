@@ -23,7 +23,7 @@ Added after the December 2026 audit: optimistic concurrency with HTTP
 validators (RFC 9110 `ETag` and `If-Match`, `412 Precondition Failed`;
 `428 Precondition Required` from RFC 6585), and a conditional server-side
 section (transactions, migrations, N+1, indexes). Migrations in depth belong to
-a database-migrations domain when the project has one.
+`database-migrations.md`, which takes over when the project has a migration tool.
 -->
 
 # Data Access & State Rules
@@ -226,7 +226,7 @@ transport level while the operation itself failed in the payload.
 
 - **A use case that writes twice writes in one transaction**, opened at the
   service boundary, never in a controller or a repository.
-- **A schema change is a versioned migration** in `{{migrations path}}`, run by
+- **A schema change is a versioned migration** (`database-migrations.md` owns the details), in `{{migrations path}}`, run by
   `{{migration command}}`, reviewed like code, and never edited once applied.
 - **A list endpoint loads its relations in one query or a batch**, never one
   query per row (N+1); {{the query log or test that detects it}}.

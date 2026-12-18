@@ -2,6 +2,18 @@
 
 ## 0.2.1
 
+- Three optional domains, each with its signals, its stack-detection row and its faithful-copy test:
+  - `api-design`: the OpenAPI contract and a breaking-change check, exact status codes, paginated collections
+    (RFC 8288 `Link`), idempotency keys and `If-Match` (RFC 9110, RFC 6585), versioning and `Deprecation` /
+    `Sunset`, rate limits.
+  - `observability`: structured logs carrying the trace id, OpenTelemetry traces with W3C Trace Context
+    propagation and spans named after the route, the four golden signals, bounded metric labels, liveness and
+    readiness, alerts on symptoms.
+  - `database-migrations`: one tool, applied migrations never edited, expand / migrate / contract for changes
+    without downtime, batched idempotent backfills, rollback.
+- Overlay leftovers: Expo SDK 55 as the first SDK without the legacy architecture; NestJS 12 (ESM-only, Node 20.19+ /
+  22.12+, Standard Schema, Vitest for ESM projects) and the `APP_PIPE` source; Spring's Observation API and virtual
+  threads.
 - `tests/templates.test.ts`: a faithful, filled copy of every core, domain and technology template runs through the
   audit in `npm test`, and the emitted entry file is held under 150 lines. A template that brings back banned
   wording or a path no project has now fails the build instead of a user's audit.

@@ -23,6 +23,9 @@ later, Spring Framework 7, Jakarta EE 11; `@MockBean`/`@SpyBean` removed in
 favour of `@MockitoBean`/`@MockitoSpyBean`; `spring-boot-starter-web`
 deprecated for `spring-boot-starter-webmvc`; Jackson 3 (`tools.jackson`)
 preferred, Jackson 2 deprecated; JSpecify nullability annotations.
+Also verified December 2026 (Spring Boot reference, 4.2): virtual threads need
+Java 21 or later and the property `spring.threads.virtual.enabled=true`; custom
+observations go through an injected `ObservationRegistry`.
 -->
 
 # Java / Spring Boot
@@ -188,6 +191,17 @@ preferred, Jackson 2 deprecated; JSpecify nullability annotations.
   schema sync in production.
 - **Every query is parameterised.** The framework's parameter binding is used;
   a concatenated query built from input is a defect.
+
+## Observability and Virtual Threads
+
+- **Custom instrumentation uses the Micrometer Observation API**: inject
+  `ObservationRegistry` and wrap the operation in an `Observation`, so one
+  instrumentation gives both the metric and the trace span
+  (`observability.md`).
+- {{#if java21}}**Virtual threads are {{enabled | not enabled}}**
+  (`spring.threads.virtual.enabled`, Java 21 or later). With them enabled, no
+  code pins a carrier thread on a long blocking call inside `synchronized`, and
+  a connection pool, not the thread count, bounds the load on the database.{{/if}}
 
 ## Configuration
 
