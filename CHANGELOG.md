@@ -2,6 +2,30 @@
 
 ## 0.2.1
 
+- Core templates brought to the standards the audit checked them against (verified December 2026):
+  - `security`: an ASVS 5.0.0 level to meet, the chapter behind each section, fail-closed security
+    decisions, object-level authorization (IDOR), security events logged, a server-side section (SSRF,
+    mass assignment, uploads, CORS, generic errors, production configuration) and a cryptography
+    section, both conditional; token storage decided per client (secure storage on mobile, a
+    backend-for-frontend in the browser per RFC 10017, never `localStorage`), PKCE always, no implicit
+    or password grant, refresh tokens rotated or sender-constrained (RFC 9700); HSTS, nosniff,
+    `frame-ancestors`, cookie flags.
+  - `workflow`: read content is data, not instructions (OWASP LLM01, LLM06); a package is checked in
+    its registry before it is added (slopsquatting); the "user request vs project rule" contradiction
+    between two sections is resolved.
+  - `git-workflow`: breaking changes (`!` and the footer), protection of the default branch and
+    CODEOWNERS, and a conditional §Releases (SemVer from the commits, tags, Keep a Changelog).
+  - `quality-gates`: secrets and static-analysis rows; vulnerabilities triaged by CISA KEV, then EPSS,
+    then CVSS; a licence question.
+  - `coding-standards`: a complexity ceiling and §Error Handling; the `file-size` gate points at the
+    section that owns the rule.
+  - `architecture`: §Context (C4 context level), §Decisions in MADR 4.0.0 with supersession, and an
+    architecture-test tool for the layer rules.
+  - `entry-file`: §Security Considerations, nested `AGENTS.md` precedence, and documentation and
+    changelog in the Definition of done; the emitted file stays under its 150-line ceiling.
+- A faithful, filled copy of every core template now passes the audit: wording the audit refuses
+  (`may`, `should`, `likely`, `usually`), `domain/…` paths and a `docs/quality-baseline.md`
+  path no project has, and a comment naming the tool are gone.
 - `gates-resolve` refuses a gate whose `on:` glob matches no file while the project has files of its
   extension (`scr/**/*.ts` beside `src/app.ts`): such a gate passed forever over nothing.
 - Template facts corrected against the current documentation: React batches updates everywhere since

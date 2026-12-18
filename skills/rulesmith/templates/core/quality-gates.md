@@ -28,6 +28,12 @@ Do NOT put here: the commit format (`git-workflow.md`), review content
 
 §Baseline is filled **before** the rest of the file. A rule set that declares
 thresholds without having measured the project invents a starting point.
+
+Added after the December 2026 audit: a secrets scan and a static analysis (SAST)
+row, because the audit found neither, and a vulnerability is triaged by EPSS
+(FIRST's estimate that a CVE is exploited in the next 30 days) and by the CISA
+KEV catalogue (CVEs known to be exploited), not by CVSS alone. A row whose tool
+the project does not have stays, with status `absent` (§Status), never deleted.
 -->
 
 # Quality Gates
@@ -95,11 +101,13 @@ because nobody looks.
 | Typecheck | `{{npm run typecheck}}` | 0 errors | A type was widened or suppressed to make an error go away |
 | Tests | `{{npm test}}` | 0 failures, 0 skipped | A regression, or a test deleted to hide one |
 | Coverage | `{{npm run test:coverage}}` | ≥ **{{fact:quality.coverage-min}} %** | New code arrived untested |
-| Duplication | `{{npx jscpd --threshold {{fact:quality.duplication-max}} src}}` | ≤ **{{fact:quality.duplication-max}} %** | A second copy exists where a shared module should |
+| Duplication | `{{npx jscpd --threshold {{fact:quality.duplication-max}} src}}` | ≤ **{{fact:quality.duplication-max}} %** | A second copy exists where a shared module belongs |
 | Vulnerabilities | `{{npm audit --audit-level=high}}` | **0** | A known CVE is reachable in the dependency tree |
 | Doctor | `{{npx depcheck}}` or `{{mvn dependency:analyze}}` | 0 unused, 0 missing | A dependency was added for comfort, or removed and still imported |
+| Secrets | `{{gitleaks git --redact}}` | **0** findings | A credential reached the history; rotate it, then remove it |
+| Static analysis | `{{semgrep scan --error}}` or `{{CodeQL in CI}}` | 0 findings at {{severity}} or above | A known-dangerous pattern (injection, unsafe deserialization) entered the code |
 
-**Why these seven, in this order.** Order is by cost of skipping, not by
+**Why this order.** Order is by cost of skipping, not by
 importance — a cheap check that fails often goes first, because it costs
 nothing and catches the most. The doctor goes last because it is the only
 one that sometimes does not apply, and a check that only sometimes applies is
@@ -179,6 +187,8 @@ remediation procedure produces a finding nobody acts on
 | Is `--omit=dev` used? | {{yes / no — and if no, state why dev dependencies are in scope}} |
 | What happens on a major-version fix? | A dedicated PR, never bundled into a feature commit |
 | What if a fix is impossible right now? | Recorded with an owner and an expiry — **never silently tolerated** |
+| Which finding is fixed first? | One listed in the CISA KEV catalogue, then by EPSS score, then by CVSS. A KEV entry is fixed {{within N days}} |
+| Are licences checked? | {{the licence policy and its command, or "not yet: owner D-NNN"}} |
 
 The last row is the one that matters. A rule that says "zero vulnerabilities"
 and has no answer for "what if zero is unreachable" produces a gate that gets
@@ -194,7 +204,7 @@ measurement's authority.
 |---|---|---|---|
 | {{GATE}} | {{VALUE}} | {{THRESHOLD}} | {{route}} |
 
-Full scan output: `docs/quality-baseline.md`. **Re-run the scan when a tool,
+Full scan output: {{the project's recorded quality baseline}}. **Re-run the scan when a tool,
 a threshold or a major dependency changes** — a baseline that is older than
 the tool it was measured with describes a configuration that no longer exists.
 
@@ -209,7 +219,7 @@ no stated response degrades into either paralysis or quiet skipping.
 - **Cannot be resolved without a decision** → **stop and ask.** Do not
   invent a threshold, and do not weaken the gate to make it pass.
 - **The tool is missing or the project is not configured for it** → record it
-  as `absent` in `docs/quality-baseline.md`, and do not tick the gate.
+  as `absent` in {{the project's recorded quality baseline}}, and do not tick the gate.
 - **Genuinely not applicable** → say so explicitly in the commit message,
   with the reason. A justified skip is fine. A silent one is the thing that
   costs the next person trust in the entire rule set.

@@ -16,6 +16,11 @@ This file is the canonical home for the file-size rule. No other rule file
 restates it; they reference it. Do not put routing rules here (that is the
 routing overlay), state rules here (that is data-and-state.md), or style here
 (that is coding-standards.md).
+
+Added after the December 2026 audit: §Context (the C4 context level: the system,
+its users, the systems it talks to), §Decisions in the MADR 4.0.0 format (status
+proposed | accepted | rejected | deprecated | superseded by ADR-NNNN), and an
+architecture-test tool where a grep cannot see a cycle or a transitive import.
 -->
 
 # Architecture & Project Structure
@@ -23,7 +28,7 @@ routing overlay), state rules here (that is data-and-state.md), or style here
 ## Folder Layout
 
 <!-- Emit the stack's real tree. The slots below are the required slots; a stack
-     may add more but must be able to say where each slot lives. Annotate each
+     can add more but must be able to say where each slot lives. Annotate each
      entry with what belongs there AND what does not — the negative is the part
      that stops drift. -->
 
@@ -45,11 +50,15 @@ The rule, and its enforcement:
 - **{{innermost layer}}** imports nothing from the framework, the network, the
   platform, or any UI package. It is pure logic and data shapes.
   - Verify: `{{grep}}` returns empty.
-- **{{middle layer}}** may depend on the innermost layer. It must not depend on
+- **{{middle layer}}** depends on the innermost layer only. It never depends on
   the outer layer.
-- **{{outer layer}}** may depend on both. Nothing depends on the outer layer.
+- **{{outer layer}}** depends on both. Nothing depends on the outer layer.
 - **{{cross-cutting layer}}** depends on nothing inside `{{features}}`.
 - **No cycles** between {{features}}. {{Verify: `{{tool that catches cycles}}`.}}
+- **The layer rules run as an architecture test in the gate**:
+  `{{dependency-cruiser | eslint-plugin-boundaries | ArchUnit | import-linter |
+  go list + depguard}}`, with the rules above as its configuration. A grep sees
+  one import line; the test sees transitive imports and cycles.
 
 <!-- This is the single most consistent pattern across every audited project:
      every one has a layer rule AND a grep that proves it. A layer rule without
@@ -97,7 +106,7 @@ have the value yet.**
 1. **First occurrence** — write it inline where it is used. Don't pre-emptively
    abstract.
 2. **Second occurrence, near-identical** — note it, but two inline copies is
-   still acceptable if the call sites are likely to diverge soon.
+   still acceptable when the call sites are expected to diverge soon.
 3. **Third occurrence, or a second you're confident won't diverge** — extract.
    - Used across more than one {{domain}} → `{{shared location}}`
    - Used only within one {{domain}} → keep it in `{{that domain's folder}}`.
@@ -122,7 +131,7 @@ big.**
 **Split by responsibility, not by lines.** A 250-line file with ONE
 responsibility is fine. Five small files with tangled concerns is not.
 
-The deciding question: **"If I change X, should Y also need to change?"** If no
+The deciding question: **"If I change X, does Y also need to change?"** If no
 → split.
 
 **Signs a file needs splitting**
@@ -144,6 +153,28 @@ The deciding question: **"If I change X, should Y also need to change?"** If no
 **Do not split artificially just to pass the threshold** — only split when it
 improves coherence. Equally: **do not mass-refactor working code into a
 "better" structure without a measured or concrete reason.**
+
+## Context
+
+- **The system**: {{one sentence: what it does and for whom}}.
+- **Its users**: {{the roles that use it}}.
+- **The systems it talks to**, each with its direction and its contract:
+  {{e.g. identity provider (outbound, OIDC), payment provider (outbound, REST,
+  `external-system-contracts.md`), back office (inbound, events)}}.
+- A change that adds a system to this list, or a direction, is a decision
+  (§Decisions).
+
+## Decisions
+
+- **Every structural decision is an ADR in `{{docs/adr/}}`**, numbered
+  `{{NNNN-title.md}}`, in the MADR 4.0.0 shape: Context and Problem Statement,
+  Considered Options, Decision Outcome with its Consequences, and the Pros and
+  Cons of the Options.
+- **An ADR is never edited after it is accepted.** A change of mind is a new ADR
+  whose status supersedes the old one, and the old one's status becomes
+  `superseded by ADR-NNNN`.
+- **Code that contradicts an accepted ADR is a defect**, until a new ADR changes
+  the decision.
 
 ## Conventions
 
