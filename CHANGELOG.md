@@ -2,6 +2,26 @@
 
 ## 0.2.1
 
+- Optional domain templates brought to the standards the audit checked them against (verified December 2026):
+  - `accessibility`: the WCAG 2.2 AA target and its new A/AA criteria (focus not obscured, dragging,
+    consistent help, redundant entry, accessible authentication), an automated axe check in CI.
+  - `forms`: `autocomplete` tokens, paste never blocked, an error summary, CSRF where a cookie
+    authenticates.
+  - `errors-and-loading-states`: Problem Details read from the server, `Retry-After` honoured, jitter,
+    an idempotency key on retried writes, the incident reference shown.
+  - `external-system-contracts`: a declared contract (OpenAPI 3.2 / AsyncAPI 3.1), contract tests,
+    timeouts and a circuit breaker, `Deprecation` / `Sunset` headers (RFC 9745, RFC 8594).
+  - `data-and-state`: `ETag` / `If-Match` with 412 and 428, and a conditional server-side section
+    (transactions, migrations, N+1, indexes).
+  - `i18n`: BCP 47 locales, CLDR plurals, right-to-left layout, pseudo-localization, time zones.
+  - `performance`: Core Web Vitals at p75 (LCP, INP, CLS), server latency objectives and a load test.
+  - `dependency-security`: SBOM (CycloneDX 1.7 / SPDX), licence policy, SLSA provenance, admission
+    criteria for a package.
+  - `testing`: contract tests, mutation testing, a quarantine for flaky tests.
+  - `design-system`: the Design Tokens format (2025.10) and a contrast check from the tokens.
+  - `ui-components`: WAI-ARIA Authoring Practices patterns and visual regression snapshots.
+- Wording the audit refuses is gone from every domain template, and `dependency-security` no longer
+  names a `docs/quality-baseline.md` path.
 - Core templates brought to the standards the audit checked them against (verified December 2026):
   - `security`: an ASVS 5.0.0 level to meet, the chapter behind each section, fail-closed security
     decisions, object-level authorization (IDOR), security events logged, a server-side section (SSRF,

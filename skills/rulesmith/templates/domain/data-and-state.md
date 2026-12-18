@@ -18,6 +18,12 @@ here, once.
 
 Not owned here: error *shape* (errors-and-loading-states.md), form validation
 (forms.md), secret handling (security.md), route definitions (architecture.md).
+
+Added after the December 2026 audit: optimistic concurrency with HTTP
+validators (RFC 9110 `ETag` and `If-Match`, `412 Precondition Failed`;
+`428 Precondition Required` from RFC 6585), and a conditional server-side
+section (transactions, migrations, N+1, indexes). Migrations in depth belong to
+a database-migrations domain when the project has one.
 -->
 
 # Data Access & State Rules
@@ -129,7 +135,7 @@ mutation.**
 
 - correctness matters more than instant feedback
 - the operation has real consequences — a payment, a submission, anything the
-  backend may reject for a business reason
+  backend can reject for a business reason
 - a rollback would confuse the user
 
 Await the server; on success invalidate the affected queries; show a pending
@@ -148,7 +154,7 @@ error, revalidate when settled.
 > **If genuinely unsure which fits: default to wait-for-response.** It is the
 > safer failure mode — a slightly slower UI is a smaller problem than a
 > confidently wrong one. Log the choice in the decision record if it is significant
-> enough that a future session might second-guess it.
+> enough that a future session would second-guess it.
 
 **Rules that apply to both**
 
@@ -206,6 +212,26 @@ transport level while the operation itself failed in the payload.
   number or a formatted string. Format at the edge, through one formatter.
 - **A round-trip test** for every normalizer (`raw → model → raw`) — see
   `testing.md`.
+
+## Concurrent Edits
+
+- **An update to a shared record sends the version it was based on**: the
+  `ETag` it read, in `If-Match` ({{or a version column}}). The server answers
+  412 when the record changed since, and the client shows the newer version
+  instead of overwriting it. {{e.g. the API answers 428 to an update without it.}}
+
+## Server-Side Persistence
+
+<!-- Only where the project owns a database. Delete this section otherwise. -->
+
+- **A use case that writes twice writes in one transaction**, opened at the
+  service boundary, never in a controller or a repository.
+- **A schema change is a versioned migration** in `{{migrations path}}`, run by
+  `{{migration command}}`, reviewed like code, and never edited once applied.
+- **A list endpoint loads its relations in one query or a batch**, never one
+  query per row (N+1); {{the query log or test that detects it}}.
+- **A column a frequent query filters or sorts on has an index**, added in the
+  same migration as the query.
 
 ## When Blocked
 

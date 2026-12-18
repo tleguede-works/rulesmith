@@ -14,6 +14,10 @@ If the project has no design contract — no token module, no theme file, no
 token-discipline section is sufficient, and this file would be aspirational
 rather than operational. Create a contract as a project decision first, then
 emit this.
+
+Added after the December 2026 audit: the token exchange format of the W3C Design
+Tokens Community Group (first stable version 2025.10), and a contrast check run
+from the tokens.
 -->
 
 # Design System Rules
@@ -28,7 +32,7 @@ type roles, the elevation model, the spacing scale — and where each part lives
 if it is split across files.}}
 
 - **Reference the contract, never restate it.** This file does not list the
-  project's colours, and neither should any other rule file. A duplicated token
+  project's colours, and neither does any other rule file. A duplicated token
   list is a second source of truth, and it is the single most common way a
   design system stops matching the code.
 - **When a rule elsewhere needs a token, it cites the contract by name.** If the
@@ -105,6 +109,15 @@ additions:
   the measurement method live in `accessibility.md` §Contrast, which is the only
   other place it appears. **Not** because a near-miss local override works — it
   works once, then two incompatible values exist in one codebase.
+
+## Token Format & Checks
+
+- **Tokens are stored in the Design Tokens format** (`{{tokens.json}}`,
+  `$value` / `$type`), and the platform files are generated from it by
+  `{{style-dictionary | the build command}}`. A generated file is never edited.
+- **Every text and background token pair is checked for contrast** by
+  `{{command}}` in CI, in every scheme (`accessibility.md` §Contrast owns the
+  ratios).
 
 ## Consistency
 

@@ -21,6 +21,10 @@ kind of boundary that vanishes and produces two files that contradict each other
 
 Do NOT put here: secret handling (`security.md`), thresholds and the baseline
 (`quality-gates.md`).
+
+Added after the December 2026 audit: an SBOM in CycloneDX 1.7 (October 2025,
+ECMA-424) or SPDX, a licence policy, build provenance (SLSA v1.2), and admission
+criteria for a new package.
 -->
 
 # Dependency Security
@@ -91,7 +95,7 @@ Detection without this section produces a finding nobody acts on
    behaviour, it belongs in `external-system-contracts.md`.
 
 **`npm audit fix --force` and the equivalents are not remediation.** They
-upgrade across majors with no review, and the "fix" is usually a broken
+upgrade across majors with no review, and the "fix" is often a broken
 build discovered three days later, after the change was merged.
 
 ## When a Fix Is Not Available
@@ -109,7 +113,7 @@ So there is a fourth disposition, and it is not "ignore it":
 | **Accepted, with expiry** | No fix exists yet | Owner + date + a linked advisory. Reviewed at the weekly scan, not left |
 | **Blocked upstream** | The fix exists, a transitive blocks it | The upstream issue link, and a re-check date |
 
-**Anything not fixed is recorded in `docs/quality-baseline.md` with its
+**Anything not fixed is recorded in {{the project's recorded quality baseline}} with its
 disposition.** An unrecorded finding is indistinguishable from one that was
 forgotten — and a gate that cannot represent "we know" cannot be honest.
 
@@ -126,6 +130,25 @@ gates:
     on: "{{src glob}}"
     forbid-import: "{{banned package}}"
 ```
+
+## SBOM, Licences, Provenance
+
+- **Each release produces an SBOM** (`{{cyclonedx | syft}} command`, CycloneDX
+  or SPDX) stored with the artefact.
+- **Licences are checked against a policy**: allowed `{{MIT, Apache-2.0, BSD-*,
+  ISC}}`, refused `{{GPL-3.0-only, AGPL-3.0}}` {{for this distribution model}},
+  by `{{license checker command}}`. An unknown licence blocks until the owner
+  decides.
+- **The release is built in CI with provenance** ({{SLSA level, npm --provenance,
+  sigstore attestation}}), never from a developer's machine.
+
+## Admitting a Package
+
+- **A new direct dependency is justified in the PR**: what it replaces, why the
+  platform or an existing dependency does not cover it.
+- **It is maintained**: a release in the last {{12}} months, more than one
+  maintainer or an organisation, an OpenSSF Scorecard of {{≥ 5}} where one exists.
+- **Its name was checked in the registry** (`workflow.md` §Adding a Package).
 
 ## Lockfile Discipline
 

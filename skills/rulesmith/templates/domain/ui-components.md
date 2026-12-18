@@ -13,6 +13,9 @@ or not the project has a formal design contract.
 
 The performance consequences of component structure — code splitting, image
 sizing, memoisation — are in `performance.md`. This file does not restate them.
+
+Added after the December 2026 audit: the WAI-ARIA Authoring Practices patterns
+for custom widgets, and a visual regression gate.
 -->
 
 # Components & UI Structure
@@ -125,6 +128,15 @@ placement table above.
   include that module — testing it there and calling it verified is a false
   positive.}}
 
+## Custom Widgets & Visual Regression
+
+- **A custom widget follows its WAI-ARIA Authoring Practices pattern** (dialog,
+  combobox, tabs, menu): the roles, the keyboard map and the focus behaviour the
+  pattern lists, before any styling.
+- **Shared components have visual snapshots** (`{{Storybook + Chromatic |
+  Playwright screenshots}}`); a change in a snapshot is reviewed, never
+  auto-accepted.
+
 ## Motion
 
 - **Motion is small and purposeful.** It confirms an action, or it explains a
@@ -143,7 +155,7 @@ placement table above.
 
 - **If a UI need has no primitive and no reasonable built-in: check the
   versioned documentation before inventing a custom implementation.** An
-  official extension is usually better than a hand-rolled native view.
+  official extension is often better than a hand-rolled native view.
 - **If a visual specification contradicts a token rule or an accessibility
   rule** — a contrast requirement, a touch-target minimum: **flag it in your
   reply rather than silently overriding the rule.** The design and the rule both

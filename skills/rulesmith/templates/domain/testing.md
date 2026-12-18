@@ -14,6 +14,10 @@ breath.
 The project-specific half of the harness (runner, library, layer table) comes
 from the tech overlay or from the project's actual configuration. The rules
 below hold regardless.
+
+Added after the December 2026 audit: contract tests at service boundaries,
+mutation testing on the core logic, and a policy for flaky tests. ISO/IEC 29119
+is contested and is not imposed.
 -->
 
 # Testing Rules
@@ -31,7 +35,7 @@ below hold regardless.
 > **Interim gate, until a runner exists:** {{the strongest manual verification
 > this project can actually do — e.g. a smoke test of each changed flow on a real
 > build against a real environment}}. Manual verification is **not** a substitute
-> for tests; it is the best available gate today, and it should be recorded as
+> for tests; it is the best available gate today, and it is recorded as
 > provisional.
 
 <!-- Emit when a runner IS configured: -->
@@ -120,7 +124,7 @@ A tested change is complete when **ALL** of:
 | E2E | **critical user journeys only** — see below |
 
 **A new public method on an orchestration unit has at least one test.** If a
-method is never called, it should not be public.
+method is never called, it is not public.
 
 ## Structure & Naming
 
@@ -156,6 +160,17 @@ the primary create-or-purchase flow, the navigation shell.}}
 - {{e2e-specific}}: **an external device or browser is required for the real
   flow.** A host-only CI runner cannot run these — say so, rather than letting
   the suite silently not run.
+
+## Contracts, Mutation, Flakiness
+
+- **A boundary between two services is covered by a contract test**
+  ({{Pact | schema checks}}), not by an end-to-end suite that boots both.
+- **Mutation testing runs on {{the core domain module}}** (`{{Stryker | PIT |
+  mutmut}} command`) {{weekly | on the PR}}; a surviving mutant in that module is
+  a missing assertion.
+- **A flaky test is quarantined with an owner and a date**, in
+  `{{quarantine list}}`, and fixed or deleted by that date. A retry that hides
+  it is forbidden.
 
 ## Coverage
 

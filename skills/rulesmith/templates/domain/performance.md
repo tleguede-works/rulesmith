@@ -16,6 +16,10 @@ threshold reasoning, the budget discipline, and the named footguns.
 
 Do not emit a performance rule this project cannot measure. A rule whose
 verification tool isn't in the project is a suggestion.
+
+Added after the December 2026 audit: the Core Web Vitals thresholds at the 75th
+percentile (LCP ≤ 2.5 s, INP ≤ 200 ms, CLS ≤ 0.1; INP replaced FID on 12 March
+2024), and server-side objectives with a load test.
 -->
 
 # Performance Rules
@@ -88,7 +92,7 @@ consistently wrong.**
   full-resolution asset costs bandwidth, decode time, and memory, and it is the
   most common performance defect in image-heavy apps.
 - **Use the platform's image component**, which handles resizing, caching, and
-  progressive loading. A bare image element from the base framework usually does
+  progressive loading. A bare image element from the base framework often does
   none of it.
 - **Set a sensible cache policy and leave it alone.** Don't disable caching to
   fix a one-off — that trades a small stale-image risk for a permanent cost on
@@ -127,7 +131,7 @@ consistently wrong.**
 - **Memoize genuinely expensive computation** — a derived collection over a
   large array, a sort, a parse. **Not reflexively on every value.** Memoization
   has a real cost: memory, comparison, and complexity.
-- **Every hand-added memoization should be justified by a measurement.** If the
+- **Every hand-added memoization is justified by a measurement.** If the
   framework already memoizes automatically, adding it by hand is noise at best
   and a source of stale-value bugs at worst.
 - **When hand-added memoization and a compiler disagree, trust the
@@ -160,7 +164,7 @@ consistently wrong.**
 - **Splitting is per-feature, not per-screen.** The bundle is resolved at build
   time; what you are actually deferring is initialisation, not download.
 - **Route code is already split by the platform's route system.** Adding a
-  manual dynamic import on top usually duplicates it.
+  manual dynamic import on top often duplicates it.
 
 ## Budgets
 
@@ -175,6 +179,16 @@ consistently wrong.**
   frame, measured on a mid-range device — a simulator number is not a number.
 - **The store listing has its own size limit**, and it is a release blocker,
   not a performance concern.
+
+<!-- tech:web -->
+- **Core Web Vitals at the 75th percentile of real visits**: LCP ≤ 2.5 s,
+  INP ≤ 200 ms, CLS ≤ 0.1. Measured in the field by {{RUM tool or CrUX}}, and in
+  CI by `{{lighthouse-ci command}}` on {{the key routes}}.
+
+<!-- tech:server -->
+- **Each endpoint group has a latency objective** ({{p95 ≤ N ms}}) and an error
+  budget, and a load test (`{{k6 | Gatling | Locust}} script`) runs before a
+  release that changes a hot path.
 
 <!-- universal -->
 - **A budget nobody checks is not a budget.** It goes in the Definition of Done
@@ -193,7 +207,7 @@ is the "empty section is worse than no section" failure in its purest form.
 `tech/<stack>.md` §Named Footguns carries the rows. The bar for a row, kept here
 because the overlays follow it:
 
-- **Someone could grep for it**, and it would save them an afternoon.
+- **Someone can grep for it**, and it would save them an afternoon.
 - **It states the symptom, not the cause** — the symptom is what you'll observe,
   and naming it is what makes the entry findable.
 - **It says where to look first.** "If content overflows its container
