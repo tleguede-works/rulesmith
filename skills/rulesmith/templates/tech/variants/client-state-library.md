@@ -70,7 +70,7 @@ is not a boundary.
   component subscribing to the whole store re-renders on every change.
 - **Persistence is explicit.** If state is persisted across sessions, it is
   declared — what is persisted, what is cleared on logout, and what version the
-  stored shape is. **Logout clears persisted state** (`core/security.md`
+  stored shape is. **Logout clears persisted state** (`security.md`
   §Session Teardown); a store that survives a sign-out is a data leak.
 - **The store's shape is versioned if it's persisted.** A stored shape that
   changes between releases needs a migration or a reset — a store that fails to
@@ -82,7 +82,7 @@ is not a boundary.
 (`data-and-state.md` §Server State vs UI State). Before adding one:
 
 - **Name the concrete need** it solves that local state plus the server-state
-  layer cannot. "It might be useful later" is not a need.
+  layer cannot. "It will be useful later" is not a need.
 - **Write it in the decision record** with what was rejected and why. This is the
   rule from the source material that both audited projects stated independently,
   and it is the one that stops the migration from being repeated.

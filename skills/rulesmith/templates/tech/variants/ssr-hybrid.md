@@ -19,7 +19,7 @@ cover — three things that ripple through every other template.
 
 # Applying SSR / Server-First Data Fetching
 
-Apply on top of `nextjs.md` when the backend is cleanly reachable from a Server
+Apply on top of `nextjs.md` when the backend is directly reachable from a Server
 Component and the project has decided to fetch there.
 
 **This is the right variant when** the backend is a plain REST or GraphQL API
@@ -57,7 +57,7 @@ it belongs in the decision record with the rule for which data goes where.
 |---|---|
 | Data flows UI → hook → client | Data flows UI → **server function or loader** → backend. The client-side orchestration layer is for *client-owned* state only — optimistic updates, local interaction, subscriptions |
 | The single HTTP client is called from the browser | The client is called from the server context. **The same single-instance rule holds**, and it holds harder: a second instance on the server is a second connection pool |
-| Tokens live in browser-accessible storage | Session state is server-side. **The token never reaches the browser**, which changes `core/security.md` §Secret Scoping in the project's favour — say so explicitly rather than leaving the general rule to imply it |
+| Tokens live in browser-accessible storage | Session state is server-side. **The token never reaches the browser**, which changes `security.md` §Secret Scoping in the project's favour — say so explicitly rather than leaving the general rule to imply it |
 | Cross-route data is fetched in a client effect | Cross-route data is fetched where the route is rendered, and passed down or accessed through the server-side mechanism |
 | A Server Component is not a data-fetching component | **Reversed.** A Server Component is *the* data-fetching component |
 | Cache invalidation from a client mutation | A mutation revalidates the server-side cache for the affected path, and returns the result to the client |
@@ -65,6 +65,10 @@ it belongs in the decision record with the rule for which data goes where.
 | Every data flow has loading/error/empty states | **Still required**, and the states are more visible: a server render either succeeds or throws. **An uncaught server-side error becomes an error boundary; a swallowed one becomes a blank page** — which is why the error handling rules apply with more force, not less |
 
 ## Rules that change
+
+- **Every Server Action authenticates and authorizes inside itself**
+  (`nextjs.md` §Server Actions). This variant writes through actions more
+  than the default does, so the rule applies to most mutations.
 
 - **Authentication happens where the data is fetched.** A server-side fetch
   forwards the incoming request's credentials explicitly. A server fetch that
@@ -95,13 +99,13 @@ All of `accessibility.md`. `ui-components.md`. `performance.md` — including th
 image, font, and script rows, which are server-rendering-relevant and unchanged.
 `forms.md`, with the note that **client-side validation is now clearly UX only**,
 since the boundary validation is on the server. `external-system-contracts.md`.
-`core/coding-standards.md`.
+`coding-standards.md`.
 
 ## What this variant must not do
 
 **Do not leave both strategies' rules in the emitted set.** The default
 variant's "the backend is not called from Server Components" and this variant's
 "a Server Component is the data-fetching component" cannot both be in the
-project's rules. This is the single most likely half-application failure, which
+project's rules. This is the single most common half-application failure, which
 is why the audit for a run that applied a variant includes a check that every
 rule the variant reverses is actually gone.

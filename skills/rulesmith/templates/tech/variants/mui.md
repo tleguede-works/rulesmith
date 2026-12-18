@@ -33,6 +33,11 @@ there is nothing to ask.
 
 ## Rules that change
 
+- **On the App Router, the root layout wraps the app in
+  `AppRouterCacheProvider`** from `@mui/material-nextjs` ({{the module matching
+  the installed Next major}}), so server-rendered styles are not lost. A
+  component that uses a theme hook or an `sx` callback is a client component.
+
 - **The theme is the design system.** A variant is added to the library's theme
   once, in one place, and consumed by name from then on. A feature that
   overrides a variant's styling locally has forked the design system.
@@ -70,7 +75,7 @@ for components missing such a mapping becomes noise.
 All of `accessibility.md` — identically. All of `ui-components.md`: the
 primitive-over-custom rule, the placement taxonomy, thin screens, the single
 vocabulary, the reduced-motion requirement. `design-system.md`, pointing at
-whichever file *is* the project's contract. `performance.md`. `core/security.md`.
+whichever file *is* the project's contract. `performance.md`. `security.md`.
 
 **If this project has a formal design contract** (`DESIGN.md` or equivalent) in
 addition to the library theme, the contract is the intent and the library theme

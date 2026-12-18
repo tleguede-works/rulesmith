@@ -8,8 +8,8 @@ the emitted file (see the last section) — it is the same declaration
 `java-spring.md` and `node-nestjs.md` carry, and leaving it off would let an
 unvalidated overlay accumulate confidence it has not earned.
 
-Emit alongside `typescript-javascript.md`, `core/quality-gates.md`, and
-`domain/ui-components.md` / `domain/forms.md` / `domain/accessibility.md` where
+Emit alongside `typescript-javascript.md`, `quality-gates.md`, and
+`ui-components.md` / `forms.md` / `accessibility.md` where
 their signals are present.
 
 Provenance markers go on every technology claim, per
@@ -21,6 +21,11 @@ asserted from memory is the specific failure this skill exists to prevent.
 Every version below marked *verify* must be re-checked against the installed
 version's documentation before it ships. Do not emit an unverified one as a
 rule — it becomes a question, a proposed ADR, or an unconfirmed finding.
+
+Verified December 2026 against angular.dev (v22, June 2026): zoneless change
+detection is the default from v21; the team recommends the signal-based
+`input()` function for new code, `@Input` stays supported; new CLI projects
+test with Vitest, Karma remains supported.
 -->
 
 # Angular
@@ -58,6 +63,10 @@ migration and is a defect afterwards.
 
 This is the one place where a performance bug looks like a style preference.
 
+- **{{Zoneless | Zone.js}} is this project's change detection.** Zoneless is the
+  default for applications created on v21 or later
+  (`provideZonelessChangeDetection()` on v20); a zoneless application updates
+  the view only on signals, template events, `async` pipes and `markForCheck`.
 - **`OnPush` is the default for new components** in this project. `Default`
   change detection re-checks the component and its template on every tick of any
   event anywhere in the application; `OnPush` checks only when its own inputs,
@@ -76,6 +85,9 @@ This is the one place where a performance bug looks like a style preference.
 - **A component is a class + template, and it owns its state and its inputs.**
   A component that fetches, transforms and renders three unrelated things is
   three components (`architecture.md` §File Size).
+- **New inputs and outputs are `input()` and `output()`** ({{`input.required()`
+  for a required one}}); `@Input()` and `@Output()` stay in existing code until
+  the file is touched for another reason.
 - **`@Input()` is an input, not a setter.** Do not transform an input in the
   setter and read it from the field: the input changes without the field
   changing, and the template reads the stale one. Compute in a getter.
@@ -83,14 +95,14 @@ This is the one place where a performance bug looks like a style preference.
   deep-freeze in the store, turns "who mutated this" from a debugging session
   into a stack trace.
 - **A component never calls the data layer directly** — through a service
-  (`domain/data-and-state.md` §The Mandatory Access Shape).
+  (`data-and-state.md` §The Mandatory Access Shape).
 
 ## Dependency Injection
 
 - **`inject()` over constructor injection** in this project, because it works in
   field initialisers and in any injection context. **State the preference; do
   not mix both in one class** — it reads as two conventions and behaves as one.
-- **`providedIn: 'root'` for stateless services.** A service with state should
+- **`providedIn: 'root'` for stateless services.** A service with state is
   be provided explicitly, and the question of *which* scope is a decision
   (`architecture.md` §Conventions).
 - **An injection token over a string** whenever the injected thing is not a
@@ -136,7 +148,7 @@ This is the one place where a performance bug looks like a style preference.
 
 ## State
 
-- **Server state and client state are separate** (`domain/data-and-state.md`).
+- **Server state and client state are separate** (`data-and-state.md`).
   Angular's `HttpClient` is a transport, not a cache: if a value is fetched in
   two places, it is fetched twice, and the two copies drift.
 - **A service holding state exposes signals, and the components read them.**
@@ -194,13 +206,13 @@ ng generate directive <name>
 - **`TestBed` is the unit test harness.** Configure it once per suite; do not
   reconfigure per test — the configuration cost dominates the test.
 - **A component test asserts on the rendered output and on emissions, not on
-  internal fields.** `domain/testing.md` §Behaviour, Not Implementation applies
+  internal fields.** `testing.md` §Behaviour, Not Implementation applies
   unchanged.
 - **A service is tested with an `HttpTestingController`, not by mocking the
-  service under test.** Mock at the boundary (`domain/testing.md` §Mock at the
+  service under test.** Mock at the boundary (`testing.md` §Mock at the
   Boundary).
-- **The default runner matters**: {{Karma or Vitest}} — confirm from
-  `angular.json`. The command differs, and a rule that names the wrong one
+- **The default runner matters**: {{Vitest | Karma}} — confirm from
+  `angular.json`. A project created on a recent CLI uses Vitest. The command differs, and a rule that names the wrong one
   produces a Definition of Done that cannot be satisfied.
 
 ## Named Footguns
@@ -208,7 +220,7 @@ ng generate directive <name>
 | Symptom | Cause | Fix |
 |---|---|---|
 | `OnPush` component does not update | A `BehaviorSubject` mutated without `markForCheck` or the `async` pipe | Read it through the `async` pipe, or a signal |
-| `ExpressionChangedAfterItHasBeenCheckedError` | State mutated during change detection — usually a setter with a side effect | Compute in a getter |
+| `ExpressionChangedAfterItHasBeenCheckedError` | State mutated during change detection — often a setter with a side effect | Compute in a getter |
 | Subscription outlives the component | `subscribe()` in a field without teardown | The `async` pipe, or `takeUntilDestroyed()` |
 | `ExpressionChanged` in dev only, fine in prod | Development mode re-runs detection a second time | Real lifecycle violation; do not suppress |
 | Everything re-renders on every event | `Default` change detection | `OnPush`, then fix the fallout |
@@ -233,7 +245,7 @@ ng generate directive <name>
   exists for, and Angular is exactly the case it was written about.
 - A migration schematic fails on this codebase: **stop and report the exact
   error**, with the file and the reason. Do not hand-complete a migration the
-  tool could not, without recording it as a manual step.
+  tool cannot, without recording it as a manual step.
 - The build fails only on a budget: **do not raise the budget to make it pass.**
   Fix the component (`ui-components.md` §Primitive), or record the decision.
 - Never: `ng update` past a major without a dedicated branch · add a library

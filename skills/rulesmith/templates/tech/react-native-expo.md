@@ -20,20 +20,25 @@ as remembered. Rows marked `{{version: re-verify}}` are the ones most likely to
 drift and must be re-checked against the installed SDK before being emitted.
 When this overlay is applied, the emitted file carries a `source:` marker on any
 rule the project re-derived (`documentation-sources.md`).
+
+Verified December 2026: Expo SDK 58 (October 2026;
+SDK 58 ships React Native 0.88, SDK 59 in beta). The legacy architecture is no longer
+available in current React Native; the SDK that removed it was not confirmed in
+December 2026, so do not quote a version for it.
 -->
 
 # React Native / Expo
 
 ## Verify against the installed SDK — do not trust your memory
 
-**Expo ships breaking changes every SDK release.** APIs you remember are likely
+**Expo ships breaking changes every SDK release.** APIs you remember are often
 renamed, moved, or removed, and the code you write from memory will type-check
 against your assumptions rather than against the installed version.
 
 Before writing any code that touches an Expo, EAS, or React Native API:
 
 1. **Read the installed major version** from `{{manifest}}` — currently
-   `{{expo ~57.x}}`.
+   `{{expo ~58.x}}`.
 2. **Fetch the docs for that exact version** — `{{versioned-docs-url}}`. Not
    `/latest`, and not from memory.
 3. **Use the machine-readable doc index if the project has one configured**
@@ -42,13 +47,19 @@ Before writing any code that touches an Expo, EAS, or React Native API:
    don't have.
 4. **When a rule here or in another file names a specific API, re-verify it
    against the installed version** before relying on it. A row marked
-   `{{version: re-verify}}` was true for the version audited and may not be for
+   `{{version: re-verify}}` was true for the version audited and is not always true for
    the next one.
 
 **A note in a rule file is a hypothesis about a version, not a guarantee.** When
 one is wrong, the fix is to correct the rule and record it in
 `{{external-system-contracts}}` if the behaviour is specific enough — not to
 work around it silently.
+
+## New Architecture
+
+- **The app runs the New Architecture** (Fabric, TurboModules); there is no
+  legacy mode to fall back to. **A native library is added only if it supports
+  it**: check {{reactnative.directory}} before `{{npx expo install}}`.
 
 ## Installation
 
@@ -78,7 +89,7 @@ work around it silently.
   `{{bunx eas-cli build --profile development}}` in the cloud.
 - **Testing a native-module feature in Expo Go and calling it verified is a
   false positive**, and it is on the entry file's `Never` list. It is the single
-  most likely way this project reports a feature as working when it has never
+  most common way this project reports a feature as working when it has never
   loaded.
 - **Prefer an Expo-supported module over a third-party one**, and check what
   the project's available skills already cover before adding a dependency.
@@ -153,7 +164,7 @@ work around it silently.
   submits. For irreversible actions, an explicit submit control remains
   mandatory (`accessibility.md` §Keyboard Operation).
 - {{If the project later adds a keyboard-aware scroll container, the manual
-  per-field scroll handling above is replaced by it, and this section should be
+  per-field scroll handling above is replaced by it, and this section is
   updated in the same change. A rule that describes a workaround for a
   dependency the project no longer has is a trap.}}
 

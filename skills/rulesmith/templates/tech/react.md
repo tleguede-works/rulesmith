@@ -7,7 +7,7 @@ Status: source-audited (one audited project, Next.js + React). The
 boundary and composition rules generalise to any React; the rendering-mechanism
 rows belong to `nextjs.md` where that overlay is emitted.
 
-Emit alongside `core/coding-standards.md` and `domain/ui-components.md`.
+Emit alongside `coding-standards.md` and `ui-components.md`.
 
 **Provenance.** The composition and boundary rows come from the audited project
 named above; the mechanism rows are React's documented behaviour and are
@@ -15,6 +15,10 @@ version-stable. The Named Footguns are the ones that move between React
 versions — re-verify each against the installed version before emitting. When
 this overlay is applied, the emitted file carries a `source:` marker on any rule
 the project re-derived (`documentation-sources.md`).
+
+Verified December 2026 against react.dev: React 19.3 (September 2026); React
+Compiler 1.0 (7 October 2025); the compiler's lint rules ship in the
+`recommended` preset of `eslint-plugin-react-hooks`.
 -->
 
 # React
@@ -57,8 +61,8 @@ the project re-derived (`documentation-sources.md`).
   makes the whole tree client-rendered.
 - **A client boundary is a real cost**: its subtree ships JavaScript. Make it
   the smallest thing that needs interactivity.
-- **Server and client components compose in one tree** — a server component may
-  render a client component and pass it serialisable props. It may not pass a
+- **Server and client components compose in one tree** — a server component can
+  render a client component and pass it serialisable props. It cannot pass a
   function, a class instance, or a non-serialisable value across the boundary.
 
 ## Composition
@@ -90,6 +94,13 @@ the project re-derived (`documentation-sources.md`).
   it further re-renders everything in between.
 
 ## Hooks Rules
+
+- **`eslint-plugin-react-hooks` runs with its `recommended` preset**, which
+  carries the React Compiler's rules. A disabled rule there is a bug the compiler
+  cannot optimise around.
+- {{#if compiler}}**The React Compiler memoizes this project**: no new
+  `useMemo`, `useCallback` or `memo` without a profiler measurement
+  (`performance.md` §Memoization).{{/if}}
 
 - **Hooks are called unconditionally at the top level.** No hook inside a
   condition, a loop, or a nested function.

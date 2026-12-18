@@ -8,9 +8,15 @@ Expo React Native app) plus the generic-type rules of a third. Rows marked
 `source:` were present in at least one audited project; rows marked `doc:` come
 from framework documentation.
 
-Emit this overlay together with `core/coding-standards.md`. It supplies the
+Emit this overlay together with `coding-standards.md`. It supplies the
 mechanisms; that file supplies the rules. Where the two overlap on a mechanism,
 this file wins; where they overlap on a rule, `coding-standards.md` wins.
+
+Verified December 2026: TypeScript 6.0 (March 2026) makes `strict` the default,
+and deprecates `target: es5`, `moduleResolution: node`/`node10`, `baseUrl`,
+`downlevelIteration` and the AMD/UMD/System module formats; TypeScript 7.0
+(July 2026, the native port) turns them into errors and has no programmatic API.
+Node.js 26, 24 and 22 are the LTS lines; 25 and 20 are end of life.
 -->
 
 # TypeScript / JavaScript
@@ -24,6 +30,12 @@ this file wins; where they overlap on a rule, `coding-standards.md` wins.
 - **`tsconfig` extends the framework's base config** — {{e.g. the framework's
   own `tsconfig.base`}} — rather than re-declaring the framework's compiler
   options. {{doc: Expo's `expo/tsconfig.base` exists for this reason.}}
+- **The compiler version is pinned**: `{{typescript 6.x | 7.x}}`. On 6.0 or later
+  no option deprecated by 6.0 is set (`baseUrl`, `moduleResolution: node`,
+  `target: es5`); 7.0 rejects them. A tool that needs the compiler API (some
+  lint rules, codegen) is checked against 7.0 before the upgrade.
+- **The runtime is a Node.js LTS line**: `{{26}}`, declared in `engines` and
+  `.nvmrc`, and CI runs that version. An end-of-life line gets no security fix.
 - **The path alias is configured** — {{e.g. `@/*` → `./src/*`}} — and used for
   every internal import (`architecture.md` §Conventions).
 
@@ -106,18 +118,18 @@ this file wins; where they overlap on a rule, `coding-standards.md` wins.
 
 <!-- The rows that cost the most time when unknown. -->
 
-- **A test runner configured for an ESM project may need its own config file in
+- **A test runner configured for an ESM project can need its own config file in
   CommonJS** even when the project is ESM, depending on the runner's preset.
   {{doc: a `"type": "module"` manifest plus a framework-provided test preset can
   require the runner's own config to stay CJS, because the runner loads the
   config before the project's module type is in effect.}}
-- **A DOM-based component test environment may need explicit polyfills** for
+- **A DOM-based component test environment can need explicit polyfills** for
   browser APIs the framework's components touch — {{e.g. `ResizeObserver`,
   `IntersectionObserver`, `matchMedia`}} — or those components silently fail to
   render in tests. {{doc: documented in the test-environment's own setup guides;
   the symptom is an overlay that never appears and a test that passes for the
   wrong reason.}}
-- **Confirm the runner, not the default.** The project may have configured a
+- **Confirm the runner, not the default.** The project can have configured a
   different one (`testing.md`).
 
 ## Banned Patterns

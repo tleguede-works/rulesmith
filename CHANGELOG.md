@@ -2,6 +2,22 @@
 
 ## 0.2.1
 
+- Technology overlays checked against each framework's current release (December 2026):
+  - `nextjs`: §Server Actions (a public endpoint: authenticate, authorize, validate inside each
+    action); the Next.js 16 conventions (`proxy.ts`, async request APIs, no `next lint`).
+  - `angular`: zoneless change detection (default from v21), `input()` / `output()`, Vitest.
+  - `react`: `eslint-plugin-react-hooks` recommended preset with the React Compiler rules.
+  - `typescript-javascript`: TypeScript 6.0/7.0 deprecations and defaults, a Node.js LTS line.
+  - `node-nestjs`: global filters and pipes through `APP_FILTER` / `APP_PIPE`, Problem Details,
+    a Node runtime security section, the NestJS 12.7 upload validator change.
+  - `java-spring`: a conditional Spring Boot 4 section (`@MockitoBean`, `spring-boot-starter-webmvc`,
+    Jackson 3, JSpecify).
+  - `react-native-expo`: SDK 58 and the New Architecture.
+  - `flutter-dart`: "no code generation" is presented as the project's decision against the official
+    `freezed` / `built_value` recommendation.
+  - variants: `mui` covers the App Router, `ssr-hybrid` points at the Server Action rule.
+- Overlays name sibling rule files by their emitted name (`testing.md`, not `domain/testing.md`), and
+  the wording the audit refuses is gone from them.
 - Optional domain templates brought to the standards the audit checked them against (verified December 2026):
   - `accessibility`: the WCAG 2.2 AA target and its new A/AA criteria (focus not obscured, dragging,
     consistent help, redundant entry, accessible authentication), an automated axe check in CI.

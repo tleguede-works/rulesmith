@@ -17,6 +17,12 @@ the documentation states for the version in use.
 
 The rules that aren't framework-specific already live in `core/` and `domain/`.
 This file supplies the Spring mechanisms.
+
+Verified December 2026 against the Spring Boot 4.0 migration guide: Java 17 or
+later, Spring Framework 7, Jakarta EE 11; `@MockBean`/`@SpyBean` removed in
+favour of `@MockitoBean`/`@MockitoSpyBean`; `spring-boot-starter-web`
+deprecated for `spring-boot-starter-webmvc`; Jackson 3 (`tools.jackson`)
+preferred, Jackson 2 deprecated; JSpecify nullability annotations.
 -->
 
 # Java / Spring Boot
@@ -101,7 +107,7 @@ This file supplies the Spring mechanisms.
   message**, and carries a correlation id.
 - **A `5xx` caused by an unhandled exception is logged in full server-side and
   returned to the client as a generic message plus that id.** Never return a
-  stack trace, an exception message that might name an internal class or a
+  stack trace, an exception message that can name an internal class or a
   constraint, or a database error.
 - **Validation failures, business-rule failures, and missing resources are
   distinct codes**, distinguishable by a client without parsing prose.
@@ -118,7 +124,7 @@ This file supplies the Spring mechanisms.
   `@ConditionalOnDefaultServletWebSecurity` and backs off as soon as a
   user-defined `SecurityFilterChain` bean exists. **The consequence: adding the
   bean is what turns the project's own configuration on. A chain that appears to
-  be ignored is usually a second chain, or a chain that was never declared
+  be ignored is often a second chain, or a chain that was never declared
   because the default was assumed to be replaced.}}
 - **Authorization is expressed in the chain and in method security, not
   scattered through controllers.** {{source: the framework's documented
@@ -152,7 +158,7 @@ This file supplies the Spring mechanisms.
   dirty checking and, where it supports it, route to a replica.
 - **A `private` method is not transactional** — the proxy-based mechanism does not
   intercept self-invocation. A `private` method called from within the same class
-  runs in whatever transaction the caller has, which is usually not the one the
+  runs in whatever transaction the caller has, which is often not the one the
   name suggests. {{source: the mechanism is proxy-based interception, so
   self-invocation bypasses it.}}
 - **A method called from inside the same class does not get its own
@@ -200,6 +206,18 @@ This file supplies the Spring mechanisms.
 - **Secrets come from the environment or a secret manager.** A committed
   properties file holds non-secret defaults only, and profile-specific files
   never contain credentials.
+
+## Spring Boot 4
+
+<!-- Only where the project is on Boot 4 or migrating to it. Delete otherwise. -->
+
+- **Test doubles are `@MockitoBean` and `@MockitoSpyBean`**; `@MockBean` no
+  longer exists.
+- **The web starter is `spring-boot-starter-webmvc`** ({{or webflux}}).
+- **JSON goes through Jackson 3** (`tools.jackson.*` packages); a new import of
+  `com.fasterxml.jackson.databind` is a regression.
+- **Nullness is declared with JSpecify** (`@NullMarked` on the package,
+  `@Nullable` where a value can be absent).
 
 ## Testing
 
@@ -284,7 +302,7 @@ So the rules are the ones that stand on their own:
 | A `Repository` interface | **No** | It is one line: `extends JpaRepository<T, ID>`. There is nothing to generate |
 | A controller | **No** | Write it. What a generator would produce is a class with a method that returns `null` |
 | A service | **No** | Write it |
-| A DTO | **No** | Write it, and hand-map it at the boundary (`domain/data-and-state.md` §Normalizers) |
+| A DTO | **No** | Write it, and hand-map it at the boundary (`data-and-state.md` §Normalizers) |
 | Lombok annotations | **Yes**, if the project uses Lombok | Let the IDE generate accessors. **Verify `lombok.config` in the repository** — the generated code is not in git, so the config is the only source of truth for what Lombok will do |
 
 **What a generator would have got right, and what you must therefore remember
