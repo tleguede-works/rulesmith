@@ -14,6 +14,36 @@ import os from 'node:os';
 import path from 'node:path';
 import { RulesmithError } from "../core/output.js";
 import { runSync } from "./sync.js";
+import { spawnSync } from 'node:child_process';
+import { runReviewContext, judgeRange, reviewJsonIn } from "./review.js";
+const REVIEW_TIMEOUT_MS = 20 * 60 * 1000;
+/**
+ * The CI's own review: the bundle `review context --range` builds goes to the reviewer command on standard input, and its
+ * JSON verdict is judged by the same rules as `review submit` (every changed file read, every citation real). A trailer
+ * only says a review happened on a developer's machine; this one happens where nobody can skip it.
+ */
+function reviewInCi(ctx, root, base, command) {
+    let bundle;
+    try {
+        bundle = String(runReviewContext(ctx, { range: true, base }).result);
+    }
+    catch (e) {
+        return e.code === 'E-REVIEW-EMPTY' ? { failures: [], result: 'nothing to review' } : { failures: [`the review bundle could not be built: ${e.message}`], result: 'error' };
+    }
+    const r = spawnSync(command, { cwd: root, input: bundle, encoding: 'utf8', shell: true, timeout: REVIEW_TIMEOUT_MS, maxBuffer: 64 * 1024 * 1024, env: { ...ctx.env, RULESMITH_REVIEW_BASE: base ?? '' } });
+    if (r.error || r.status !== 0)
+        return { failures: [`the reviewer command failed (${r.error ? r.error.message : `exit ${r.status}`}): ${(r.stderr || '').trim().split('\n').slice(-1)[0] ?? ''}`], result: 'error' };
+    const input = reviewJsonIn(r.stdout);
+    if (!input)
+        return { failures: ['the reviewer command printed no JSON verdict'], result: 'error' };
+    const j = judgeRange(ctx, base, input);
+    if (j.result === 'invalid')
+        return { failures: [`the CI review is not valid: ${j.problems[0]}`], result: 'invalid' };
+    const failures = j.blocking.map((b) => `review: ${b}`);
+    if (j.result !== 'clean' && !failures.length)
+        failures.push(`the CI review is ${j.result}: ${j.result === 'blocked' ? 'the reviewer could not read a changed file' : 'a changed file was not read'}`);
+    return { failures, result: j.result };
+}
 function commitsIn(root, base) {
     const range = base ? `${base}..HEAD` : 'HEAD';
     const shas = git(root, ['rev-list', range]).split('\n').filter(Boolean);
@@ -98,6 +128,12 @@ export function runVerify(ctx, args) {
             failures.push(s.failure);
         approval = { commit: s.commit, signer: s.signer };
     }
+    let review = null;
+    if (args.review) {
+        const r = reviewInCi(ctx, root, args.base, args.review);
+        failures.push(...r.failures);
+        review = { result: r.result };
+    }
     const all = commitsIn(root, diff.base);
     const commits = all.filter((c) => c.parents.length < 2 || c.trailer || !cleanMerge(root, c));
     const missing = commits.filter((c) => !c.trailer);
@@ -117,8 +153,8 @@ export function runVerify(ctx, args) {
         ],
         result: failures.length
             ? `${failures.length} failure(s) on the checked-out tree`
-            : `${commits.length} commit(s) carry their trailer, ${rs.gates.length} gate(s) pass over ${diff.files.length} file(s)${exemptions.length ? `, ${exemptions.length} exempt file(s)` : ''}, the audit is green${approval?.signer ? `, the approval is signed by ${approval.signer}` : ''}`,
-        data: { failures, commits: commits.length, base: diff.base, audit: failedChecks.map((c) => c.id), exemptions, approval },
+            : `${commits.length} commit(s) carry their trailer, ${rs.gates.length} gate(s) pass over ${diff.files.length} file(s)${exemptions.length ? `, ${exemptions.length} exempt file(s)` : ''}, the audit is green${approval?.signer ? `, the approval is signed by ${approval.signer}` : ''}${review ? `, the CI review is ${review.result}` : ''}`,
+        data: { failures, commits: commits.length, base: diff.base, audit: failedChecks.map((c) => c.id), exemptions, approval, review },
         exit: failures.length ? EXIT.CHECK_FAILED : EXIT.OK,
     };
 }

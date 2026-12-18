@@ -76,6 +76,43 @@ export function runReviewContext(ctx, args) {
         data: { hash, files: reviewed.map((f) => f.path), exempt: exempt.map((f) => f.path), rules: chosen }, exit: EXIT.OK,
     };
 }
+/** The reviewer's JSON in a command's output: the whole output, else the last ```json block, else the outermost braces. */
+export function reviewJsonIn(output) {
+    const tries = [output.trim(), ...[...output.matchAll(/```json\s*([\s\S]*?)```/g)].map((m) => m[1]).reverse()];
+    const first = output.indexOf('{');
+    const last = output.lastIndexOf('}');
+    if (first >= 0 && last > first)
+        tries.push(output.slice(first, last + 1));
+    for (const t of tries) {
+        try {
+            const v = JSON.parse(t);
+            if (v && typeof v === 'object' && !Array.isArray(v))
+                return v;
+        }
+        catch { /* next */ }
+    }
+    return null;
+}
+/** Judge a verdict on the range against its base without recording it: the CI's own review of the change. */
+export function judgeRange(ctx, base, input) {
+    const { root, cfg, facts, rs } = load(ctx);
+    const diff = readDiff(root, 'range', base);
+    const reviewed = diff.files.filter((f) => !reviewExempt(cfg, f.path)).map((f) => f.path);
+    const deletedFiles = new Set(diff.files.filter((f) => f.status === 'D').map((f) => f.path));
+    const { record, problems } = evaluateReview(input, {
+        root, facts, rs, target: 'range', hash: targetHash(root, 'range', diff.base), changedFiles: reviewed, deletedFiles,
+        lineCount: (file) => {
+            if (deletedFiles.has(file))
+                return 0;
+            const t = contentAfter(root, 'range', file);
+            return t === null ? null : t.split('\n').length;
+        },
+        now: ctx.now(), attempt: 1,
+    });
+    if (!record)
+        return { result: 'invalid', problems, blocking: [] };
+    return { result: record.result, problems, blocking: record.findings.filter((f) => f.severity === 'blocking').map((f) => `${f.file}:${f.line} ${f.rule}: ${f.message}`) };
+}
 /** `rulesmith review submit`: validate the verdict against the diff and record it. */
 export function runReviewSubmit(ctx, args) {
     if (!args.staged && !args.range)

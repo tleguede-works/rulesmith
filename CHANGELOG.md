@@ -2,6 +2,13 @@
 
 ## 0.2.1
 
+- `verify --review "<command>"`: the CI reviews the range itself. The command gets the `review context --range`
+  bundle on standard input and prints the JSON verdict; it is judged like `review submit`, and a blocking finding, an
+  unread file, an invalid verdict or a failing command fails the build. The trailer is no longer the only evidence.
+- `rulesmith answer` marks an answer recorded without a terminal as relayed by an agent, and `approve` lists every
+  relayed answer for the owner to check. `answers: human` in `.rulesmith/config.yaml` refuses an answer without a
+  terminal (exit 4).
+- The skill stops and asks for an install when `rulesmith` is not on PATH, instead of searching the npm install.
 - Three optional domains, each with its signals, its stack-detection row and its faithful-copy test:
   - `api-design`: the OpenAPI contract and a breaking-change check, exact status codes, paginated collections
     (RFC 8288 `Link`), idempotency keys and `If-Match` (RFC 9110, RFC 6585), versioning and `Deprecation` /

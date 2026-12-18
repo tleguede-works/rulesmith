@@ -224,3 +224,35 @@ test('verify --signers: the approval commit is signed by a key the base lists, n
   assert.equal(noBase.code, 2, noBase.out + noBase.err);
   fs.rmSync(keys, { recursive: true, force: true });
 });
+
+test('verify --review runs the reviewer in CI and judges its verdict like review submit', async () => {
+  const d = await gated();
+  const { execFileSync } = await import('node:child_process');
+  put(d, 'src/app.ts', 'export const x: number = 1;\n');
+  execFileSync('git', ['add', 'src/app.ts'], { cwd: d });
+  await cli(['review', 'submit', '--staged'], d, undefined, JSON.stringify({ reviewer: 'rules-reviewer', findings: [], areas_read: [{ file: 'src/app.ts', lines: '1-1' }] }));
+  assert.equal(gitRun(d, ['commit', '-m', 'feat: a change']).code, 0);
+
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'rulesmith-ci-reviewer-'));
+  const reviewer = (name: string, verdict: object): string => {
+    const f = path.join(bin, `${name}.mjs`);
+    // The bundle arrives on standard input; the verdict may sit in prose around a json block.
+    fs.writeFileSync(f, `let s='';process.stdin.on('data',c=>s+=c).on('end',()=>{if(!s.includes('src/app.ts'))process.exit(3);console.log('Review done.\\n\`\`\`json\\n'+${JSON.stringify(JSON.stringify(verdict))}+'\\n\`\`\`');});`);
+    return `node "${f}"`;
+  };
+  const clean = await cli(['verify', '--base', 'HEAD~1', '--review', reviewer('clean', { reviewer: 'ci', findings: [], areas_read: [{ file: 'src/app.ts', lines: '1-1' }] })], d);
+  assert.equal(clean.code, 0, clean.out + clean.err);
+  assert.match(clean.out, /the CI review is clean/);
+
+  const blocking = await cli(['verify', '--base', 'HEAD~1', '--review', reviewer('blocking', { reviewer: 'ci', findings: [{ file: 'src/app.ts', line: 1, severity: 'blocking', rule: 'security.md §Secrets', message: 'a secret' }], areas_read: [{ file: 'src/app.ts', lines: '1-1' }] })], d);
+  assert.equal(blocking.code, 1);
+  assert.match(blocking.err, /review: src\/app\.ts:1 security\.md §Secrets: a secret/);
+
+  const unread = await cli(['verify', '--base', 'HEAD~1', '--review', reviewer('unread', { reviewer: 'ci', findings: [], areas_read: [] })], d);
+  assert.equal(unread.code, 1);
+  assert.match(unread.err, /the CI review is not valid: areas_read/);
+
+  const broken = await cli(['verify', '--base', 'HEAD~1', '--review', 'node -e "process.exit(5)"'], d);
+  assert.equal(broken.code, 1);
+  assert.match(broken.err, /the reviewer command failed \(exit 5\)/);
+});

@@ -82,6 +82,34 @@ export function runReviewContext(ctx: Ctx, args: ReviewArgs): Result {
   };
 }
 
+/** The reviewer's JSON in a command's output: the whole output, else the last ```json block, else the outermost braces. */
+export function reviewJsonIn(output: string): ReviewInput | null {
+  const tries = [output.trim(), ...[...output.matchAll(/```json\s*([\s\S]*?)```/g)].map((m) => m[1]).reverse()];
+  const first = output.indexOf('{'); const last = output.lastIndexOf('}');
+  if (first >= 0 && last > first) tries.push(output.slice(first, last + 1));
+  for (const t of tries) { try { const v = JSON.parse(t); if (v && typeof v === 'object' && !Array.isArray(v)) return v as ReviewInput; } catch { /* next */ } }
+  return null;
+}
+
+/** Judge a verdict on the range against its base without recording it: the CI's own review of the change. */
+export function judgeRange(ctx: Ctx, base: string | undefined, input: ReviewInput): { result: string; problems: string[]; blocking: string[] } {
+  const { root, cfg, facts, rs } = load(ctx);
+  const diff = readDiff(root, 'range', base);
+  const reviewed = diff.files.filter((f) => !reviewExempt(cfg, f.path)).map((f) => f.path);
+  const deletedFiles = new Set(diff.files.filter((f) => f.status === 'D').map((f) => f.path));
+  const { record, problems } = evaluateReview(input, {
+    root, facts, rs, target: 'range', hash: targetHash(root, 'range', diff.base), changedFiles: reviewed, deletedFiles,
+    lineCount: (file) => {
+      if (deletedFiles.has(file)) return 0;
+      const t = contentAfter(root, 'range', file);
+      return t === null ? null : t.split('\n').length;
+    },
+    now: ctx.now(), attempt: 1,
+  });
+  if (!record) return { result: 'invalid', problems, blocking: [] };
+  return { result: record.result, problems, blocking: record.findings.filter((f) => f.severity === 'blocking').map((f) => `${f.file}:${f.line} ${f.rule}: ${f.message}`) };
+}
+
 /** `rulesmith review submit`: validate the verdict against the diff and record it. */
 export function runReviewSubmit(ctx: Ctx, args: ReviewArgs): Result {
   if (!args.staged && !args.range) throw new RulesmithError('E-USAGE-SCOPE', 'review submit needs a scope', 'rulesmith review submit --staged < review.json', EXIT.USAGE);

@@ -18,8 +18,9 @@ CLI that audits it, and a read-only reviewer that reads the staged diff against 
 Layer 1 is deterministic. Layer 2 is the only part that needs a model. Layer 3 catches
 `--no-verify`, a deleted hook, and a clone that never installed them, as long as nobody writes
 the trailer by hand: a trailer is text, and an agent with a terminal can type one with the right
-tree hash. Layer 3 proves the hooks' format, not that a reviewer read the diff. What an agent
-cannot forge is the owner's signature on the approval (below).
+tree hash. Layer 3 proves the hooks' format, not that a reviewer read the diff, unless it runs the
+review itself (`--review`, below). What an agent cannot forge is the owner's signature on the
+approval (below).
 
 ### A signed approval
 
@@ -36,6 +37,28 @@ the file with CODEOWNERS. `--signers gpg` trusts the CI's GnuPG keyring instead.
 rebase merge rewrites the approval commit without the owner's signature: merge the approval with a
 merge commit. A key loaded in an agent the session can reach signs for the agent too: keep the
 signing key behind a passphrase or a hardware touch.
+
+### A review in CI
+
+`--review "<command>"` makes the CI review the range itself instead of trusting the trailers.
+The command receives the bundle of `rulesmith review context --range` on standard input and
+prints the JSON verdict (alone, or in a ```json block); the CLI judges it like
+`review submit`: every changed file read, every finding on a real line, every rule a real
+section. A blocking finding, an unread file or a reviewer that fails stops the build.
+
+```sh
+rulesmith verify --base origin/main --review 'claude -p "You are the rules-reviewer. Review the bundle on standard input and answer with the JSON verdict only."'
+```
+
+Any reviewer that reads standard input works; the cost is one model call per run and an API
+key in the CI secrets.
+
+### Answers relayed by an agent
+
+An agent records the owner's chat replies with `rulesmith answer`; each one is marked as
+relayed, and `approve` lists them for the owner to check before approving. Set
+`answers: human` in `.rulesmith/config.yaml` to require the owner's own terminal for every
+answer.
 
 ## Install
 

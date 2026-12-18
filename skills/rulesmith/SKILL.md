@@ -32,6 +32,8 @@ Rule files are written in the project language (`language` in `.rulesmith/config
 
 ## Procedure
 
+If `rulesmith` is not on PATH, stop and ask the owner to install it (`npm i -g @tleguede-works/rulesmith`,
+which also runs `rulesmith setup`); never search the npm install directory for the kit.
 Run `rulesmith status --json` first and follow `next`. An owner step (`init --confirm`,
 a question, the approval) runs in parallel with the drafting: never stop the procedure to
 wait for it. The rule set is not done until every file under `.rulesmith/rules/` exists.
@@ -50,7 +52,9 @@ The stack comes from the scan. Ask only what the code cannot answer: the git str
 the structural choices `stack-detection.md` marks as decided, the monorepo scope. Record
 each gap with `rulesmith ask --domain <d> --text "<question>" --options "<a>|<b>" --recommended "<a>"`,
 run `rulesmith questions`, and put the round to the owner word for word. Record each reply
-with `rulesmith answer <Qn> --answer "<reply>" --by "<owner name>"`. Keep drafting the
+with `rulesmith answer <Qn> --answer "<reply>" --by "<owner name>"`: the CLI marks it as relayed by
+you and `approve` shows it to the owner, so record the reply word for word, never your reading
+of it. With `answers: human` in the config, the owner types the answer in a terminal. Keep drafting the
 domains the questions do not touch.
 
 ### Step 2 — Verify against real sources

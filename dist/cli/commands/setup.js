@@ -9,7 +9,7 @@ export function skillHome(env, tool) {
     const home = env.RULESMITH_HOME || os.homedir();
     if (tool === 'claude-code')
         return path.join(home, '.claude', 'skills', SKILL);
-    const config = env.XDG_CONFIG_HOME || path.join(home, '.config');
+    const config = (!env.RULESMITH_HOME && env.XDG_CONFIG_HOME) || path.join(home, '.config');
     return path.join(config, 'opencode', 'skills', SKILL);
 }
 /** Every file of the kit's skill, relative to its directory, with its bytes. */

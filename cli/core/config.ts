@@ -33,6 +33,11 @@ export interface Config {
   indicators?: Indicator[];
   /** Legacy review exemptions. Kept as an alias of `exceptions.review`. */
   review_exempt?: (string | ExceptionEntry)[];
+  /**
+   * Who may record an answer. `relayed` (default): an agent may record the owner's chat reply, and approve shows the
+   * owner every relayed answer before it is approved. `human`: only the owner, in a terminal.
+   */
+  answers?: 'relayed' | 'human';
   /** Project-level exceptions. Gate exceptions are added to the gate's own `exclude` globs. */
   exceptions?: ExceptionsConfig;
 }

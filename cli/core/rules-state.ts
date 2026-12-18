@@ -7,6 +7,8 @@ import { projectDir } from './paths.ts';
 export interface Question {
   id: string; domain: string; text: string; recommended: string | null; options: string[];
   status: 'open' | 'answered'; asked_at: string; answer?: string; by?: string; decision?: string; answered_at?: string;
+  /** Who typed the answer: the owner in a terminal, or an agent relaying the owner's reply from a chat. */
+  via?: 'terminal' | 'agent';
 }
 export interface RulesState {
   schema_version: 1;

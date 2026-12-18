@@ -103,6 +103,8 @@ export async function runRules(ctx, sub, pos, a) {
             throw new RulesmithError('E-QUESTION-MISSING', `no question ${id ?? ''}`, 'rulesmith questions', EXIT.USAGE);
         if (q.status === 'answered')
             throw new RulesmithError('E-QUESTION-CLOSED', `${q.id} was already answered (${q.decision})`, 'a closed decision is superseded by a new question, never rewritten');
+        if (cfg.answers === 'human')
+            requireHuman(ctx, `answering ${q.id} (answers: human in .rulesmith/config.yaml)`);
         if (!a.by?.trim() || !a.answer?.trim())
             throw new RulesmithError('E-USAGE-ANSWER', 'an answer needs --answer and --by', 'rulesmith answer <Qn> --answer "<answer>" --by "<owner name>"', EXIT.USAGE);
         const answer = a.answer === 'recommended' ? q.recommended : a.answer;
@@ -110,7 +112,7 @@ export async function runRules(ctx, sub, pos, a) {
             throw new RulesmithError('E-NO-RECOMMENDATION', `${q.id} has no recommendation to keep`, 'give the answer in words', EXIT.USAGE);
         if (q.options.length && !q.options.includes(answer))
             throw new RulesmithError('E-ANSWER-OPTION', `"${answer}" is not one of: ${q.options.join(' | ')}`, 'answer with one of the listed options', EXIT.USAGE);
-        Object.assign(q, { status: 'answered', answer, by: a.by.trim(), answered_at: ctx.now().toISOString() });
+        Object.assign(q, { status: 'answered', answer, by: a.by.trim(), answered_at: ctx.now().toISOString(), via: ctx.prompter.interactive ? 'terminal' : 'agent' });
         q.decision = writeDecision(root, st, q, ctx.now());
         writeRulesState(root, st);
         return { title: 'rulesmith answer', result: `${q.id} answered: ${q.decision} written.`, next: 'update the rule files this decision settles, then rulesmith status', data: { id: q.id, decision: q.decision }, exit: EXIT.OK };
@@ -193,7 +195,10 @@ export async function runRules(ctx, sub, pos, a) {
             throw new RulesmithError('E-RULES-NOT-READY', `the rule set is not ready: ${open[0]}${open.length > 1 ? ` (+${open.length - 1} more)` : ''}`, 'rulesmith status', EXIT.CHECK_FAILED);
         // A section left out of a template is a rule the project will not have: the owner sees each one, with its reason, here.
         const omitted = omissionLines(rs.report);
-        const listed = omitted.length ? `Template sections left out (${REPORT_FILE}):\n${omitted.slice(0, 30).map((o) => `  - ${o}`).join('\n')}${omitted.length > 30 ? `\n  … and ${omitted.length - 30} more` : ''}\n` : '';
+        // An answer an agent recorded is the agent's account of what the owner said: the owner confirms each one here.
+        const relayed = st.questions.filter((q) => q.status === 'answered' && q.via === 'agent');
+        const relayedText = relayed.length ? `Answers recorded by an agent on your behalf (check each one):\n${relayed.map((q) => `  - ${q.id} ${q.text} → ${q.answer} (for ${q.by})`).join('\n')}\n` : '';
+        const listed = relayedText + (omitted.length ? `Template sections left out (${REPORT_FILE}):\n${omitted.slice(0, 30).map((o) => `  - ${o}`).join('\n')}${omitted.length > 30 ? `\n  … and ${omitted.length - 30} more` : ''}\n` : '');
         if (!(await ctx.prompter.confirm(`${listed}Approve the rule set (${rs.ruleFiles.size} rule files, ${omitted.length} template section(s) left out)? Any later change needs a new approval.`)))
             return { title: 'rulesmith approve', result: 'Not approved.', exit: EXIT.HUMAN_DECISION };
         writeAtomic(rulesLockPath(root), JSON.stringify({ approved_at: ctx.now().toISOString(), approved_by: a.by.trim(), files: hashRuleSet(rs.ruleFiles, rs.entryText, exceptionsHash(rs.cfg)) }, null, 2) + '\n');
@@ -203,7 +208,7 @@ export async function runRules(ctx, sub, pos, a) {
             title: 'rulesmith approve',
             result: `Rule set approved by ${a.by.trim()} (${reviewCount} review exception(s), ${gateCount} gate exception(s)).`,
             next: 'git add -A && git commit -S (the gate reviews the staged diff first; sign the commit that carries rules.lock: a CI running verify --signers refuses an unsigned approval)',
-            data: { approved_by: a.by.trim(), review_exceptions: reviewCount, gate_exceptions: gateCount, sections_omitted: omitted.length }, exit: EXIT.OK,
+            data: { approved_by: a.by.trim(), review_exceptions: reviewCount, gate_exceptions: gateCount, sections_omitted: omitted.length, answers_relayed: relayed.length }, exit: EXIT.OK,
         };
     }
     if (sub === 'waive') {

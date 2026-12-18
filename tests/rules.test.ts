@@ -320,3 +320,28 @@ test('rule-statuses: a status needs its evidence; a recommendation outside its s
   withRule('- Use tabs. [decided: D-004]');
   assert.equal((await status(d, 'rule-statuses')).status, 'pass', 'decided with a recorded decision (witness)');
 });
+
+test('an answer an agent records is marked relayed, and approve shows it to the owner before asking', async () => {
+  const d = await witness();
+  await ready(d);
+  await cli(['ask', '--domain', 'git-workflow', '--text', 'Branching strategy?'], d);
+  assert.equal((await cli(['answer', 'Q1', '--answer', 'trunk-based', '--by', 'Owner'], d)).code, 0);
+  assert.equal(JSON.parse(read(d, '.rulesmith/project/rules.json')).questions[0].via, 'agent');
+  let asked = '';
+  const r = await cli(['approve', '--by', 'Owner'], d, { interactive: true, confirm: async (q: string) => { asked = q; return true; } });
+  assert.equal(r.code, 0, r.out + r.err);
+  assert.match(asked, /Answers recorded by an agent on your behalf/);
+  assert.match(asked, /Q1 Branching strategy\? → trunk-based \(for Owner\)/);
+});
+
+test('answers: human in the config refuses an answer without a terminal', async () => {
+  const d = await witness();
+  await ready(d);
+  edit(d, '.rulesmith/config.yaml', (s) => s.replace('profile: owned', 'profile: owned\nanswers: human'));
+  await cli(['ask', '--domain', 'git-workflow', '--text', 'Branching strategy?'], d);
+  const agent = await cli(['answer', 'Q1', '--answer', 'trunk-based', '--by', 'Owner'], d);
+  assert.equal(agent.code, 4, agent.out + agent.err);
+  assert.match(agent.err, /E-HUMAN-REQUIRED/);
+  assert.equal((await cli(['answer', 'Q1', '--answer', 'trunk-based', '--by', 'Owner'], d, yes)).code, 0);
+  assert.equal(JSON.parse(read(d, '.rulesmith/project/rules.json')).questions[0].via, 'terminal');
+});
