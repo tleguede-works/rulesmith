@@ -92,6 +92,7 @@ const SIGNAL_CASES: [string, string, (d: string) => void][] = [
   ['ui-components', 'tsx files', (d) => put(d, 'src/App.tsx', 'export const App = () => null;\n')],
   ['i18n', 'an i18n library', (d) => put(d, 'package.json', JSON.stringify({ name: 'p', scripts: { test: 'echo' }, dependencies: { i18next: '^23.0.0' } }))],
   ['data-and-state', 'a persistence library', (d) => put(d, 'package.json', JSON.stringify({ name: 'p', scripts: { test: 'echo' }, dependencies: { prisma: '^6.0.0' } }))],
+  ['error-codes', 'a server framework', (d) => put(d, 'package.json', JSON.stringify({ name: 'p', scripts: { test: 'echo' }, dependencies: { fastify: '^5.0.0' } }))],
   ['external-system-contracts', 'an HTTP client', (d) => put(d, 'package.json', JSON.stringify({ name: 'p', scripts: { test: 'echo' }, dependencies: { axios: '^1.0.0' } }))],
   ['forms', 'a form library', (d) => put(d, 'package.json', JSON.stringify({ name: 'p', scripts: { test: 'echo' }, dependencies: { formik: '^2.0.0' } }))],
   ['testing', 'a configured test command', () => undefined],
@@ -252,6 +253,18 @@ test('status: green only when domains are resolved, questions answered and the a
   const changed = await cli(['status', '--json'], d);
   assert.equal(changed.code, 4, 'a rule file changed after approval needs a new approval');
   assert.equal(changed.json.data.approval, 'changed');
+});
+
+test('approve shows the owner every template section left out, with its reason, before asking', async () => {
+  const d = await witness();
+  await ready(d);
+  let asked = '';
+  const r = await cli(['approve', '--by', 'Owner'], d, { interactive: true, confirm: async (q: string) => { asked = q; return true; } });
+  assert.equal(r.code, 0, r.out + r.err);
+  assert.match(asked, /Template sections left out \(\.rulesmith\/project\/rules-report\.md\):/);
+  assert.match(asked, /architecture\.md §Folder Layout — not part of this test fixture/);
+  assert.match(asked, /… and \d+ more/);
+  assert.match(asked, /template section\(s\) left out\)\?/);
 });
 
 test('approve refuses a rule set that is not ready, naming the first problem', async () => {

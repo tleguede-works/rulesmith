@@ -2,6 +2,15 @@
 
 ## 0.2.1
 
+- New optional domain `error-codes` (`templates/domain/error-codes.md`), brought back from forge-rules and
+  made generic: one catalogue, one code per failure point, an incident reference on every 5xx, and the
+  wire format of an error response aligned on RFC 9457 Problem Details (`application/problem+json`, a
+  stable `type` per code, `status` equal to the HTTP status, `errors` with `pointer` for field
+  failures, no stack trace in a body). A server framework in a manifest (express, fastify, NestJS,
+  Flask, Django, FastAPI, Spring Web, gin, axum, …) is its signal: `domain-signals` refuses marking it
+  not-applicable.
+- `approve` lists every template section left out (the `omitted:` lines of the rules report) before it
+  asks the owner, and reports the count.
 - New audit check `template-coverage`: a rule file copied from a template keeps every section of the
   template that is not conditional, or the rules report says why it was left out
   (`omitted: security.md §Token Handling — <reason>`). A heading with nothing under it fails too. In

@@ -327,6 +327,9 @@ function fileSections(text: string): { key: string; title: string; empty: boolea
   return out;
 }
 
+/** Every `omitted:` line of the rules report, as written: the owner reads them before approving. */
+export const omissionLines = (report: string): string[] => [...report.matchAll(/omitted:\s*(`?[\w.-]+\.md`?\s*§.+)$/gim)].map((m) => m[1].trim());
+
 /** What the report says was omitted on purpose, per file: the text after `omitted: security.md §`, heading and reason. */
 function omissions(report: string): Map<string, string[]> {
   const out = new Map<string, string[]>();

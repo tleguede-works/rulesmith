@@ -4,7 +4,7 @@ import type { Ctx } from '../core/context.ts';
 import { RulesmithError, EXIT, type Result } from '../core/output.ts';
 import { readConfig, exceptionsHash, gateExceptions, reviewExceptions } from '../core/config.ts';
 import { loadFacts } from '../core/facts.ts';
-import { audit, loadRuleSet, RULES_DIR, type AuditCheck } from '../core/rules-audit.ts';
+import { audit, loadRuleSet, omissionLines, REPORT_FILE, RULES_DIR, type AuditCheck } from '../core/rules-audit.ts';
 import { readRulesState, writeRulesState, writeDecision, readLock, hashRuleSet, rulesLockPath, type RulesState } from '../core/rules-state.ts';
 import { writeAtomic } from '../core/fsx.ts';
 import { gitUser } from '../core/git.ts';
@@ -185,7 +185,10 @@ export async function runRules(ctx: Ctx, sub: string, pos: string[], a: RulesArg
     const b = blockers(root, rs, st, facts, cfg.confirmed);
     const open = [...b.check, ...b.human.filter((h) => !h.startsWith('a rule file changed'))];
     if (open.length) throw new RulesmithError('E-RULES-NOT-READY', `the rule set is not ready: ${open[0]}${open.length > 1 ? ` (+${open.length - 1} more)` : ''}`, 'rulesmith status', EXIT.CHECK_FAILED);
-    if (!(await ctx.prompter.confirm(`Approve the rule set (${rs.ruleFiles.size} rule files)? Any later change needs a new approval.`))) return { title: 'rulesmith approve', result: 'Not approved.', exit: EXIT.HUMAN_DECISION };
+    // A section left out of a template is a rule the project will not have: the owner sees each one, with its reason, here.
+    const omitted = omissionLines(rs.report);
+    const listed = omitted.length ? `Template sections left out (${REPORT_FILE}):\n${omitted.slice(0, 30).map((o) => `  - ${o}`).join('\n')}${omitted.length > 30 ? `\n  … and ${omitted.length - 30} more` : ''}\n` : '';
+    if (!(await ctx.prompter.confirm(`${listed}Approve the rule set (${rs.ruleFiles.size} rule files, ${omitted.length} template section(s) left out)? Any later change needs a new approval.`))) return { title: 'rulesmith approve', result: 'Not approved.', exit: EXIT.HUMAN_DECISION };
     writeAtomic(rulesLockPath(root), JSON.stringify({ approved_at: ctx.now().toISOString(), approved_by: a.by.trim(), files: hashRuleSet(rs.ruleFiles, rs.entryText, exceptionsHash(rs.cfg)) }, null, 2) + '\n');
     const reviewCount = reviewExceptions(rs.cfg).length;
     const gateCount = gateExceptions(rs.cfg).length;
@@ -193,7 +196,7 @@ export async function runRules(ctx: Ctx, sub: string, pos: string[], a: RulesArg
       title: 'rulesmith approve',
       result: `Rule set approved by ${a.by.trim()} (${reviewCount} review exception(s), ${gateCount} gate exception(s)).`,
       next: 'git add -A && git commit (the gate reviews the staged diff first)',
-      data: { approved_by: a.by.trim(), review_exceptions: reviewCount, gate_exceptions: gateCount }, exit: EXIT.OK,
+      data: { approved_by: a.by.trim(), review_exceptions: reviewCount, gate_exceptions: gateCount, sections_omitted: omitted.length }, exit: EXIT.OK,
     };
   }
 

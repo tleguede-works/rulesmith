@@ -134,6 +134,7 @@ reported with its reason, so "why is there no forms rule?" has an answer.
 | A test runner is configured, **or** test files exist, **or** the project's manifest has a test script | `domain/testing.md` | "no test runner configured" — emit with the aspirational status block, because that gap is itself a finding |
 | A localisation layer: a locale directory, translation source files, a locale config, or more than one locale in configuration | `domain/i18n.md` | "single-locale project" |
 | A design contract: a design/brand document, a token module, a theme file, or a design-token configuration | `domain/design-system.md` | "no design contract" |
+| The project serves an HTTP API (a server framework in a manifest), or its documents hold an error catalogue (`ERR-…`, a table of error messages) | `domain/error-codes.md` | "no API served and no error catalogue" |
 | The project calls an external system whose documentation doesn't fully specify its behaviour: a third-party API, a legacy backend, a payment or auth provider, a vendor platform | `domain/external-system-contracts.md` | "no external system" |
 | The project has network data access at all | `domain/data-and-state.md` | "no data layer" — still emitted for a project with a data layer, even a simple one |
 | A UI layer exists | `domain/ui-components.md`, `domain/accessibility.md` | "no UI layer" — e.g. a pure API service |

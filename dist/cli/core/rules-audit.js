@@ -386,6 +386,8 @@ function fileSections(text) {
     }
     return out;
 }
+/** Every `omitted:` line of the rules report, as written: the owner reads them before approving. */
+export const omissionLines = (report) => [...report.matchAll(/omitted:\s*(`?[\w.-]+\.md`?\s*§.+)$/gim)].map((m) => m[1].trim());
 /** What the report says was omitted on purpose, per file: the text after `omitted: security.md §`, heading and reason. */
 function omissions(report) {
     const out = new Map();
