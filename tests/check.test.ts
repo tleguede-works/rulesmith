@@ -121,3 +121,14 @@ test('a gate exclude and a config exception skip only the named gate, and are re
   assert.equal(ok.code, 0, ok.out + ok.err);
   assert.match(ok.out, /exempt file/);
 });
+
+test('check --range with no base reads the whole history: the empty tree comes from Git, never a constant', async () => {
+  const d = await gated();
+  const { execFileSync } = await import('node:child_process');
+  put(d, 'src/app.ts', 'export const x: any = 1;\n');
+  execFileSync('git', ['add', '-A'], { cwd: d });
+  execFileSync('git', ['commit', '-qm', 'wip', '--no-verify'], { cwd: d });
+  const r = await cli(['check', '--range'], d);
+  assert.equal(r.code, 1, r.out + r.err);
+  assert.match(r.err, /no-any/);
+});

@@ -22,7 +22,7 @@ export interface IO { out: (s: string) => void; err: (s: string) => void }
 const OPTIONS = {
   json: { type: 'boolean' }, version: { type: 'boolean', short: 'v' }, help: { type: 'boolean', short: 'h' }, quiet: { type: 'boolean', short: 'q' },
   'no-color': { type: 'boolean' }, 'no-input': { type: 'boolean' },
-  staged: { type: 'boolean' }, range: { type: 'boolean' }, base: { type: 'string' }, hook: { type: 'boolean' }, strict: { type: 'boolean' }, 'commit-msg': { type: 'string' },
+  staged: { type: 'boolean' }, range: { type: 'boolean' }, base: { type: 'string' }, signers: { type: 'string' }, hook: { type: 'boolean' }, strict: { type: 'boolean' }, 'commit-msg': { type: 'string' },
   check: { type: 'boolean' }, update: { type: 'boolean' }, confirm: { type: 'boolean' }, force: { type: 'boolean' },
   profile: { type: 'string' }, tool: { type: 'string' }, language: { type: 'string' }, name: { type: 'string' },
   build: { type: 'string' }, lint: { type: 'string' }, typecheck: { type: 'string' }, test: { type: 'string' },
@@ -48,7 +48,7 @@ async function dispatch(ctx: Ctx, cmd: string, pos: string[], v: Values): Promis
     }
     case 'hook': return runHook(ctx, pos[0] ?? 'status', { force: v.force });
     case 'guard': return runGuard(ctx);
-    case 'verify': return runVerify(ctx, { base: v.base });
+    case 'verify': return runVerify(ctx, { base: v.base, signers: v.signers });
     case 'sync': return runSync(ctx, { tool: v.tool, check: v.check });
     case 'doctor': return runDoctor(ctx, { strict: v.strict });
     case 'exceptions': return runExceptions(ctx, { check: v.check, strict: v.strict });

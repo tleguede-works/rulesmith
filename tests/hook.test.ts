@@ -3,6 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
+import { spawnSync } from 'node:child_process';
 import { cli, yes, makeProject, gitRun, readyProject, edit } from './helpers.ts';
 import { witness, ready, put, read } from './rules-fixture.ts';
 
@@ -176,4 +178,49 @@ test('baseline never overwrites a recorded reference without the owner', async (
   const again = await cli(['baseline'], d);
   assert.equal(again.code, 4, again.out + again.err);
   assert.match(again.out + again.err, /not overwritten/);
+});
+
+/** A commit signed with an SSH key, carrying the trailer for its own tree. */
+function signed(d: string, key: string, message: string): void {
+  const tree = gitRun(d, ['write-tree']).out.trim().slice(0, 12);
+  const r = gitRun(d, ['-c', 'gpg.format=ssh', '-c', `user.signingkey=${key}`, 'commit', '-q', '-S', '--no-verify', '-m', message, '-m', `Rulesmith-Reviewed: rules-reviewer ${tree}`]);
+  assert.equal(r.code, 0, r.out);
+}
+
+test('verify --signers: the approval commit is signed by a key the base lists, not one the branch added', async (t) => {
+  if (spawnSync('ssh-keygen', ['-?'], { encoding: 'utf8' }).error) { t.skip('ssh-keygen is not available'); return; }
+  const d = await gated();
+  const keys = fs.mkdtempSync(path.join(os.tmpdir(), 'rulesmith-keys-'));
+  for (const k of ['owner', 'intruder']) assert.equal(spawnSync('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-C', k, '-f', path.join(keys, k)]).status, 0);
+  const line = (k: string) => `test@example.com namespaces="git" ${fs.readFileSync(path.join(keys, `${k}.pub`), 'utf8').trim()}\n`;
+  put(d, '.github/allowed_signers', line('owner'));
+  gitRun(d, ['add', '.github/allowed_signers']);
+  assert.equal(gitRun(d, ['commit', '-q', '--no-verify', '-m', 'chore: allowed signers']).code, 0);
+  const base = gitRun(d, ['rev-parse', 'HEAD']).out.trim();
+  const verify = () => cli(['verify', '--base', base, '--signers', '.github/allowed_signers'], d);
+
+  gitRun(d, ['add', '-A']);
+  trailered(d, 'docs(rules): approve the rule set');
+  const unsigned = await verify();
+  assert.equal(unsigned.code, 1, unsigned.out + unsigned.err);
+  assert.match(unsigned.err, /approved the rule set is not signed/);
+
+  assert.equal((await cli(['approve', '--by', 'Owner Two'], d, yes)).code, 0);
+  gitRun(d, ['add', '-A']);
+  signed(d, path.join(keys, 'owner.pub'), 'docs(rules): approve the rule set, signed');
+  const good = await verify();
+  assert.equal(good.code, 0, good.out + good.err);
+  assert.match(good.out, /the approval is signed by test@example\.com/);
+
+  edit(d, '.github/allowed_signers', (s) => s + line('intruder'));
+  assert.equal((await cli(['approve', '--by', 'Someone Else'], d, yes)).code, 0);
+  gitRun(d, ['add', '-A']);
+  signed(d, path.join(keys, 'intruder.pub'), 'docs(rules): approve with my own key');
+  const forged = await verify();
+  assert.equal(forged.code, 1, forged.out + forged.err);
+  assert.match(forged.err, /not in the allowed signers/);
+
+  const noBase = await cli(['verify', '--signers', '.github/allowed_signers'], d);
+  assert.equal(noBase.code, 2, noBase.out + noBase.err);
+  fs.rmSync(keys, { recursive: true, force: true });
 });

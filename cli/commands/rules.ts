@@ -195,7 +195,7 @@ export async function runRules(ctx: Ctx, sub: string, pos: string[], a: RulesArg
     return {
       title: 'rulesmith approve',
       result: `Rule set approved by ${a.by.trim()} (${reviewCount} review exception(s), ${gateCount} gate exception(s)).`,
-      next: 'git add -A && git commit (the gate reviews the staged diff first)',
+      next: 'git add -A && git commit -S (the gate reviews the staged diff first; sign the commit that carries rules.lock: a CI running verify --signers refuses an unsigned approval)',
       data: { approved_by: a.by.trim(), review_exceptions: reviewCount, gate_exceptions: gateCount, sections_omitted: omitted.length }, exit: EXIT.OK,
     };
   }

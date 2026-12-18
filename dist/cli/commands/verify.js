@@ -9,6 +9,10 @@ import { runGates } from "../core/check.js";
 import { parseTrailer } from "../core/trailer.js";
 import { git } from "../core/git.js";
 import { projectRoot } from "./common.js";
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { RulesmithError } from "../core/output.js";
 import { runSync } from "./sync.js";
 function commitsIn(root, base) {
     const range = base ? `${base}..HEAD` : 'HEAD';
@@ -26,6 +30,44 @@ function cleanMerge(root, c) {
         return false;
     const merged = git(root, ['merge-tree', '--write-tree', c.parents[0], c.parents[1]], { allowFail: true }).split('\n')[0]?.trim();
     return !!merged && merged === git(root, ['rev-parse', `${c.sha}^{tree}`]);
+}
+const SIGNATURE = {
+    N: 'is not signed', B: 'has a bad signature', U: 'is signed by a key that is not in the allowed signers',
+    X: 'is signed by an expired key', Y: 'is signed by an expired key', R: 'is signed by a revoked key', E: 'has a signature that cannot be checked',
+};
+/**
+ * The approval is the owner's, so the commit that wrote it carries the owner's signature. The allowed signers are read
+ * from the base, never from the branch under review: a branch that adds its own key to the list proves nothing.
+ * `signers` is a path to a Git allowed-signers file (SSH keys), or `gpg` to trust the CI's GnuPG keyring.
+ */
+function signedApproval(root, signers, base, standing) {
+    const file = standing === 'waived' ? '.rulesmith/project/rules-waiver.json' : '.rulesmith/project/rules.lock';
+    const sha = git(root, ['log', '-1', '--format=%H', '--', file]);
+    if (!sha)
+        return { failure: `${file} was never committed: the approval exists only on a developer's machine` };
+    let config = [];
+    let tmp = null;
+    if (signers !== 'gpg') {
+        if (!base)
+            throw new RulesmithError('E-SIGNERS-BASE', '--signers reads the allowed signers from the base, and no base was given', 'rulesmith verify --base <ref> --signers <file>', EXIT.USAGE);
+        const list = git(root, ['show', `${base}:${signers}`], { allowFail: true });
+        if (!list.trim())
+            return { failure: `${signers} does not exist on the base ${base.slice(0, 12)}: add the owners' keys there first, in a change a human merges` };
+        tmp = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'rulesmith-signers-')), 'allowed_signers');
+        fs.writeFileSync(tmp, list.endsWith('\n') ? list : `${list}\n`);
+        config = ['-c', `gpg.ssh.allowedSignersFile=${tmp}`];
+    }
+    try {
+        const [code, signer] = git(root, [...config, 'log', '-1', '--format=%G?%x00%GS', sha], { allowFail: true }).split('\0');
+        const subject = git(root, ['log', '-1', '--format=%s', sha]);
+        if (code !== 'G')
+            return { failure: `${sha.slice(0, 8)} ${subject}: the commit that ${standing === 'waived' ? 'waived the rule set' : 'approved the rule set'} ${SIGNATURE[code] ?? `has signature status ${code || '?'}`} (commit the approval with git commit -S)`, commit: sha };
+        return { commit: sha, signer };
+    }
+    finally {
+        if (tmp)
+            fs.rmSync(path.dirname(tmp), { recursive: true, force: true });
+    }
 }
 /** `rulesmith verify --base <ref>`: the CI entry point. It trusts nothing recorded on a developer's machine. */
 export function runVerify(ctx, args) {
@@ -49,6 +91,13 @@ export function runVerify(ctx, args) {
     const { violations, exemptions } = runGates(rs.gates, diff, root, gateExceptions(cfg));
     for (const v of violations.filter((x) => x.severity === 'blocking'))
         failures.push(`${v.file}:${v.line} ${v.gate}: ${v.rule}`);
+    let approval = null;
+    if (args.signers && (standing === 'approved' || standing === 'waived')) {
+        const s = signedApproval(root, args.signers, diff.base, standing);
+        if (s.failure)
+            failures.push(s.failure);
+        approval = { commit: s.commit, signer: s.signer };
+    }
     const all = commitsIn(root, diff.base);
     const commits = all.filter((c) => c.parents.length < 2 || c.trailer || !cleanMerge(root, c));
     const missing = commits.filter((c) => !c.trailer);
@@ -68,8 +117,8 @@ export function runVerify(ctx, args) {
         ],
         result: failures.length
             ? `${failures.length} failure(s) on the checked-out tree`
-            : `${commits.length} commit(s) carry their trailer, ${rs.gates.length} gate(s) pass over ${diff.files.length} file(s)${exemptions.length ? `, ${exemptions.length} exempt file(s)` : ''}, the audit is green`,
-        data: { failures, commits: commits.length, base: diff.base, audit: failedChecks.map((c) => c.id), exemptions },
+            : `${commits.length} commit(s) carry their trailer, ${rs.gates.length} gate(s) pass over ${diff.files.length} file(s)${exemptions.length ? `, ${exemptions.length} exempt file(s)` : ''}, the audit is green${approval?.signer ? `, the approval is signed by ${approval.signer}` : ''}`,
+        data: { failures, commits: commits.length, base: diff.base, audit: failedChecks.map((c) => c.id), exemptions, approval },
         exit: failures.length ? EXIT.CHECK_FAILED : EXIT.OK,
     };
 }

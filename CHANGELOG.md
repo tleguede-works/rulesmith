@@ -2,6 +2,13 @@
 
 ## 0.2.1
 
+- `verify --signers <allowed-signers file>|gpg`: the commit that last wrote `rules.lock` (or
+  `rules-waiver.json`) must carry a good signature from a key listed in that file **as it stands on the
+  base**, so a branch that adds its own key proves nothing. An agent that writes the lock itself, or
+  commits it, no longer passes the CI. `approve` reminds the owner to sign that commit.
+- Fixed: a diff from the root of the history (`check --range` or `verify` with no base, on the default
+  branch) used a wrong hard-coded empty-tree id. Git refused it, and until this release the error read
+  as an empty diff, so the gates passed over nothing. The empty tree is now asked of Git.
 - New optional domain `error-codes` (`templates/domain/error-codes.md`), brought back from forge-rules and
   made generic: one catalogue, one code per failure point, an incident reference on every 5xx, and the
   wire format of an error response aligned on RFC 9457 Problem Details (`application/problem+json`, a

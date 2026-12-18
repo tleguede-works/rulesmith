@@ -12,7 +12,13 @@ export interface ChangedFile { path: string; status: 'A' | 'M' | 'D' }
 export interface AddedLine { line: number; text: string }
 export interface Diff { scope: Scope; base: string | null; files: ChangedFile[]; added: Map<string, AddedLine[]> }
 
-const EMPTY_TREE = '4b825dc642cb199ee55a5d5bf5c9aa05d4d4a5b';
+/** The empty tree, asked of Git: its id depends on the repository's hash (SHA-1 or SHA-256), so it is never hard-coded.
+ *  (A hard-coded id that was wrong made a diff from the root fail, and the failure used to read as an empty diff.) */
+const emptyTree = (root: string): string => {
+  const r = spawnSync('git', ['hash-object', '-t', 'tree', '--stdin'], { cwd: root, encoding: 'utf8', input: '' });
+  if (r.status !== 0) throw new RulesmithError('E-GIT-DIFF', `git hash-object failed: ${(r.stderr ?? '').trim()}`, 'check the repository with git status', EXIT.MISSING_PREREQ);
+  return r.stdout.trim();
+};
 // The diff is read in a neutral mode: a user or repository setting (colour, prefixes, an external diff driver,
 // a textconv filter, a `-diff` attribute, a NUL byte) must never change what the gates see.
 const GIT = [
@@ -76,7 +82,7 @@ export function readDiff(root: string, scope: Scope, base?: string | null): Diff
   }
   const b = base ?? defaultBase(root);
   const range = b ? `${b}...HEAD` : null;
-  const args = (extra: string[]) => (range ? ['diff', range, '--no-renames', ...extra] : ['diff', EMPTY_TREE, 'HEAD', '--no-renames', ...extra]);
+  const args = (extra: string[]) => (range ? ['diff', range, '--no-renames', ...extra] : ['diff', emptyTree(root), 'HEAD', '--no-renames', ...extra]);
   return { scope, base: b, files: parseStatus(raw(root, args(['--name-status']))), added: parseAdded(raw(root, args(['-U0']))) };
 }
 
@@ -86,7 +92,7 @@ export function patchOf(root: string, scope: Scope, base?: string | null, paths?
   const spec = paths ? ['--', ...paths] : [];
   if (scope === 'staged') return raw(root, ['diff', '--cached', '--no-renames', ...spec]);
   const b = base ?? defaultBase(root);
-  return raw(root, b ? ['diff', `${b}...HEAD`, '--no-renames', ...spec] : ['diff', EMPTY_TREE, 'HEAD', '--no-renames', ...spec]);
+  return raw(root, b ? ['diff', `${b}...HEAD`, '--no-renames', ...spec] : ['diff', emptyTree(root), 'HEAD', '--no-renames', ...spec]);
 }
 
 /** The content a changed file will have once the change lands: the index, or HEAD. */

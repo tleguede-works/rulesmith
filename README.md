@@ -18,6 +18,22 @@ CLI that audits it, and a read-only reviewer that reads the staged diff against 
 Layer 1 is deterministic. Layer 2 is the only part that needs a model. Layer 3 catches
 `--no-verify`, a deleted hook, and a clone that never installed them.
 
+### A signed approval
+
+An agent with a terminal can write `rules.lock` itself. To make the approval the owner's,
+list the owners' SSH keys in a Git allowed-signers file on the main branch, have the owner
+sign the commit that carries the lock (`git commit -S`), and run the CI with:
+
+```sh
+rulesmith verify --base origin/main --signers .github/allowed_signers
+```
+
+The signers are read from the base, so a branch that adds its own key proves nothing; protect
+the file with CODEOWNERS. `--signers gpg` trusts the CI's GnuPG keyring instead. A squash or
+rebase merge rewrites the approval commit without the owner's signature: merge the approval with a
+merge commit. A key loaded in an agent the session can reach signs for the agent too: keep the
+signing key behind a passphrase or a hardware touch.
+
 ## Install
 
 **Claude Code (plugin + marketplace)**

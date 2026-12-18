@@ -6,7 +6,14 @@ import path from 'node:path';
 import { git } from "./git.js";
 import { RulesmithError, EXIT } from "./output.js";
 import { readText } from "./fsx.js";
-const EMPTY_TREE = '4b825dc642cb199ee55a5d5bf5c9aa05d4d4a5b';
+/** The empty tree, asked of Git: its id depends on the repository's hash (SHA-1 or SHA-256), so it is never hard-coded.
+ *  (A hard-coded id that was wrong made a diff from the root fail, and the failure used to read as an empty diff.) */
+const emptyTree = (root) => {
+    const r = spawnSync('git', ['hash-object', '-t', 'tree', '--stdin'], { cwd: root, encoding: 'utf8', input: '' });
+    if (r.status !== 0)
+        throw new RulesmithError('E-GIT-DIFF', `git hash-object failed: ${(r.stderr ?? '').trim()}`, 'check the repository with git status', EXIT.MISSING_PREREQ);
+    return r.stdout.trim();
+};
 // The diff is read in a neutral mode: a user or repository setting (colour, prefixes, an external diff driver,
 // a textconv filter, a `-diff` attribute, a NUL byte) must never change what the gates see.
 const GIT = [
@@ -81,7 +88,7 @@ export function readDiff(root, scope, base) {
     }
     const b = base ?? defaultBase(root);
     const range = b ? `${b}...HEAD` : null;
-    const args = (extra) => (range ? ['diff', range, '--no-renames', ...extra] : ['diff', EMPTY_TREE, 'HEAD', '--no-renames', ...extra]);
+    const args = (extra) => (range ? ['diff', range, '--no-renames', ...extra] : ['diff', emptyTree(root), 'HEAD', '--no-renames', ...extra]);
     return { scope, base: b, files: parseStatus(raw(root, args(['--name-status']))), added: parseAdded(raw(root, args(['-U0']))) };
 }
 /** The patch text itself, for a reviewer that needs it. `paths` restricts it (an empty list gives an empty patch). */
@@ -92,7 +99,7 @@ export function patchOf(root, scope, base, paths) {
     if (scope === 'staged')
         return raw(root, ['diff', '--cached', '--no-renames', ...spec]);
     const b = base ?? defaultBase(root);
-    return raw(root, b ? ['diff', `${b}...HEAD`, '--no-renames', ...spec] : ['diff', EMPTY_TREE, 'HEAD', '--no-renames', ...spec]);
+    return raw(root, b ? ['diff', `${b}...HEAD`, '--no-renames', ...spec] : ['diff', emptyTree(root), 'HEAD', '--no-renames', ...spec]);
 }
 /** The content a changed file will have once the change lands: the index, or HEAD. */
 export function contentAfter(root, scope, file) {

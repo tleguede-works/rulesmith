@@ -138,7 +138,9 @@ you have not checked.
 2. Tell the owner to run `rulesmith approve --by "<name>"` in their own terminal. The
    command refuses an agent (exit 4); never run it.
 3. Commit the rule set: `git add -A`, run the reviewer on the staged diff, then
-   `git commit -m "docs(rules): rule set approved"`.
+   `git commit -m "docs(rules): rule set approved"`. When the CI runs `rulesmith verify --signers`,
+   the commit that carries `.rulesmith/project/rules.lock` is the owner's, signed with
+   `git commit -S` in their own terminal: never sign it, and never commit the lock yourself.
 4. Read-back test from a cold session: state the build command, the Definition of done,
    and the rule file for an area (`rulesmith where <area>`). In adoption mode, also state
    the project's own pattern for one area; an answer that describes the template instead
