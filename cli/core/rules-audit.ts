@@ -441,6 +441,14 @@ function gatesResolve(r: RuleSet): AuditCheck {
   for (const g of r.gates) {
     const res = sectionExists(r, g.rule);
     if (!res.ok) offenders.push(`${g.file}:${g.line} gate "${g.id}": ${res.why}`);
+    // A glob that matches nothing while the project has files of its extension is a wrong path (`scr/**/*.ts`):
+    // the gate would pass forever over nothing. A glob for files the project does not have yet is left alone.
+    let on: RegExp;
+    try { on = globToRegExp(g.on); } catch { continue; }
+    if ([...r.files].some((f) => on.test(f))) continue;
+    const exts = (g.on.match(/\.\{([\w,]+)\}$/)?.[1] ?? g.on.match(/\.(\w+)$/)?.[1] ?? '').split(',').filter(Boolean);
+    const present = [...r.files].filter((f) => exts.some((e) => f.endsWith(`.${e}`)));
+    if (present.length) offenders.push(`${g.file}:${g.line} gate "${g.id}": on "${g.on}" matches no file, while the project has ${present.length} *.${exts.join('/')} file(s) (e.g. ${present[0]}): the path is wrong`);
   }
   return { id: 'gates-resolve', status: offenders.length ? 'fail' : 'pass', detail: offenders.length ? 'a gate points at nothing' : `${r.gates.length} gate(s) resolve to a rule section`, offenders };
 }

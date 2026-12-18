@@ -2,6 +2,16 @@
 
 ## 0.2.1
 
+- `gates-resolve` refuses a gate whose `on:` glob matches no file while the project has files of its
+  extension (`scr/**/*.ts` beside `src/app.ts`): such a gate passed forever over nothing.
+- Template facts corrected against the current documentation: React batches updates everywhere since
+  React 18 and a stale read comes from the state snapshot; `useSearchParams` needs a `<Suspense>`
+  boundary, not a client boundary; `importsNotUsedAsValues` is deprecated in favour of
+  `verbatimModuleSyntax`; a REST controller takes `@Valid` without `BindingResult`, and the controller
+  advice answers with `ProblemDetail` (RFC 9457); Flutter integration tests run on desktop targets too;
+  the commit header limit is commitlint's `header-max-length` (100 in config-conventional), not a
+  Conventional Commits rule; the Pages Router variant is linked by its real name.
+- README: layer 3 does not catch a hand-written trailer; the signed approval is what an agent cannot forge.
 - `verify --signers <allowed-signers file>|gpg`: the commit that last wrote `rules.lock` (or
   `rules-waiver.json`) must carry a good signature from a key listed in that file **as it stands on the
   base**, so a branch that adds its own key proves nothing. An agent that writes the lock itself, or

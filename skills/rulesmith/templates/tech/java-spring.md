@@ -65,9 +65,12 @@ This file supplies the Spring mechanisms.
 
 ## Validation — the boundary
 
-- **`@Valid` on the DTO parameter, with `BindingResult` to collect the errors.**
-  {{source: official Spring MVC and Boot documentation; this is the documented
-  pattern for a `@Valid` DTO parameter in a controller method.}}
+- **`@Valid` on the DTO parameter, and no `BindingResult` parameter in a REST
+  controller.** A failed `@Valid @RequestBody` raises
+  `MethodArgumentNotValidException` (or `HandlerMethodValidationException` under
+  method validation), which the controller advice turns into the error response.
+  A `BindingResult` parameter catches the failure and leaves every method to
+  report it by hand. {{source: Spring Framework reference, Web MVC §Validation.}}
 - **The validator is auto-configured.** {{source: Boot's
   `ValidationAutoConfiguration` provides a `jakarta.validation.Validator` with
   message interpolation when a validation provider is on the classpath. Nothing
@@ -88,7 +91,10 @@ This file supplies the Spring mechanisms.
 ## Error Handling
 
 - **One `@RestControllerAdvice` handles exceptions for the whole API** and
-  produces one consistent error envelope. {{source: the documented role of a
+  produces one consistent error envelope: `ProblemDetail` (RFC 9457), by
+  extending `ResponseEntityExceptionHandler`, unless the project already
+  documents another envelope. Codes and the incident reference:
+  `{{error-codes}}`. {{source: the documented role of a
   controller-advice bean; combined with Boot's auto-configured message
   interpolation for the validation messages.}}
 - **The envelope separates the machine-readable code from the human-readable

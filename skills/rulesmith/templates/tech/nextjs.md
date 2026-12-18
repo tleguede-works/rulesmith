@@ -10,7 +10,7 @@ SSR/RSC-first data fetching, apply `variants/ssr-hybrid.md` and reconcile
 §Data Fetching before emitting.
 
 Emit alongside `react.md` (the general React rows) and, when the project has
-chosen a router other than App Router, `variants/pages-router.md`.
+chosen a router other than App Router, `variants/nextjs-pages-router.md`.
 
 **Provenance.** The rendering and file-convention rows come from the audited
 project named above. The Named Footguns are the highest-drift content in this
@@ -25,7 +25,7 @@ carries a `source:` marker on any rule the project re-derived
 
 ## Routing
 
-- **App Router** unless `variants/pages-router.md` is applied. Routes are files
+- **App Router** unless `variants/nextjs-pages-router.md` is applied. Routes are files
   under `{{routes dir}}`; layouts compose and nest; a route is not a string
   assembled at a call site (`architecture.md` §Conventions).
 - **The file name is the behaviour** — `{{page}}`, `{{layout}}`,
@@ -137,9 +137,11 @@ carries a `source:` marker on any rule the project re-derived
 - **A `{{metadata}}` export only applies to the segment that declares it**, and
   a nested segment's metadata replaces rather than merges in some fields. A
   title that looks right on one route and wrong on a child is usually this.
-- **`useSearchParams` opts a component out of static rendering.** Wrapping a
-  component that only reads search params in a client boundary is the fix, not
-  removing the read.
+- **`useSearchParams` in a statically rendered route renders the Client
+  Component tree up to the closest `<Suspense>` boundary on the client.** Wrap
+  the Client Component that reads it in `<Suspense>`; without the boundary the
+  production build fails. In a page, the `searchParams` prop reads the same
+  values on the server.
 
 ## Banned Patterns
 

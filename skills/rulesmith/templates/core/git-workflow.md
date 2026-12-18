@@ -98,7 +98,7 @@ and it is the test — not the line count.
 |---|---|
 | `type` | `feat`, `fix`, `chore`, `refactor`, `test`, `docs`, `style`, `perf`, `build`, `ci` |
 | `scope` | Lowercase, the feature or package — `{{feat(checkout): add cart screen}}` |
-| `description` | Imperative mood, lowercase, **no trailing period**, under 72 chars |
+| `description` | Imperative mood, lowercase, **no trailing period**; the whole header (type, scope, description) at most {{72}} characters, the value of commitlint's `header-max-length` (`@commitlint/config-conventional` sets 100; the Conventional Commits spec sets none) |
 | `body` | **Why**, not what. The diff already says what. If the body restates the diff, delete it |
 | `footer` | Issue refs, `BREAKING CHANGE:` |
 

@@ -66,9 +66,11 @@ this file wins; where they overlap on a rule, `coding-standards.md` wins.
 
 <!-- Rows marked `doc:` are the interop failures that reliably cost an afternoon. -->
 
-- **`verbatimModuleSyntax` / `importsNotUsedAsValues`-style correctness:** type-
-  only imports are marked as types, so the emitted JavaScript doesn't carry an
-  import that only existed for checking. {{doc: `tsc` with
+- **`verbatimModuleSyntax` is on:** type-only imports are marked as types
+  (`import type`), so the emitted JavaScript doesn't carry an import that only
+  existed for checking. `importsNotUsedAsValues` and `preserveValueImports` are
+  deprecated in its favour (TypeScript 5.0); a config that still sets them is
+  migrated, not copied. {{doc: `tsc` with
   `verbatimModuleSyntax` errors on a type import that isn't marked, which is the
   point.}}
 - **Node built-ins are imported with the `node:` prefix** — `{{node:fs}}`, not

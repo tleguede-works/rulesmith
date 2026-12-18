@@ -115,10 +115,13 @@ the project re-derived (`documentation-sources.md`).
   nothing. A common source of "the cleanup never ran."
 - **`key` on a conditional list branch resets the subtree.** Moving an element
   across a conditional boundary unmounts and remounts it, losing its state.
-- **State updates are batched within an event handler** and are *not* batched
-  the same way inside a promise callback or a timer in every version. Code that
-  reads state immediately after setting it, in an async continuation, can read
-  the previous value.
+- **State is a snapshot of the render.** Code that reads state right after
+  setting it reads the previous value, in a handler, a promise callback or a
+  timer alike. Use the value you computed, or the updater form
+  (`setCount((c) => c + 1)`) when the next value depends on the previous one.
+  Since React 18 (`createRoot`), updates are batched everywhere, promises and
+  timers included; `flushSync` is the explicit exception, not a fix for a
+  stale read.
 - **Rendering a component that both reads and writes the same store during
   render** produces an infinite loop that presents as a stack overflow with no
   useful frame.

@@ -53,6 +53,7 @@ const mutations: [string, string, (d: string) => void][] = [
   ['budget', 'entry file over its ceiling', (d) => edit(d, 'AGENTS.md', (s) => s.replace('## Rule files', 'Filler line.\n'.repeat(160) + '\n## Rule files'))],
   ['budget', 'one rule file over its ceiling', (d) => edit(d, '.rulesmith/rules/security.md', (s) => s + 'A fact.\n'.repeat(501))],
   ['gates-resolve', 'a gate points at a section that does not exist', (d) => moreGates(d, gateYaml(['  - id: g1', '    rule: quality-gates.md §Ghost', '    on: "src/**/*.ts"', '    forbid: x']))],
+  ['gates-resolve', 'a glob that misses every file of its extension', (d) => moreGates(d, gateYaml(['  - id: g5', '    rule: quality-gates.md §Limits', '    on: "scr/**/*.ts"', '    forbid: x']))],
   ['gates-resolve', 'two gates share an id', (d) => moreGates(d, gateYaml(['  - id: no-any', '    rule: quality-gates.md §Limits', '    on: "src/**/*.ts"', '    forbid: x']))],
   ['gates-resolve', 'a forbid regex does not compile', (d) => moreGates(d, gateYaml(['  - id: g2', '    rule: quality-gates.md §Limits', '    on: "src/**/*.ts"', "    forbid: '['"]))],
   ['gates-resolve', 'a gate names two kinds', (d) => moreGates(d, gateYaml(['  - id: g3', '    rule: quality-gates.md §Limits', '    on: "src/**/*.ts"', '    forbid: x', '    max-lines: 10']))],

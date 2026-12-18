@@ -33,7 +33,7 @@ dart format .                      # format
 dart format . --output=none --set-exit-if-changed .   # format check, no writes
 flutter test                       # unit + widget tests
 flutter test --coverage            # with coverage
-flutter test integration_test      # on-device integration tests
+flutter test integration_test      # integration tests on a device, emulator or desktop target
 flutter gen-l10n                   # regenerate localizations
 ```
 
@@ -239,8 +239,11 @@ into `{{output dir}}`, configured by `l10n.yaml`.
 The rules are in `testing.md`. The Flutter-specific constraints:
 
 - **`flutter test` runs unit and widget tests. `flutter test integration_test`
-  requires a booted device or emulator** and never runs on a host-only CI
-  runner. Say so in the test file, so nobody waits for a suite that can't run.
+  needs a target**: a device or emulator, or a desktop build (`-d linux`,
+  `-d macos`, `-d windows`). A Linux CI runner starts an X server first
+  (`xvfb-run`). In a browser the suite runs through `flutter drive` with
+  ChromeDriver, not `flutter test`. Name the target in the test file and in the
+  CI job, so nobody waits for a suite that has none.
 - **No mocking framework.** Use the real implementation with sample data, or a
   hand-written in-memory fake. A mocking library's generated mocks drift from
   the interface and nobody notices until the test passes against a method that

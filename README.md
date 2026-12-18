@@ -16,7 +16,10 @@ CLI that audits it, and a read-only reviewer that reads the staged diff against 
 | 3. CI | `rulesmith verify --base main` | re-runs the audit and the gates over the range, and refuses a commit whose hooks did not run |
 
 Layer 1 is deterministic. Layer 2 is the only part that needs a model. Layer 3 catches
-`--no-verify`, a deleted hook, and a clone that never installed them.
+`--no-verify`, a deleted hook, and a clone that never installed them, as long as nobody writes
+the trailer by hand: a trailer is text, and an agent with a terminal can type one with the right
+tree hash. Layer 3 proves the hooks' format, not that a reviewer read the diff. What an agent
+cannot forge is the owner's signature on the approval (below).
 
 ### A signed approval
 
