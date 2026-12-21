@@ -465,3 +465,13 @@ test('a React runtime inside an Angular project needs no React overlay', async (
   assert.ok(!o.some((x: string) => /overlay react/.test(x)), o.join('\n'));
   assert.ok(o.some((x: string) => /overlay angular applies/.test(x)), o.join('\n'));
 });
+
+test('guest profile: status says the rules live on this machine and CI cannot verify them', async () => {
+  const d = await readyProject('guest');
+  const s = await cli(['status', '--json'], d);
+  assert.equal(s.json.data.profile, 'guest');
+  assert.equal(s.json.data.ci_verifies_rules, false);
+  assert.match(s.json.data.guest_note, /excluded from Git.*CI cannot verify them/);
+  const owned = await cli(['status', '--json'], await readyProject());
+  assert.equal(owned.json.data.ci_verifies_rules, undefined);
+});

@@ -226,6 +226,9 @@ gives `items` (status, message, files, fix) and `audit_failures`.
 - `approve` and `waive` refuse a non-interactive stdin, so an agent cannot approve its own
   rule set by accident. A script can still pretend to be a terminal: only `verify --signers`
   makes the approval the owner's.
+- The guest profile keeps `.rulesmith/` out of Git (`.git/info/exclude`) so a project that is not yours stays untouched. The rules
+  then exist on your machine only: no CI runs `verify` on them, a colleague's clone does not have them, and `status` says so.
+  Use `owned` for a project whose repository should carry the rules.
 - `waive` is the owner's way out of rules for a project that has none: `check` and `verify` skip the audit and the gates, every
   report says that no project rules were enforced, `status` and `doctor` say "waived", and each commit still needs a clean review.
   `approve` ends the waiver. A waiver file must name its author, give a reason of 8 characters and carry a date to count.

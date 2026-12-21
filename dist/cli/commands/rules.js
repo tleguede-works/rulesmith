@@ -184,6 +184,8 @@ export async function runRules(ctx, sub, pos, a) {
         const b = blockers(root, rs, st, facts, cfg.confirmed);
         // A waived project is not "not approved": check and verify let its commits through, and status says what they enforce.
         const waiver = readWaiver(root);
+        // A guest keeps .rulesmith/ out of Git: the rules exist on this machine only, so no CI can verify them.
+        const guestNote = cfg.profile === 'guest' ? 'guest profile: .rulesmith/ is excluded from Git, so these rules live on this machine only and CI cannot verify them' : '';
         const lines = [...b.check.map((x) => `TO FIX    ${x}`), ...b.human.map((x) => `NEEDS HUMAN ${x}`)];
         // The agent's own work comes first: an owner decision still pending never hides a rule file left to write.
         const exit = waiver ? EXIT.OK : b.check.length ? EXIT.CHECK_FAILED : b.human.length ? EXIT.HUMAN_DECISION : EXIT.OK;
@@ -195,6 +197,7 @@ export async function runRules(ctx, sub, pos, a) {
                 ...(noStatus.length ? [{ label: 'Domains', lines: [{ kind: 'fail', text: `${noStatus.length} without a status:` }, ...wrap(noStatus.join(', '), 80).map((t) => ({ text: `  ${t}` })), { text: '  write .rulesmith/rules/<name>.md, then: rulesmith domain <name> --status covered' }, { text: '  or omit it: rulesmith domain <name> --status not-applicable|unknown-blocking --reason "<signal>"' }] }] : []),
                 ...(other.length ? [{ label: 'Audit', lines: other.map((x) => ({ kind: 'fail', text: x })) }] : []),
                 ...(b.human.length ? [{ label: 'Owner', lines: b.human.map((x) => ({ kind: 'wait', text: x })) }] : []),
+                ...(guestNote ? [{ label: 'Guest', lines: [{ kind: 'wait', text: guestNote }] }] : []),
                 ...(!noStatus.length && !other.length && !b.human.length ? [{ label: 'Rules', lines: [{ kind: 'pass', text: 'every domain has a status and the audit passes' }] }] : []),
             ],
         };
@@ -214,7 +217,7 @@ export async function runRules(ctx, sub, pos, a) {
                     : exit === EXIT.HUMAN_DECISION
                         ? (openQuestions ? 'rulesmith questions, then put the round to the owner word for word' : `ask the owner: ${b.human[0]}`)
                         : (b.approval === 'approved' ? undefined : 'ask the owner to run `rulesmith approve --by "<name>"` in their own terminal'),
-            data: { approval: waiver ? 'waived' : b.approval, waiver: waiver ?? null, human: b.human, to_fix: b.check, agent_todo: b.check, owner_todo: b.human, audit: b.checks.map((c) => { const d = checkData(c); return c.status === 'fail' ? d : { id: d.id, status: d.status }; }), problems: problemsOf(b, st), files_to_fix: [...new Set(b.checks.filter((c) => c.status === 'fail').flatMap((c) => checkData(c).files))] }, exit,
+            data: { approval: waiver ? 'waived' : b.approval, waiver: waiver ?? null, profile: cfg.profile, ...(guestNote ? { ci_verifies_rules: false, guest_note: guestNote } : {}), human: b.human, to_fix: b.check, agent_todo: b.check, owner_todo: b.human, audit: b.checks.map((c) => { const d = checkData(c); return c.status === 'fail' ? d : { id: d.id, status: d.status }; }), problems: problemsOf(b, st), files_to_fix: [...new Set(b.checks.filter((c) => c.status === 'fail').flatMap((c) => checkData(c).files))] }, exit,
         };
     }
     if (sub === 'approve') {

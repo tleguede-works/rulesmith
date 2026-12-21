@@ -62,7 +62,7 @@ export async function runInit(ctx, args) {
         const add = ['.rulesmith/', '.opencode/', '.claude/'].filter((l) => !prev.split('\n').includes(l));
         if (add.length)
             fs.appendFileSync(exclude, (prev && !prev.endsWith('\n') ? '\n' : '') + add.join('\n') + '\n');
-        steps.push('guest profile: Rulesmith files excluded locally (.git/info/exclude); no shared file touched');
+        steps.push('guest profile: Rulesmith files excluded locally (.git/info/exclude); no shared file touched, so the rules stay on this machine and CI cannot verify them');
     }
     else {
         steps.push(`AGENTS.md: managed block ${mergeBlock(path.join(root, 'AGENTS.md'))}`);
