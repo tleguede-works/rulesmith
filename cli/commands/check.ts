@@ -2,7 +2,7 @@ import type { Ctx } from '../core/context.ts';
 import { RulesmithError, EXIT, type Result } from '../core/output.ts';
 import { readConfig, gateExceptions } from '../core/config.ts';
 import { loadFacts } from '../core/facts.ts';
-import { audit, loadRuleSet } from '../core/rules-audit.ts';
+import { audit, loadRuleSet, checkData } from '../core/rules-audit.ts';
 import { readRulesState } from '../core/rules-state.ts';
 import { rulesStanding } from '../core/rules-gate.ts';
 import { indexTree, headCommit, git } from '../core/git.ts';
@@ -33,7 +33,7 @@ export function runCheck(ctx: Ctx, args: CheckArgs): Result {
       steps: failed.map((c) => `FAIL  ${c.id} — ${c.detail}`),
       result: `the rule set fails its own audit (${failed.map((c) => c.id).join(', ')}): the gate cannot run on rules that do not hold`,
       next: 'fix the rule files, then run rulesmith audit',
-      data: { audit: failed.map((c) => ({ id: c.id, offenders: c.offenders })) },
+      data: { audit: failed.map((c) => ({ ...checkData(c), offenders: c.offenders })) },
       exit: EXIT.CHECK_FAILED,
     };
   }

@@ -16,6 +16,26 @@ export { RULES_DIR };
 
 export interface AuditCheck { id: string; status: 'pass' | 'fail' | 'skip'; detail: string; offenders: string[] }
 
+/** An offender for a machine: the file and line it is in when it names one, the whole text as the message. */
+export interface Location { file: string | null; line: number | null; message: string; offender: string }
+
+const FILE_AT_START = /^((?:[\w@.-]+\/)*[\w@.-]+\.[A-Za-z][A-Za-z0-9]*)(?::(\d+))?(?::|\s)\s*(.*)$/s;
+const FILE_ANYWHERE = /((?:\.rulesmith\/|\.opencode\/|\.claude\/)?(?:[\w@.-]+\/)*[\w@.-]+\.(?:md|json|ya?ml|mjs|ts))\b/;
+
+/** "path:12 message", "path: message" or a sentence that names a file: the file and the line, or null when none is named. */
+export function locate(offender: string): Location {
+  const m = offender.match(FILE_AT_START);
+  if (m) return { file: m[1], line: m[2] ? Number(m[2]) : null, message: m[3] || offender, offender };
+  const any = offender.match(FILE_ANYWHERE);
+  return { file: any ? any[1] : null, line: null, message: offender, offender };
+}
+
+/** The check as data: every offender located, and the distinct files that carry the problem. */
+export function checkData(c: AuditCheck): { id: string; status: string; detail: string; files: string[]; locations: Location[] } {
+  const locations = c.offenders.map(locate);
+  return { id: c.id, status: c.status, detail: c.detail, files: [...new Set(locations.map((l) => l.file).filter((f): f is string => !!f))], locations };
+}
+
 export interface RuleSet {
   root: string; cfg: Config; facts: Facts;
   entryPath: string | null; entryText: string;            // entry file without the managed block

@@ -10,6 +10,21 @@ import { parseGates } from "./gates.js";
 import { gateExceptions, normalizeExceptionList } from "./config.js";
 import { globToRegExp } from "./glob.js";
 export { RULES_DIR };
+const FILE_AT_START = /^((?:[\w@.-]+\/)*[\w@.-]+\.[A-Za-z][A-Za-z0-9]*)(?::(\d+))?(?::|\s)\s*(.*)$/s;
+const FILE_ANYWHERE = /((?:\.rulesmith\/|\.opencode\/|\.claude\/)?(?:[\w@.-]+\/)*[\w@.-]+\.(?:md|json|ya?ml|mjs|ts))\b/;
+/** "path:12 message", "path: message" or a sentence that names a file: the file and the line, or null when none is named. */
+export function locate(offender) {
+    const m = offender.match(FILE_AT_START);
+    if (m)
+        return { file: m[1], line: m[2] ? Number(m[2]) : null, message: m[3] || offender, offender };
+    const any = offender.match(FILE_ANYWHERE);
+    return { file: any ? any[1] : null, line: null, message: offender, offender };
+}
+/** The check as data: every offender located, and the distinct files that carry the problem. */
+export function checkData(c) {
+    const locations = c.offenders.map(locate);
+    return { id: c.id, status: c.status, detail: c.detail, files: [...new Set(locations.map((l) => l.file).filter((f) => !!f))], locations };
+}
 export const REPORT_FILE = '.rulesmith/project/rules-report.md';
 export const BLOCK_START = '<!-- rulesmith:start -->';
 export const BLOCK_END = '<!-- rulesmith:end -->';

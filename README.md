@@ -136,6 +136,10 @@ ignored by Git, and record the CLI's path in `.rulesmith/local/cli`: the agent f
 there even when `rulesmith` is not on PATH; `rulesmith doctor` warns
 when the copy is missing or differs from the CLI's.
 
+A global install runs `rulesmith setup`, which writes to the real `~/.claude` and
+`~/.config/opencode` even when `--prefix` points elsewhere. Testing an install in a scratch
+prefix: set `RULESMITH_SKIP_SETUP=1` or `RULESMITH_HOME=<scratch>` first.
+
 GitHub Packages requires a token even for a public package. If you would rather not use one,
 the Claude Code plugin above needs no npm at all; the plugin ships the same CLI in `dist/`.
 The package moves to the public npm registry soon; then `npm i -g @tleguede-works/rulesmith`
@@ -193,7 +197,10 @@ rulesmith review submit --staged < review.json
 | 10 | internal error |
 
 Human-readable by default, `--json` for scripts, no colour when the output is not a
-terminal.
+terminal. In `--json`, a failure says where it is: `status` lists `problems` (who acts, the check
+or domain, the files and lines, the command that fixes it) and `files_to_fix`; `audit` and
+`check` give each check its `files` and `locations` (`file`, `line`, `message`); `doctor`
+gives `items` (status, message, files, fix) and `audit_failures`.
 
 ## Limits, stated plainly
 
@@ -214,6 +221,11 @@ terminal.
 - `approve` and `waive` refuse a non-interactive stdin, so an agent cannot approve its own
   rule set by accident. A script can still pretend to be a terminal: only `verify --signers`
   makes the approval the owner's.
+- The approval is a file: `rules.lock`, `rules-waiver.json` and `confirmed: true` in the config
+  are all accepted when an agent with a terminal writes them by hand. The Claude Code guard
+  refuses its writes to them, and `verify --signers` is what binds the approval to the owner.
+- The audit is structural: it proves the rule files exist, resolve, carry a command or a ban
+  and cite real sections, not that their content is true. The reviewer and the owner judge that.
 - The Claude Code guard fails open on edits when the CLI cannot run: it still refuses a commit,
   a push and a write to a control file. The Git hooks and the CI do not depend on it.
 - A rule with no command, threshold or ban is prose. The audit cuts prose first; the

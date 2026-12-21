@@ -3,7 +3,7 @@ import path from 'node:path';
 import { RulesmithError, EXIT } from "../core/output.js";
 import { readConfig, exceptionsHash, gateExceptions, reviewExceptions } from "../core/config.js";
 import { loadFacts } from "../core/facts.js";
-import { audit, loadRuleSet, omissionLines, REPORT_FILE, RULES_DIR } from "../core/rules-audit.js";
+import { audit, loadRuleSet, omissionLines, REPORT_FILE, RULES_DIR, checkData } from "../core/rules-audit.js";
 import { readRulesState, writeRulesState, writeDecision, readLock, hashRuleSet, rulesLockPath } from "../core/rules-state.js";
 import { writeAtomic } from "../core/fsx.js";
 import { gitUser } from "../core/git.js";
@@ -52,6 +52,32 @@ function blockers(root, rs, st, facts, cfgConfirmed) {
     }
     return { human, check, checks, approval, lock };
 }
+/** What blocks status, one object each: who acts, which check or domain, which files and lines, and the command or action that fixes it. */
+function problemsOf(b, st) {
+    const out = [];
+    for (const c of b.checks.filter((x) => x.status === 'fail')) {
+        const d = checkData(c);
+        out.push({ owner: 'agent', kind: 'audit', id: c.id, message: c.detail, files: d.files, locations: d.locations, fix: 'fix each location in its rule file, then run rulesmith audit' });
+    }
+    for (const x of b.check) {
+        const dom = x.match(/^domain (\S+) (has no status|is marked covered)/);
+        if (dom)
+            out.push({ owner: 'agent', kind: 'domain', id: dom[1], message: x, files: x.includes('.md') ? [`${RULES_DIR}/${dom[1]}.md`] : [], locations: [], fix: `write ${RULES_DIR}/${dom[1]}.md, then rulesmith domain ${dom[1]} --status covered; or --status not-applicable --reason "<signal>"` });
+    }
+    for (const x of b.human) {
+        const q = x.match(/^question (Q\d+)/);
+        const dom = x.match(/^domain (\S+) is unknown-blocking/);
+        if (q)
+            out.push({ owner: 'owner', kind: 'question', id: q[1], message: x, files: [], locations: [], fix: `the owner answers: rulesmith answer ${q[1]} --answer "<answer>" --by "<owner>"` });
+        else if (dom)
+            out.push({ owner: 'owner', kind: 'domain', id: dom[1], message: x, files: [], locations: [], fix: 'the owner settles what blocks the domain' });
+        else if (x === CHANGED_AFTER_APPROVAL)
+            out.push({ owner: 'owner', kind: 'approval', id: 'changed', message: x, files: [], locations: [], fix: 'the owner runs rulesmith approve --by "<name>" in a terminal' });
+        else
+            out.push({ owner: 'owner', kind: 'confirmation', id: 'commands', message: x, files: [], locations: [], fix: 'the owner runs rulesmith init --confirm in a terminal' });
+    }
+    return out;
+}
 export async function runRules(ctx, sub, pos, a) {
     const { root, cfg, facts, rs, st } = load(ctx);
     if (sub === 'audit') {
@@ -61,13 +87,13 @@ export async function runRules(ctx, sub, pos, a) {
             title: 'rulesmith audit', steps: auditLines(cs),
             result: failed.length ? `${failed.length} check(s) failed. A failed check is a defect to fix, never a point to discuss.` : `All checks pass (${cs.filter((c) => c.status === 'skip').length} skipped; a skip is not a pass).`,
             next: failed.length ? 'fix the listed offenders in the rule files, then run rulesmith audit again' : 'rulesmith status',
-            data: { checks: cs }, exit: failed.length ? EXIT.CHECK_FAILED : EXIT.OK,
+            data: { checks: cs.map((c) => ({ ...c, ...checkData(c) })) }, exit: failed.length ? EXIT.CHECK_FAILED : EXIT.OK,
         };
     }
     if (sub === 'ask') {
         const domains = [...asList(facts['rules.core-domains']), ...asList(facts['rules.optional-domains'])];
         if (!a.domain || !domains.includes(a.domain))
-            throw new RulesmithError('E-USAGE-DOMAIN', `unknown domain "${a.domain ?? ''}"`, `use one of: ${domains.join(', ')}`, EXIT.USAGE);
+            throw new RulesmithError('E-USAGE-DOMAIN', a.domain ? `unknown domain "${a.domain}"` : 'a domain name is required (--domain <name>)', `use one of: ${domains.join(', ')}`, EXIT.USAGE);
         if (!a.text?.trim())
             throw new RulesmithError('E-USAGE-TEXT', 'a question needs text', 'rulesmith ask --domain <d> --text "<question>"', EXIT.USAGE);
         st.counters.question += 1;
@@ -123,7 +149,7 @@ export async function runRules(ctx, sub, pos, a) {
         const all = [...core, ...asList(facts['rules.optional-domains'])];
         const statuses = asList(facts['rules.domain-statuses']);
         if (!d || !all.includes(d))
-            throw new RulesmithError('E-USAGE-DOMAIN', `unknown domain "${d ?? ''}"`, `use one of: ${all.join(', ')}`, EXIT.USAGE);
+            throw new RulesmithError('E-USAGE-DOMAIN', d ? `unknown domain "${d}"` : 'a domain name is required', `use one of: ${all.join(', ')}`, EXIT.USAGE);
         if (!a.status || !statuses.includes(a.status))
             throw new RulesmithError('E-USAGE-STATUS', `status must be one of: ${statuses.join(', ')}`, `rulesmith domain ${d} --status covered`, EXIT.USAGE);
         if (a.status === 'not-applicable' && core.includes(d))
@@ -182,7 +208,7 @@ export async function runRules(ctx, sub, pos, a) {
                 : exit === EXIT.HUMAN_DECISION
                     ? (openQuestions ? 'rulesmith questions, then put the round to the owner word for word' : `ask the owner: ${b.human[0]}`)
                     : (b.approval === 'approved' ? undefined : 'ask the owner to run `rulesmith approve --by "<name>"` in their own terminal'),
-            data: { approval: b.approval, human: b.human, to_fix: b.check, agent_todo: b.check, owner_todo: b.human, audit: b.checks.map((c) => ({ id: c.id, status: c.status })) }, exit,
+            data: { approval: b.approval, human: b.human, to_fix: b.check, agent_todo: b.check, owner_todo: b.human, audit: b.checks.map((c) => { const d = checkData(c); return c.status === 'fail' ? d : { id: d.id, status: d.status }; }), problems: problemsOf(b, st), files_to_fix: [...new Set(b.checks.filter((c) => c.status === 'fail').flatMap((c) => checkData(c).files))] }, exit,
         };
     }
     if (sub === 'approve') {

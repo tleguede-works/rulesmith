@@ -368,3 +368,24 @@ test('template-coverage refuses a rule file whose template notes were not acknow
   assert.equal(c.status, 'fail');
   assert.ok(c.offenders.some((o: string) => /security\.md: no "notes: security\.md — <what its generator notes changed>" line/.test(o)), c.offenders.join('\n'));
 });
+
+test('status and audit say, for a machine, which file and line carry each problem', async () => {
+  const d = await witness();
+  edit(d, '.rulesmith/rules/security.md', (s) => s + '\nRead `config/ghost.yaml` before any change.\n');
+  const a = await cli(['audit', '--json'], d);
+  const c = a.json.data.checks.find((x: { id: string }) => x.id === 'no-contamination');
+  assert.equal(c.status, 'fail');
+  assert.deepEqual(c.files, ['.rulesmith/rules/security.md']);
+  const hit = c.locations.find((l: { message: string }) => /ghost\.yaml/.test(l.message));
+  assert.equal(hit.file, '.rulesmith/rules/security.md');
+  assert.equal(typeof hit.line, 'number');
+  const s = await cli(['status', '--json'], d);
+  const p = s.json.data.problems.find((x: { id: string }) => x.id === 'no-contamination');
+  assert.equal(p.owner, 'agent');
+  assert.equal(p.kind, 'audit');
+  assert.ok(p.locations.some((l: { file: string; line: number }) => l.file === '.rulesmith/rules/security.md' && l.line > 0));
+  assert.ok(s.json.data.files_to_fix.includes('.rulesmith/rules/security.md'));
+  const dr = await cli(['doctor', '--json'], d);
+  assert.ok(Array.isArray(dr.json.data.items) && dr.json.data.items.every((i: { status: string }) => ['pass', 'warn', 'fail'].includes(i.status)));
+  assert.ok(dr.json.data.audit_failures.some((f: { id: string; files: string[] }) => f.id === 'no-contamination' && f.files.includes('.rulesmith/rules/security.md')));
+});

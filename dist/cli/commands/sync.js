@@ -37,15 +37,19 @@ export function runSync(ctx, args) {
             data: { drift }, exit: drift.length ? EXIT.CHECK_FAILED : EXIT.OK,
         };
     }
+    const changed = [];
     for (const w of writes) {
         const p = path.join(root, w.path);
+        if (fs.existsSync(p) && readText(p) === w.content)
+            continue;
         fs.mkdirSync(path.dirname(p), { recursive: true });
         fs.writeFileSync(p, w.content, 'utf8');
+        changed.push(w.path);
     }
     recordCliPath(root, ctx.cliPath);
     // The skill next to the project, so the agent finds it, and through .rulesmith/local/cli the CLI, without searching.
     const skills = targets.map((t) => { installSkill(ctx.kitRoot, projectSkillDir(root, t), true); return toPosix(path.relative(root, projectSkillDir(root, t))); });
-    const notes = [`${writes.length} generated file(s) written`, 'CLI path recorded (.rulesmith/local/cli)', `rulesmith skill copied to ${skills.join(', ')} (ignored by Git)`];
+    const notes = [(changed.length ? `${changed.length} of ${writes.length} generated file(s) written` : `${writes.length} generated file(s) already current`), 'CLI path recorded (.rulesmith/local/cli)', `rulesmith skill copied to ${skills.join(', ')} (ignored by Git)`];
     if (targets.includes('opencode'))
         notes.push(wireOpenCode(root));
     if (targets.includes('claude-code')) {

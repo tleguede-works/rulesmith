@@ -2,6 +2,12 @@
 
 ## 0.2.1
 
+- `--json` says where a problem is: `status` returns `problems` (owner, kind, id, files, locations with file and line,
+  fix) and `files_to_fix`; `audit` and `check` locate every offender; `doctor` returns `items` and `audit_failures`.
+- Second end-to-end test: a UTF-8 byte order mark on standard input (Windows PowerShell 5.1) no longer makes the guard
+  allow everything or `review submit` fail; `--tool claude` is accepted; `verify --review ""` is refused;
+  `domain` without a name says so; `sync` says when nothing changed; the help says fifteen checks; the README states the
+  limits of the waiver file and of a structural audit, and the postinstall's reach into the real home.
 - `init` and `sync` copy the rulesmith skill into the project (`.opencode/skills/rulesmith`,
   `.claude/skills/rulesmith`), with a `.gitignore` that keeps the copy out of Git; `doctor` warns when it is missing
   or differs. The skill runs the CLI from `.rulesmith/local/cli` when `rulesmith` is not on PATH.

@@ -10,6 +10,7 @@ import { git, gitVersion, gitDir, isRepo } from "../core/git.js";
 import { HOOKS, isRulesmithShim, shimIntact } from "../core/hooks.js";
 import { configPath, statePath, cliPathFile } from "../core/paths.js";
 import { readText } from "../core/fsx.js";
+import { checkData } from "../core/rules-audit.js";
 import { projectRoot } from "./common.js";
 import { runSync } from "./sync.js";
 import { skillDrift, skillHome, projectSkillDir } from "./setup.js";
@@ -23,6 +24,7 @@ export function runDoctor(ctx, args = {}) {
     const root = projectRoot(ctx);
     const steps = [];
     let failures = 0;
+    let auditFailures = [];
     let warnings = 0;
     const pass = (text) => { steps.push(`PASS  ${text}`); };
     const warn = (text) => { steps.push(`WARN  ${text}`); warnings++; };
@@ -66,6 +68,7 @@ export function runDoctor(ctx, args = {}) {
         const facts = loadFacts(ctx.kitRoot);
         const rs = loadRuleSet(root, cfg, facts, readRulesState(root).domains);
         const failed = audit(rs).filter((c) => c.status === 'fail');
+        auditFailures = failed.map(checkData);
         check(!failed.length, `the audit passes (${rs.ruleFiles.size} rule files, ${rs.gates.length} gates)`, `the audit fails: ${failed.map((c) => c.id).join(', ')}`);
         const lock = readLock(root);
         if (lock)
@@ -137,7 +140,18 @@ export function runDoctor(ctx, args = {}) {
     return {
         title: 'rulesmith doctor', steps, result,
         next: failures ? 'fix the items marked FAIL' : warnings ? 'review the warnings' : 'git commit (the gate runs on the staged diff)',
-        data: { broken: failures, warnings },
+        data: {
+            broken: failures, warnings,
+            // One object per line, for a machine: its status, the text, the files it names and the command or action that fixes it.
+            items: steps.map((s) => {
+                const status = s.slice(0, 4).toLowerCase();
+                const message = s.slice(6);
+                const fix = message.match(/(?::|;)\s*((?:run |the owner runs )[^()]*?)\s*$/)?.[1] ?? null;
+                const files = [...new Set([...message.matchAll(/(?:^|[\s(])((?:\.[\w-]+\/|[\w-]+\/)*[\w.-]+\.(?:md|json|ya?ml|mjs|ts))(?=[\s),:]|$)/g)].map((m) => m[1]))];
+                return { status, message, files, fix };
+            }),
+            audit_failures: auditFailures,
+        },
         exit: failures || (args.strict && warnings) ? EXIT.CHECK_FAILED : EXIT.OK,
     };
 }

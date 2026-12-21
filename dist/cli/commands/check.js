@@ -1,7 +1,7 @@
 import { RulesmithError, EXIT } from "../core/output.js";
 import { readConfig, gateExceptions } from "../core/config.js";
 import { loadFacts } from "../core/facts.js";
-import { audit, loadRuleSet } from "../core/rules-audit.js";
+import { audit, loadRuleSet, checkData } from "../core/rules-audit.js";
 import { readRulesState } from "../core/rules-state.js";
 import { rulesStanding } from "../core/rules-gate.js";
 import { indexTree, headCommit, git } from "../core/git.js";
@@ -29,7 +29,7 @@ export function runCheck(ctx, args) {
             steps: failed.map((c) => `FAIL  ${c.id} — ${c.detail}`),
             result: `the rule set fails its own audit (${failed.map((c) => c.id).join(', ')}): the gate cannot run on rules that do not hold`,
             next: 'fix the rule files, then run rulesmith audit',
-            data: { audit: failed.map((c) => ({ id: c.id, offenders: c.offenders })) },
+            data: { audit: failed.map((c) => ({ ...checkData(c), offenders: c.offenders })) },
             exit: EXIT.CHECK_FAILED,
         };
     }

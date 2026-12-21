@@ -34,6 +34,8 @@ const OPTIONS = {
 type Values = ReturnType<typeof parseArgs<{ options: typeof OPTIONS; allowPositionals: true }>>['values'];
 
 async function dispatch(ctx: Ctx, cmd: string, pos: string[], v: Values): Promise<Result> {
+  if (v.tool === 'claude') v = { ...v, tool: 'claude-code' };
+  if (cmd === 'verify' && v.review !== undefined && !v.review.trim()) throw new RulesmithError('E-USAGE-REVIEW', '--review needs a command', 'rulesmith verify --base origin/main --review "<reviewer command>"', EXIT.USAGE);
   switch (cmd) {
     case 'init': return runInit(ctx, { profile: v.profile, language: v.language, name: v.name, tool: v.tool, confirm: v.confirm, build: v.build, lint: v.lint, typecheck: v.typecheck, test: v.test, noInput: v['no-input'] });
     case 'map': return runMap(ctx, { check: v.check });

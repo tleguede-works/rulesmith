@@ -46,3 +46,10 @@ test('Claude Code file tools are judged too: a control file is refused, a rule f
   assert.equal(await claude('NotebookEdit', { notebook_path: `${d}/.rulesmith/config.yaml`, new_source: 'x' }), 'deny');
   assert.equal(await claude('Write', { file_path: `${d}/.rulesmith/rules/testing.md`, content: '# Testing' }), 'allow');
 });
+
+test('a byte order mark on standard input (Windows PowerShell 5.1) does not blind the guard', async () => {
+  const d = await project();
+  const r = await cli(['guard'], d, undefined, '\uFEFF' + JSON.stringify({ tool_name: 'Write', tool_input: { file_path: `${d}/.rulesmith/project/rules.lock`, content: 'x' }, cwd: d }));
+  assert.equal(r.code, 0, r.out + r.err);
+  assert.equal(JSON.parse(r.out).hookSpecificOutput.permissionDecision, 'deny');
+});
