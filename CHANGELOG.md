@@ -2,6 +2,8 @@
 
 ## 0.2.1
 
+- README rewritten: what Rulesmith is for and why it exists, what a rule set contains, how to contribute.
+- The publish workflow can also publish a release tag to the public npm registry, by hand, with provenance.
 - Four optional domains, each with generator notes, detection signals and a stack-detection row:
   `messaging-and-jobs` (at-least-once delivery, transactional outbox, idempotent consumers, dead letters),
   `delivery-and-infrastructure` (locked workflow dependencies, read-only token, OIDC, non-root pinned images,

@@ -11,6 +11,11 @@ on:
     branches: [main]
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      npmjs:
+        description: 'Also publish the tagged version to the public npm registry (needs the NPM_TOKEN secret and the @tleguede-works scope on npmjs.com)'
+        type: boolean
+        default: false
 
 jobs:
   package:
@@ -58,3 +63,25 @@ jobs:
         run: npm publish --tag "${{ steps.version.outputs.tag }}" --ignore-scripts
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # The public registry, run by hand on a release tag once the scope exists on npmjs.com.
+  npmjs:
+    if: github.event_name == 'workflow_dispatch' && inputs.npmjs && github.ref_type == 'tag'
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+      - run: npm ci
+      - run: npm test
+      - name: Point the package at the public registry
+        run: npm pkg set publishConfig.registry=https://registry.npmjs.org
+      - run: npm publish --access public --provenance --ignore-scripts
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

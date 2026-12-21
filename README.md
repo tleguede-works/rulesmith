@@ -1,13 +1,58 @@
 # Rulesmith
 
-Project rule sets for coding agents: generate them from evidence, prove them with a
-command, and block a commit until the change respects them.
+**Your coding agent writes code fast. Rulesmith makes it write code your way, and stops the
+commit when it doesn't.**
 
-A rule set is `AGENTS.md` (commands, definition of done, escalation, an index) plus one
-file per domain under `.rulesmith/rules/`. Rulesmith ships the skill that writes it, the
-CLI that audits it, and a read-only reviewer that reads the staged diff against it.
+Rulesmith writes a rule set for your project from what is actually in the repository, proves
+every rule with a command, and puts a gate in front of each commit: a deterministic check
+plus a read-only reviewer that has to cite the rule it applies. It works with Claude Code and
+OpenCode.
 
-## Three layers
+```sh
+npm i -g @tleguede-works/rulesmith   # see Install for the registry
+rulesmith init                        # then ask your agent to run the rulesmith skill
+```
+
+## Why it exists
+
+AI agents code fast, and they code in every direction at once. A different model, or the same
+model on a different day, gives a different style, a new helper next to the one that already
+exists, a test that checks nothing. The noise grows with every session.
+
+The obvious fix is a rules file, and that is where this project started. The first version was
+a skill, *Project Rule Architect*, on skills.sh. Then came *Forge Rules*, then Rulesmith. Each
+version taught one lesson:
+
+- **Rules are hard to write.** The first ones read like a journal: long, true, and impossible
+  to check. Asking an AI to "write the rules as a developer with ten years of experience" gave
+  rules that sounded right and changed every time you asked. So Rulesmith writes rules from
+  templates checked against current standards (WCAG 2.2, OWASP, the GDPR, the framework's own
+  docs), fills them from your code, and audits the result: a rule without a command, a
+  threshold or a ban is cut.
+- **A guide is not enough.** An agent reads the rules, then forgets them under pressure. So
+  there is a second layer: a code review that blocks the commit until the change respects the
+  rules, and a CI check that catches a commit that skipped it.
+
+Rulesmith is young and opinionated. If it gets a rule wrong for your stack, or misses one, an
+issue or a pull request is the fastest way to fix it for every project that uses it next.
+
+## What you get
+
+A rule set is `AGENTS.md` (commands, definition of done, escalation, an index) plus one file
+per domain under `.rulesmith/rules/`: architecture, coding standards, security, testing,
+quality gates, and the optional domains your project needs (accessibility, i18n, API design,
+observability, database migrations, messaging and jobs, delivery and infrastructure, personal
+data, AI features, and more), with an overlay for your framework (React, Next.js, Angular,
+NestJS, Spring, Flutter, Expo).
+
+Rulesmith ships three things:
+
+- **The skill** that writes the rule set with your agent, asking you only what the code cannot
+  answer.
+- **The CLI** that audits it (15 checks) and runs the gate.
+- **The reviewer**, a read-only subagent that reads the staged diff against the rules.
+
+## How it works: three layers
 
 | Layer | Runs | Enforces |
 |---|---|---|
@@ -73,7 +118,7 @@ The approval signature (above) is what the owner vouches for.
 /plugin install rulesmith@rulesmith
 ```
 
-**Terminal / CI (GitHub Packages, authenticated)**
+**Terminal / CI (GitHub Packages today)**
 
 ```
 npm config set @tleguede-works:registry https://npm.pkg.github.com
@@ -86,10 +131,12 @@ rulesmith setup           # done by the global install; run it again after an up
 `~/.claude/skills/rulesmith`, where both tools find it in every project: an agent asked to
 "set up rulesmith" in an empty folder loads it instead of searching the npm install. A global
 install runs it for you (set `RULESMITH_SKIP_SETUP=1` to skip); `rulesmith doctor` warns
-when the copy is missing or older than the CLI.
+when the copy is missing or differs from the CLI's.
 
 GitHub Packages requires a token even for a public package. If you would rather not use one,
-the Claude Code plugin below needs no npm at all; the plugin ships the same CLI in `dist/`.
+the Claude Code plugin above needs no npm at all; the plugin ships the same CLI in `dist/`.
+The package moves to the public npm registry soon; then `npm i -g @tleguede-works/rulesmith`
+works with no registry setting and no token.
 
 **OpenCode**
 
@@ -103,7 +150,8 @@ V1 permission keys, which OpenCode 2 still translates.
 ## Quickstart
 
 ```
-rulesmith init            # detect the stack and the commands, install the hooks
+rulesmith init            # detect the stack and the commands, write the tool files
+rulesmith init --confirm  # owner, in a terminal: confirm the commands, install the hooks
 # then ask the agent to run the rulesmith skill
 rulesmith audit           # 15 checks, a failure is a defect to fix
 rulesmith status          # domains, questions, approval standing
@@ -167,6 +215,21 @@ terminal.
   a push and a write to a control file. The Git hooks and the CI do not depend on it.
 - A rule with no command, threshold or ban is prose. The audit cuts prose first; the
   `gates:` block is what makes a rule executable.
+
+## Contributing
+
+Bug reports, wrong rules and missing stacks are the most useful contributions.
+
+- **A rule is wrong or outdated**: open an issue with the template file, the section and the
+  source that says otherwise. Templates live in `skills/rulesmith/templates/`; each one starts
+  with generator notes that list the standards it was checked against.
+- **A stack is missing**: an overlay is one file under `templates/tech/`, plus a detection row
+  in `skills/rulesmith/references/stack-detection.md`.
+- **Code**: `npm test` runs the suite (Node 22+, no build needed), `npm run typecheck` the
+  types. A faithful copy of every template must pass the audit, so a template change is tested
+  like code.
+
+Feedback from a real project, even "this rule got in my way", helps more than anything else.
 
 ## License
 
