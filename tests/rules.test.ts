@@ -5,6 +5,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { cli, readyProject, makeProject, yes, no, edit } from './helpers.ts';
 import { read, put, witness, ready, SECURITY } from './rules-fixture.ts';
+import { readConfig, writeConfig } from '../cli/core/config.ts';
+
+/** Add to the project's exceptions block without replacing what the fixture put there. */
+const addExceptions = (d: string, more: Record<string, unknown[]>): void => {
+  const cfg = readConfig(d);
+  cfg.exceptions = { ...(cfg.exceptions ?? {}), ...more } as typeof cfg.exceptions;
+  writeConfig(d, cfg);
+};
 
 const status = async (d: string, id: string) => (await cli(['audit', '--json'], d)).json.data.checks.find((c: any) => c.id === id);
 
@@ -57,10 +65,10 @@ const mutations: [string, string, (d: string) => void][] = [
   ['gates-resolve', 'two gates share an id', (d) => moreGates(d, gateYaml(['  - id: no-any', '    rule: quality-gates.md §Limits', '    on: "src/**/*.ts"', '    forbid: x']))],
   ['gates-resolve', 'a forbid regex does not compile', (d) => moreGates(d, gateYaml(['  - id: g2', '    rule: quality-gates.md §Limits', '    on: "src/**/*.ts"', "    forbid: '['"]))],
   ['gates-resolve', 'a gate names two kinds', (d) => moreGates(d, gateYaml(['  - id: g3', '    rule: quality-gates.md §Limits', '    on: "src/**/*.ts"', '    forbid: x', '    max-lines: 10']))],
-  ['exceptions', 'a broad review exception', (d) => edit(d, '.rulesmith/config.yaml', (s) => `${s.trimEnd()}\nexceptions:\n  review:\n    - path: "**/*"\n      reason: "all"\n`)],
+  ['exceptions', 'a broad review exception', (d) => addExceptions(d, { review: [{ path: '**/*', reason: 'all' }] })],
   ['exceptions', 'a gate exclusion without a reason', (d) => moreGates(d, gateYaml(['  - id: g4', '    rule: quality-gates.md §Limits', '    on: "src/**/*.ts"', '    forbid: x', '    exclude: ["src/app.ts"]']))],
-  ['exceptions', 'an unknown gate exception', (d) => edit(d, '.rulesmith/config.yaml', (s) => `${s.trimEnd()}\nexceptions:\n  gates:\n    - gate: ghost\n      path: "src/app.ts"\n      reason: "nope"\n`)],
-  ['exceptions', 'a control path', (d) => edit(d, '.rulesmith/config.yaml', (s) => `${s.trimEnd()}\nexceptions:\n  review:\n    - path: ".opencode/agents/**"\n      reason: "reviewer itself"\n`)],
+  ['exceptions', 'an unknown gate exception', (d) => addExceptions(d, { gates: [{ gate: 'ghost', path: 'src/app.ts', reason: 'nope' }] })],
+  ['exceptions', 'a control path', (d) => addExceptions(d, { review: [{ path: '.opencode/agents/**', reason: 'reviewer itself' }] })],
 ];
 for (const [check, name, mutate] of mutations) {
   test(`${check} fails on: ${name}`, async () => {
@@ -270,7 +278,7 @@ test('approve shows the owner every template section left out, with its reason, 
   const r = await cli(['approve', '--by', 'Owner'], d, { interactive: true, confirm: async (q: string) => { asked = q; return true; } });
   assert.equal(r.code, 0, r.out + r.err);
   assert.match(asked, /Template sections left out \(\.rulesmith\/project\/rules-report\.md\):/);
-  assert.match(asked, /architecture\.md §Folder Layout — not part of this test fixture/);
+  assert.match(asked, /architecture\.md §Folder Layout — this test fixture has no folder layout to describe/);
   assert.match(asked, /… and \d+ more/);
   assert.match(asked, /template section\(s\) left out\)\?/);
 });
@@ -388,4 +396,34 @@ test('status and audit say, for a machine, which file and line carry each proble
   const dr = await cli(['doctor', '--json'], d);
   assert.ok(Array.isArray(dr.json.data.items) && dr.json.data.items.every((i: { status: string }) => ['pass', 'warn', 'fail'].includes(i.status)));
   assert.ok(dr.json.data.audit_failures.some((f: { id: string; files: string[] }) => f.id === 'no-contamination' && f.files.includes('.rulesmith/rules/security.md')));
+});
+
+test('bulk omission is refused: a shared reason, a thin reason, and most of a template left out', async () => {
+  const d = await witness();
+  // A script that writes one-line files and omits everything with the same boilerplate reason.
+  const lines = fs.readFileSync(path.join(d, '.rulesmith/project/rules-report.md'), 'utf8').split('\n');
+  let first = true;
+  const bulk = lines.map((l) => { if (!/^- omitted: security\.md/.test(l)) return l; const t = first ? ' — n/a' : ' — not needed here'; first = false; return l.replace(/ — .*$/, t); }).join('\n');
+  fs.writeFileSync(path.join(d, '.rulesmith/project/rules-report.md'), bulk);
+  const r = await cli(['audit', '--json'], d);
+  const c = r.json.data.checks.find((x: { id: string }) => x.id === 'template-coverage');
+  assert.equal(c.status, 'fail');
+  assert.ok(c.offenders.some((o: string) => /security\.md: the same reason "not needed here" is given for \d+ omitted sections/.test(o)), c.offenders.join('\n'));
+  assert.ok(c.offenders.some((o: string) => /fewer than 3 words/.test(o)), c.offenders.join('\n'));
+});
+
+test('a file that omits most of its template needs an approved exception with a reason', async () => {
+  const d = await witness();
+  const cfg = readConfig(d);
+  cfg.exceptions = { ...(cfg.exceptions ?? {}), omissions: [] };
+  writeConfig(d, cfg);
+  let c = (await cli(['audit', '--json'], d)).json.data.checks.find((x: { id: string }) => x.id === 'template-coverage');
+  assert.equal(c.status, 'fail');
+  assert.ok(c.offenders.some((o: string) => /omits \d+ of \d+ template sections \(ceiling 50%\)/.test(o)), c.offenders.join('\n'));
+  addExceptions(d, { omissions: [{ file: 'security.md', reason: 'a stand-in file' }, { file: 'quality-gates.md', reason: 'a stand-in file' }, ...(readConfig(d).exceptions?.omissions ?? [])] });
+  c = (await cli(['audit', '--json'], d)).json.data.checks.find((x: { id: string }) => x.id === 'template-coverage');
+  assert.ok(!c.offenders.some((o: string) => /ceiling 50%/.test(o)), c.offenders.join('\n'));
+  // The exception is part of the approval: it lists in rulesmith exceptions.
+  const e = await cli(['exceptions', '--json'], d);
+  assert.ok(e.json.data.rows.some((x: { kind: string; path: string }) => x.kind === 'OMISSION' && x.path === 'security.md'));
 });

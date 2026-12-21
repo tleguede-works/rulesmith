@@ -224,6 +224,8 @@ gives `items` (status, message, files, fix) and `audit_failures`.
 - The approval is a file: `rules.lock`, `rules-waiver.json` and `confirmed: true` in the config
   are all accepted when an agent with a terminal writes them by hand. The Claude Code guard
   refuses its writes to them, and `verify --signers` is what binds the approval to the owner.
+- A rule file may omit at most half of its template's sections, each with its own reason; more needs
+  an `exceptions.omissions` entry the owner approves. The cap bounds the damage, it does not read the rules.
 - The audit is structural: it proves the rule files exist, resolve, carry a command or a ban
   and cite real sections, not that their content is true. The reviewer and the owner judge that.
 - The Claude Code guard fails open on edits when the CLI cannot run: it still refuses a commit,

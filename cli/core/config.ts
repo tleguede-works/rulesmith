@@ -19,6 +19,15 @@ export interface ExceptionsConfig {
   review?: (string | ExceptionEntry)[];
   /** Paths a named gate does not apply to. */
   gates?: GateException[];
+  /** Rule files allowed to omit more of their template than the ceiling, each with the reason the owner approves. */
+  omissions?: { file: string; reason?: string }[];
+}
+
+export function omissionExceptions(c: Config): { file: string; reason?: string }[] {
+  return (c.exceptions?.omissions ?? [])
+    .map((e) => ({ file: String(e?.file ?? '').trim(), reason: cleanReason(e?.reason) }))
+    .filter((e) => e.file !== '')
+    .map((e) => ({ file: e.file, ...(e.reason ? { reason: e.reason } : {}) }));
 }
 
 export interface Config {
@@ -68,7 +77,9 @@ const stable = (list: { path: string; gate?: string; reason?: string }[]): typeo
 
 /** The exception block as it enters the approval lock: changing it changes the rule-set standing. */
 export function exceptionsHash(c: Config): string {
-  return sha256(JSON.stringify({ review: stable(reviewExceptions(c)), gates: stable(gateExceptions(c)) }));
+  const omissions = omissionExceptions(c).sort((a, b) => a.file.localeCompare(b.file));
+  // Absent when empty, so a lock approved before this key existed stays valid.
+  return sha256(JSON.stringify({ review: stable(reviewExceptions(c)), gates: stable(gateExceptions(c)), ...(omissions.length ? { omissions } : {}) }));
 }
 
 /** True when a changed path is exempt from the reviewer's per-file read. */

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { cli, yes, edit } from './helpers.ts';
-import { witness, ready, put } from './rules-fixture.ts';
+import { witness, ready, put, appendExceptions } from './rules-fixture.ts';
 
 const APPROVE = ['approve', '--by', 'Owner'];
 
@@ -103,7 +103,7 @@ test('check --range runs the gates over a branch and needs no review record', as
 test('a gate exclude and a config exception skip only the named gate, and are reported', async () => {
   const d = await gated();
   edit(d, '.rulesmith/rules/quality-gates.md', (s) => s.replace("    forbid: ': any'", "    forbid: ': any'\n    exclude:\n      - path: \"src/legacy.ts\"\n        reason: \"generated legacy file\""));
-  edit(d, '.rulesmith/config.yaml', (s) => `${s.trimEnd()}\nexceptions:\n  gates:\n    - gate: no-any\n      path: \"src/legacy.ts\"\n      reason: \"generated legacy file\"\n`);
+  appendExceptions(d, `exceptions:\n  gates:\n    - gate: no-any\n      path: "src/legacy.ts"\n      reason: "generated legacy file"\n`);
   assert.equal((await cli(APPROVE, d, yes)).code, 0);
   const { execFileSync } = await import('node:child_process');
   put(d, 'src/legacy.ts', 'export const y: any = 1;\n');

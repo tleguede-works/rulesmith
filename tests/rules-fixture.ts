@@ -4,6 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { cli, readyProject, edit } from './helpers.ts';
 import { templateSections } from '../cli/core/rules-audit.ts';
+import { readConfig, writeConfig } from '../cli/core/config.ts';
+import { parseYaml } from '../cli/core/yaml.ts';
 
 const TEMPLATES = path.join(import.meta.dirname, '..', 'skills', 'rulesmith', 'templates');
 
@@ -12,12 +14,18 @@ const TEMPLATES = path.join(import.meta.dirname, '..', 'skills', 'rulesmith', 't
 export function recordOmissions(d: string): void {
   const dir = path.join(d, '.rulesmith', 'rules');
   const lines = ['# Rules report', ''];
+  const exempt: { file: string; reason: string }[] = [];
   for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.md')).sort()) {
     const tpl = ['core', 'domain'].map((t) => path.join(TEMPLATES, t, f)).find((x) => fs.existsSync(x));
     if (!tpl) continue;
     lines.push(`- notes: ${f} — read; the fixture keeps only the sections a test needs`);
-    for (const sec of templateSections(fs.readFileSync(tpl, 'utf8'))) if (!sec.conditional) lines.push(`- omitted: ${f} §${sec.title} — not part of this test fixture`);
+    for (const sec of templateSections(fs.readFileSync(tpl, 'utf8'))) if (!sec.conditional) lines.push(`- omitted: ${f} §${sec.title} — this test fixture has no ${sec.title.toLowerCase()} to describe`);
+    exempt.push({ file: f, reason: 'a test fixture that keeps only the sections its tests read' });
   }
+  // The fixture keeps few sections of each template: the owner approves that per file, as a real project would.
+  const cfg = readConfig(d);
+  cfg.exceptions = { ...(cfg.exceptions ?? {}), omissions: exempt };
+  writeConfig(d, cfg);
   lines.push('- notes: entry-file.md — read; the fixture entry file is a minimal index');
   put(d, '.rulesmith/project/rules-report.md', lines.join('\n') + '\n');
 }
@@ -105,4 +113,12 @@ export async function ready(d: string): Promise<void> {
   }
   recordOmissions(d);
   for (const o of optional.filter((x) => x !== 'testing')) await cli(['domain', o, '--status', 'not-applicable', '--reason', 'no signal in the code'], d);
+}
+
+/** Append an `exceptions:` YAML block to the config, merged with the exceptions the fixture already holds. */
+export function appendExceptions(d: string, block: string): void {
+  const cfg = readConfig(d);
+  const more = parseYaml(block) as { exceptions?: Record<string, unknown[]> };
+  cfg.exceptions = { ...(cfg.exceptions ?? {}), ...(more.exceptions ?? {}) } as typeof cfg.exceptions;
+  writeConfig(d, cfg);
 }

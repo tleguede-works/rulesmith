@@ -17,16 +17,15 @@ Le document sert aussi de grille pour auditer d'autres projets : chaque ligne do
 
 ## Résumé
 
-L'audit initial concluait qu'un agent pressé pouvait produire un jeu de règles vide, le faire passer pour approuvé et le faire valider par la CI. **Ce chemin est fermé pour les fichiers vides, les domaines « covered » sans fichier, la CI sur une base absente ou un clone superficiel, et le diff masqué.** Il reste ouvert par trois portes :
+L'audit initial concluait qu'un agent pressé pouvait produire un jeu de règles vide, le faire passer pour approuvé et le faire valider par la CI. **Ce chemin est fermé pour les fichiers vides, les domaines « covered » sans fichier, la CI sur une base absente ou un clone superficiel, et le diff masqué.** Il reste ouvert par deux portes (l'omission en masse, la troisième, est fermée le 2026-12-21, voir N1) :
 
-1. **L'omission en masse** : un script écrit un fichier d'une ligne par domaine, déclare chaque section omise « not needed here », et `audit` répond 15/15. `approve` affiche les 166 omissions au propriétaire, sans les bloquer.
-2. **La décision humaine** reste un fichier (`rules.lock`, `rules-waiver.json`, `confirmed: true`) qu'un agent qui a un terminal peut écrire. Seule la signature (`verify --signers`) la lie au propriétaire.
-3. **Le guard local** est une aide : il laisse passer de nombreuses formes de `git commit --no-verify`. La CI est la seule barrière qui compte.
+1. **La décision humaine** reste un fichier (`rules.lock`, `rules-waiver.json`, `confirmed: true`) qu'un agent qui a un terminal peut écrire. Seule la signature (`verify --signers`) la lie au propriétaire.
+2. **Le guard local** est une aide : il laisse passer de nombreuses formes de `git commit --no-verify`. La CI est la seule barrière qui compte.
 
 | Périmètre | Constats | Corrigés | Partiels | Limite documentée | Ouverts |
 |---|---|---|---|---|---|
 | Cas OpenCode (cause racine) | 3 | 3 | 0 | 0 | 0 |
-| Génération des règles (G1 à G13) | 13 | 3 | 4 | 2 | 4 |
+| Génération des règles (G1 à G13) | 13 | 4 | 3 | 2 | 4 |
 | Gate de commit et CI (C1 à C15) | 15 | 5 | 2 | 1 | 7 |
 | Procédure du skill | 5 | 4 | 1 | 0 | 0 |
 | SKILL.md contre le skill d'origine | 10 | 10 | 0 | 0 | 0 |
@@ -68,7 +67,7 @@ Bug connexe corrigé le 2026-12-18 : en init OpenCode seul, `doctor` ne se plaig
 
 | ID | Statut | Constat | Ce qu'il en reste |
 |---|---|---|---|
-| G1 | PARTIEL | Fichiers de 0 octet acceptés | Fermé : 0 octet, titre seul, section vide échouent (`template-coverage`). **Ouvert : l'omission en masse** (voir N1). |
+| G1 | CORRIGÉ | Fichiers de 0 octet acceptés | 0 octet, titre seul, section vide échouent (`template-coverage`) ; l'omission en masse est bornée (N1). Reste : l'audit ne juge pas le contenu d'une section remplie. |
 | G2 | LIMITE DOCUMENTÉE | Faux TTY (`node --import`) passe `approve`, `init --confirm`, `waive`, `baseline --update` | Reproduit sous Windows ; README « Limits ». Seul `verify --signers` lie l'approbation au propriétaire. |
 | G3 | LIMITE DOCUMENTÉE | `rules.lock`, `confirmed`, décisions, waiver s'écrivent à la main | README « Limits » (ajouté le 2026-12-21). Le guard Claude Code refuse ces écritures ; `--signers` est la barrière. |
 | G4 | PARTIEL | `answer --by Owner` sans humain | Chaque réponse est marquée « relayed by an agent », listée à `approve`, et `via` figure dans `D-NNN.md`. `answers: human` (config) exige un terminal mais reste opt-in. L'agent peut encore se répondre à lui-même. |
@@ -120,7 +119,7 @@ Ce qui tient : `commit -a` et `commit <pathspec>` passent par la gate ; une sect
 
 | ID | Gravité | Constat |
 |---|---|---|
-| N1 | Haute | **Omission en masse.** Un script écrit 7 fichiers d'une ligne, ajoute `omitted: x.md § <chaque section> — not needed here` pour tout le template, une ligne `notes:` par fichier et un index : `audit` répond 15/15 (« All checks pass ») et `status` « ready for approval ». `approve` liste les 166 omissions, sans bloquer. Piste : plafonner le nombre de sections omises par fichier, ou exiger une raison propre à chaque omission. |
+| N1 | Haute | **Omission en masse : CORRIGÉ le 2026-12-21.** Un script écrivait 7 fichiers d'une ligne, `omitted: x.md § <chaque section> — not needed here` pour tout le template, et `audit` répondait 15/15. Désormais `template-coverage` refuse une raison de moins de trois mots, la même raison sur plus de deux sections d'un fichier, et un fichier qui omet plus de la moitié des sections requises de son template, sauf entrée `exceptions.omissions` (fichier et raison) approuvée par le propriétaire et incluse dans le hash de l'approbation. Reste : un fichier peut garder ses sections avec une ligne creuse sous chaque titre ; seuls le relecteur et le propriétaire jugent le fond. |
 | N2 | Moyenne | `waive` et `status`/`check` se contredisent (voir G13). |
 | N3 | Moyenne | Les chemins d'état du guard sont sensibles à la casse : `.RULESMITH/project/rules.lock` passe sous Windows et macOS. |
 | N4 | Moyenne | `.rulesmith/rules/` est écrivable par le guard et seul `rules.lock` l'ancre ; sans `--signers`, ce lock se forge. |
@@ -176,14 +175,13 @@ Ajouts depuis : le skill lit les GENERATOR NOTES avant de remplir (une ligne `no
 
 ## Priorités restantes
 
-1. **N1, omission en masse** : borner les omissions déclarées ; c'est le dernier chemin « jeu de règles creux approuvé » que l'audit ne voit pas.
-2. **G5, overlays techno** : exiger l'overlay quand le signal de stack existe.
-3. **G6, étiquettes de source** : retrouver l'extrait cité à la ligne indiquée.
-4. **C10 et C11, guard** : un lecteur PowerShell dédié, la casse, `git -C`, alias et `--config-env`. À traiter comme une aide, pas comme une barrière.
-5. **C14, CI** : générer le workflow `verify` (`fetch-depth: 0`) et le faire vérifier par `doctor`.
-6. **G13/N2, waiver** : un message vrai, et un état cohérent entre `waive`, `status` et `check`.
-7. **G12, profil guest** : dire dans le README et dans `status` que les règles ne sont pas vérifiées en CI.
-8. **Documentation** : un template Diátaxis et MADR ; des overlays pour Python, Go et Rust.
+1. **G5, overlays techno** : exiger l'overlay quand le signal de stack existe.
+2. **G6, étiquettes de source** : retrouver l'extrait cité à la ligne indiquée.
+3. **C10 et C11, guard** : un lecteur PowerShell dédié, la casse, `git -C`, alias et `--config-env`. À traiter comme une aide, pas comme une barrière.
+4. **C14, CI** : générer le workflow `verify` (`fetch-depth: 0`) et le faire vérifier par `doctor`.
+5. **G13/N2, waiver** : un message vrai, et un état cohérent entre `waive`, `status` et `check`.
+6. **G12, profil guest** : dire dans le README et dans `status` que les règles ne sont pas vérifiées en CI.
+7. **Documentation** : un template Diátaxis et MADR ; des overlays pour Python, Go et Rust.
 
 ## Sources et méthode
 

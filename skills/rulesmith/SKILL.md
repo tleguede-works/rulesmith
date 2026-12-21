@@ -108,7 +108,12 @@ For every selected template, `templates/<tier>/<name>.md` becomes
    truly has no use for stays out only with a line in the report:
    `omitted: <file>.md §<Section heading> — <reason>`. The `template-coverage` check
    compares every rule file with its template and refuses a section that vanished
-   without that line, or a heading left with nothing under it.
+   without that line, or a heading left with nothing under it. Each reason says why
+   that section does not apply to this project, in at least three words; the same
+   reason on more than two sections of a file is refused; and a file may omit at most
+   half of its template's required sections. A file that needs more is not a copy of
+   that template: keep the sections, or ask the owner to approve it under
+   `exceptions.omissions` (a file and a reason, part of the approved rule set).
 5. **Merge the overlay into its host file** at the section the overlay names; an overlay
    adds rules, it does not replace the host's.
 6. **Give every ban, threshold and required import a `gates:` entry** in the file that

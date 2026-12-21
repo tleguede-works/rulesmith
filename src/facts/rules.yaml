@@ -7,6 +7,12 @@ entry-max-lines: 150
 # so a faithful copy never fails the audit and the agent is never pushed to cut rules (postmortems Case 1). The entry file
 # stays short: it is the one file every tool loads first.
 file-max-lines: 500
+# A rule file may omit at most this share of its template's required sections; above it the file is a different file.
+# A project that really needs more names the file, with a reason, under exceptions.omissions: the owner approves it.
+max-omitted-share: 0.5
+# An omission's reason is at least this many words, and no reason is written twice in one file beyond this count.
+omission-reason-min-words: 3
+omission-same-reason-max: 2
 questions-per-round: 7
 core-domains: [architecture, workflow, git-workflow, quality-gates, code-review, coding-standards, security]
 optional-domains: [data-and-state, errors-and-loading-states, forms, ui-components, accessibility, testing, dependency-security, performance, i18n, design-system, external-system-contracts, error-codes, api-design, observability, database-migrations, messaging-and-jobs, delivery-and-infrastructure, personal-data, ai-features]

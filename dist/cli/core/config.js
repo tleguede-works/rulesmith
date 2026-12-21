@@ -5,6 +5,12 @@ import { readText, writeAtomic, sha256 } from "./fsx.js";
 import { configPath } from "./paths.js";
 import { globToRegExp } from "./glob.js";
 import { RulesmithError, EXIT } from "./output.js";
+export function omissionExceptions(c) {
+    return (c.exceptions?.omissions ?? [])
+        .map((e) => ({ file: String(e?.file ?? '').trim(), reason: cleanReason(e?.reason) }))
+        .filter((e) => e.file !== '')
+        .map((e) => ({ file: e.file, ...(e.reason ? { reason: e.reason } : {}) }));
+}
 const cleanReason = (reason) => (typeof reason === 'string' && reason.trim() ? reason.trim() : undefined);
 /** Strings and `{ path, reason }` are accepted; blank paths are ignored. */
 export function normalizeExceptionList(list) {
@@ -25,7 +31,9 @@ export function gateExceptions(c) {
 const stable = (list) => [...list].sort((a, b) => a.path.localeCompare(b.path) || (a.gate ?? '').localeCompare(b.gate ?? '') || (a.reason ?? '').localeCompare(b.reason ?? ''));
 /** The exception block as it enters the approval lock: changing it changes the rule-set standing. */
 export function exceptionsHash(c) {
-    return sha256(JSON.stringify({ review: stable(reviewExceptions(c)), gates: stable(gateExceptions(c)) }));
+    const omissions = omissionExceptions(c).sort((a, b) => a.file.localeCompare(b.file));
+    // Absent when empty, so a lock approved before this key existed stays valid.
+    return sha256(JSON.stringify({ review: stable(reviewExceptions(c)), gates: stable(gateExceptions(c)), ...(omissions.length ? { omissions } : {}) }));
 }
 /** True when a changed path is exempt from the reviewer's per-file read. */
 export const reviewExempt = (c, p) => reviewExceptions(c).some((e) => globToRegExp(e.path).test(p));

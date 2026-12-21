@@ -7,7 +7,7 @@ import { projectFiles } from "./mapper.js";
 import { ENTRY_FILE, RULES_DIR, projectDir } from "./paths.js";
 import { decisionsDir } from "./rules-state.js";
 import { parseGates } from "./gates.js";
-import { gateExceptions, normalizeExceptionList } from "./config.js";
+import { gateExceptions, normalizeExceptionList, omissionExceptions } from "./config.js";
 import { globToRegExp } from "./glob.js";
 export { RULES_DIR };
 const FILE_AT_START = /^((?:[\w@.-]+\/)*[\w@.-]+\.[A-Za-z][A-Za-z0-9]*)(?::(\d+))?(?::|\s)\s*(.*)$/s;
@@ -429,6 +429,38 @@ function omissions(report) {
 }
 /** An omission names the whole heading (it may hold a dash itself), then a separator and a reason. */
 const omissionMatcher = (title) => new RegExp(`^${title.split(/\{\{[^}]*\}\}/).map(escapeRe).join('.+?')}\\s+(?:—|–|-|:)\\s+\\S`, 'i');
+/** The reason of an omission line: what follows its separator. */
+const reasonOf = (line) => line.replace(/^.*?\s+(?:—|–|-|:)\s+/, '').trim();
+/**
+ * The omissions a file declares, held to what an omission is for: a section that does not apply to this project, with the
+ * reason it does not. One reason per section, no reason copied over many, and at most a share of the template: a file
+ * that omits most of its template is another file, and the owner decides that in the approved exceptions.
+ */
+function omissionProblems(file, base, requiredCount, lines, r) {
+    if (!lines.length)
+        return [];
+    const out = [];
+    const minWords = Number(r.facts['rules.omission-reason-min-words'] ?? 3);
+    const sameMax = Number(r.facts['rules.omission-same-reason-max'] ?? 2);
+    const maxShare = Number(r.facts['rules.max-omitted-share'] ?? 0.5);
+    const seen = new Map();
+    for (const l of lines) {
+        const reason = reasonOf(l);
+        if (reason.split(/\s+/).filter(Boolean).length < minWords)
+            out.push(`${file}: the omission "${l.slice(0, 60)}" has a reason of fewer than ${minWords} words`);
+        const key = deaccent(reason).toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+        seen.set(key, (seen.get(key) ?? 0) + 1);
+    }
+    for (const [reason, n] of seen)
+        if (n > sameMax)
+            out.push(`${file}: the same reason "${reason.slice(0, 50)}" is given for ${n} omitted sections; each omission states why that section does not apply`);
+    const allowed = omissionExceptions(r.cfg).find((e) => e.file === base || e.file === file);
+    if (requiredCount > 0 && lines.length / requiredCount > maxShare && !allowed)
+        out.push(`${file} omits ${lines.length} of ${requiredCount} template sections (ceiling ${Math.round(maxShare * 100)}%); a file that drops most of its template is another file: keep the sections, or the owner approves the file under exceptions.omissions with a reason`);
+    if (allowed && !allowed.reason)
+        out.push(`exceptions.omissions "${allowed.file}" needs a reason`);
+    return out;
+}
 /**
  * A rule file copied from a template keeps the template's sections. The template is the source (SKILL.md R3): a filled
  * file that dropped a section lost rules, and a section left with a heading and nothing under it reads as covered.
@@ -466,6 +498,7 @@ function templateCoverage(r) {
             offenders.push(`${f}: no "notes: ${base} — <what its generator notes changed>" line in ${REPORT_FILE}; read the template's notes before filling it`);
         const required = templateSections(tplText).filter((s) => !s.conditional);
         const out = omitted.get(base) ?? [];
+        offenders.push(...omissionProblems(f, base, required.length, out, r));
         const isOmitted = (title) => out.some((o) => omissionMatcher(title).test(o));
         skipped += required.filter((s) => isOmitted(s.title)).length;
         if (english) {
@@ -633,7 +666,10 @@ function exceptions(r) {
             if (governed.length > 0 && governed.every((f) => glob.test(f)))
                 offenders.push(`${g.file}:${g.line} gate "${g.id}" exclude "${e.path}" excludes every file the gate governs`);
         }
-    const total = review.length + reviewNew.length + gates.length + r.gates.reduce((n, g) => n + g.exclude.length, 0);
+    for (const e of omissionExceptions(r.cfg))
+        if (!e.reason)
+            offenders.push(`exceptions.omissions "${e.file}" needs a reason`);
+    const total = review.length + reviewNew.length + gates.length + omissionExceptions(r.cfg).length + r.gates.reduce((n, g) => n + g.exclude.length, 0);
     return {
         id: 'exceptions', status: offenders.length ? 'fail' : 'pass',
         detail: offenders.length ? 'an exception is broad, unreasoned, unknown or targets a control path' : total ? `${total} exception(s), all narrow and named` : 'no exception',

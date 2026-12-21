@@ -2,6 +2,10 @@
 
 ## 0.2.1
 
+- Bulk omission closed: `template-coverage` refuses an omission with a reason of fewer than three words, the same
+  reason on more than two sections of a file, and a file that omits more than half of its template's required sections
+  unless the owner approves it under `exceptions.omissions` (file and reason, in the approval hash and in
+  `rulesmith exceptions`).
 - `--json` says where a problem is: `status` returns `problems` (owner, kind, id, files, locations with file and line,
   fix) and `files_to_fix`; `audit` and `check` locate every offender; `doctor` returns `items` and `audit_failures`.
 - Second end-to-end test: a UTF-8 byte order mark on standard input (Windows PowerShell 5.1) no longer makes the guard

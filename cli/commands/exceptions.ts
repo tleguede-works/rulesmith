@@ -1,6 +1,6 @@
 import type { Ctx } from '../core/context.ts';
 import { EXIT, type Result } from '../core/output.ts';
-import { readConfig, exceptionsHash, gateExceptions, normalizeExceptionList } from '../core/config.ts';
+import { readConfig, exceptionsHash, gateExceptions, normalizeExceptionList, omissionExceptions } from '../core/config.ts';
 import { loadFacts } from '../core/facts.ts';
 import { audit, loadRuleSet } from '../core/rules-audit.ts';
 import { readRulesState, readLock, hashRuleSet } from '../core/rules-state.ts';
@@ -8,7 +8,7 @@ import { projectRoot } from './common.ts';
 
 export interface ExceptionsArgs { check?: boolean; strict?: boolean }
 
-interface Row { kind: 'REVIEW' | 'GATE'; gate?: string; path: string; reason?: string; source: string }
+interface Row { kind: 'REVIEW' | 'GATE' | 'OMISSION'; gate?: string; path: string; reason?: string; source: string }
 
 /** `rulesmith exceptions [--check]`: every review and gate exception, its reason, and whether it is approved. */
 export function runExceptions(ctx: Ctx, args: ExceptionsArgs = {}): Result {
@@ -21,6 +21,7 @@ export function runExceptions(ctx: Ctx, args: ExceptionsArgs = {}): Result {
   for (const e of normalizeExceptionList(cfg.review_exempt)) rows.push({ kind: 'REVIEW', path: e.path, ...(e.reason ? { reason: e.reason } : {}), source: 'review_exempt' });
   for (const e of normalizeExceptionList(cfg.exceptions?.review)) rows.push({ kind: 'REVIEW', path: e.path, ...(e.reason ? { reason: e.reason } : {}), source: 'exceptions.review' });
   for (const e of gateExceptions(cfg)) rows.push({ kind: 'GATE', gate: e.gate, path: e.path, ...(e.reason ? { reason: e.reason } : {}), source: 'exceptions.gates' });
+  for (const e of omissionExceptions(cfg)) rows.push({ kind: 'OMISSION', path: e.file, ...(e.reason ? { reason: e.reason } : {}), source: 'exceptions.omissions' });
   for (const g of rs.gates) for (const e of g.exclude) rows.push({ kind: 'GATE', gate: g.id, path: e.path, ...(e.reason ? { reason: e.reason } : {}), source: `${g.file}:${g.line}` });
 
   const lock = readLock(root);
