@@ -1,7 +1,8 @@
 // A small shell reader for the guard. It is not a shell: it splits a command line into simple commands, removes quotes,
 // reads redirections, and extracts nested commands ($(...), backticks, bash -c). Best effort by design: an agent with a shell
 // can always write a command this reader does not understand, which is why the Git hooks and CI do not depend on it.
-export function parseShell(src) {
+/** `ps`: PowerShell reading, where a backslash is a path separator and the backtick is the escape character. */
+export function parseShell(src, ps = false) {
     const out = [];
     let cur = { words: [], redirects: [], nested: [] };
     let word = '';
@@ -54,7 +55,7 @@ export function parseShell(src) {
             i++;
             hasWord = true;
             while (i < src.length && src[i] !== '"') {
-                if (src[i] === '\\' && i + 1 < src.length) {
+                if (src[i] === (ps ? '`' : '\\') && i + 1 < src.length) {
                     word += src[i + 1];
                     i += 2;
                     continue;
@@ -65,7 +66,7 @@ export function parseShell(src) {
                     i = next;
                     continue;
                 }
-                if (src[i] === '`') {
+                if (src[i] === '`' && !ps) {
                     const [inner, next] = backtick(i + 1);
                     cur.nested.push(inner);
                     i = next;
@@ -76,7 +77,15 @@ export function parseShell(src) {
             i++;
             continue;
         }
-        if (c === '\\' && i + 1 < src.length) {
+        if (ps && c === '`' && i + 1 < src.length) {
+            if (src[i + 1] !== '\n') {
+                word += src[i + 1];
+                hasWord = true;
+            }
+            i += 2;
+            continue;
+        }
+        if (!ps && c === '\\' && i + 1 < src.length) {
             if (src[i + 1] !== '\n') {
                 word += src[i + 1];
                 hasWord = true;
@@ -90,7 +99,7 @@ export function parseShell(src) {
             i = next;
             continue;
         }
-        if (c === '`') {
+        if (c === '`' && !ps) {
             const [inner, next] = backtick(i + 1);
             cur.nested.push(inner);
             i = next;
@@ -153,14 +162,14 @@ export function parseShell(src) {
     return out;
 }
 /** Every simple command in a line, nested ones included. */
-export function allCommands(src, depth = 0) {
+export function allCommands(src, depth = 0, ps = false) {
     if (depth > 4)
         return [];
     const flat = [];
-    for (const s of parseShell(src)) {
+    for (const s of parseShell(src, ps)) {
         flat.push(s);
         for (const n of s.nested)
-            flat.push(...allCommands(n, depth + 1));
+            flat.push(...allCommands(n, depth + 1, ps));
     }
     return flat;
 }

@@ -82,6 +82,9 @@ family**, and a lower row can still add a non-conflicting overlay.
 | `@nestjs/common` in dependencies without `@nestjs/core` | `tech/node-nestjs.md` | — |
 | `pom.xml` or `build.gradle` with a Spring Boot parent/plugin | `tech/java-spring.md` | — |
 | `@angular/core` in dependencies, or `angular.json` present | `tech/angular.md` | `tech/typescript-javascript.md` |
+| `pyproject.toml`, `requirements.txt`, `setup.py` or `Pipfile` | `tech/python.md` | — |
+| `go.mod` | `tech/go.md` | — |
+| `Cargo.toml` with a `[package]` or `[workspace]` table | `tech/rust.md` | — |
 | `tsconfig.json`, or `typescript` in dev dependencies | `tech/typescript-javascript.md` | — |
 | `jsconfig.json`, or a `.js`/`.jsx` source tree with no TypeScript | `tech/typescript-javascript.md`, TypeScript rows omitted | — |
 | A JavaScript or TypeScript source tree, no framework row matched | `tech/typescript-javascript.md` | — |
@@ -134,6 +137,15 @@ reported with its reason, so "why is there no forms rule?" has an answer.
 | A test runner is configured, **or** test files exist, **or** the project's manifest has a test script | `domain/testing.md` | "no test runner configured" — emit with the aspirational status block, because that gap is itself a finding |
 | A localisation layer: a locale directory, translation source files, a locale config, or more than one locale in configuration | `domain/i18n.md` | "single-locale project" |
 | A design contract: a design/brand document, a token module, a theme file, or a design-token configuration | `domain/design-system.md` | "no design contract" |
+| The project serves an HTTP API (a server framework in a manifest), or its documents hold an error catalogue (`ERR-…`, a table of error messages) | `domain/error-codes.md` | "no API served and no error catalogue" |
+| The project serves an HTTP API: a server framework in a manifest, route or controller files, or an OpenAPI / AsyncAPI document | `domain/api-design.md` | "no API served" |
+| The project runs as a service, a worker, a consumer or a scheduled job, or already has a logging, tracing or metrics dependency | `domain/observability.md` | "no running service" — e.g. a library or a static site |
+| A migration tool or folder, or an ORM that owns a schema (Flyway, Liquibase, Prisma, Alembic, Django or Rails migrations, Knex, TypeORM, Drizzle Kit, EF Core) | `domain/database-migrations.md` | "no database schema owned by the project" |
+| A broker, job-queue or scheduler client in a manifest (BullMQ, Kafka, RabbitMQ, SQS, Pub/Sub, Celery, Sidekiq, Quartz, `@nestjs/schedule`), or an AsyncAPI document | `domain/messaging-and-jobs.md` | "no work outside the request" |
+| A `Dockerfile` or compose file, CI workflow files, Terraform / OpenTofu / Pulumi / CloudFormation, Kubernetes manifests or a Helm chart | `domain/delivery-and-infrastructure.md` | "no pipeline, container or infrastructure in the repository" |
+| The project stores or processes data about people: user or customer entities, email / phone / address fields, an auth system, an analytics library | `domain/personal-data.md` | "no personal data" |
+| A model provider SDK, an LLM framework or a vector store client in a manifest | `domain/ai-features.md` | "the product calls no language model" |
+| A `docs/` folder, a documentation generator (MkDocs, Sphinx, Docusaurus, VitePress, Starlight, mdBook, TypeDoc), a README with more than a title, or a decision-record folder | `domain/documentation.md` | "no documentation beyond a README" — the README rules still apply |
 | The project calls an external system whose documentation doesn't fully specify its behaviour: a third-party API, a legacy backend, a payment or auth provider, a vendor platform | `domain/external-system-contracts.md` | "no external system" |
 | The project has network data access at all | `domain/data-and-state.md` | "no data layer" — still emitted for a project with a data layer, even a simple one |
 | A UI layer exists | `domain/ui-components.md`, `domain/accessibility.md` | "no UI layer" — e.g. a pure API service |

@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { injectFacts } from "../../cli/core/facts.js";
-import { readText, writeAtomic } from "../../cli/core/fsx.js";
+import { readText, writeAtomic, parseJsonc } from "../../cli/core/fsx.js";
 import { splitFrontMatter } from "../../cli/core/yaml.js";
 import { RULES_DIR } from "../../cli/core/paths.js";
 export const TOOLS = ['opencode', 'claude-code', 'both'];
@@ -28,11 +28,12 @@ export function convertAgent(text) {
     lines.push('---', '');
     return lines.join('\n') + body;
 }
-/** The `/rules-review` command for a tool. */
-export function commandFile() {
+/** The `/rules-review` command for a tool. OpenCode runs it in the reviewer agent itself, in a child session. */
+export function commandFile(tool = 'claude-code') {
     return [
         '---',
         'description: Review the staged diff against the project rules and record the verdict.',
+        ...(tool === 'opencode' ? ['agent: rules-reviewer', 'subtask: true'] : []),
         '---',
         '',
         '# /rules-review',
@@ -50,7 +51,7 @@ export function filesFor(tool, kitRoot, cliPath, facts) {
     const out = [];
     if (tool === 'opencode') {
         out.push({ path: AGENT_PATH('opencode'), content: convertAgent(agent) });
-        out.push({ path: COMMAND_PATH('opencode'), content: commandFile() });
+        out.push({ path: COMMAND_PATH('opencode'), content: commandFile('opencode') });
         const plugin = readText(path.join(kitRoot, 'src', 'adapters', 'opencode', 'guard-plugin.js'));
         out.push({ path: PLUGIN_PATH, content: injectFacts(plugin, facts).result });
     }
@@ -86,26 +87,31 @@ export function claudeGuardWrapper() {
         'let recorded = "";',
         'try { recorded = fs.readFileSync(path.join(root, ".rulesmith", "local", "cli"), "utf8").trim(); } catch { /* not set up on this machine */ }',
         '',
-        'const candidates = [["rulesmith", ["guard"]]];',
-        'if (recorded && fs.existsSync(recorded)) candidates.push(["node", [recorded, "guard"]]);',
+        '// The recorded CLI first (no shell), then the one on PATH. The guard always exits 0, so any other status means',
+        '// that candidate did not run (on Windows a missing command exits 1 through the shell): try the next one.',
+        'const candidates = [];',
+        'if (recorded && fs.existsSync(recorded)) candidates.push([process.execPath, [recorded, "guard"]]);',
+        'candidates.push(["rulesmith", ["guard"]]);',
         'for (const [command, args] of candidates) {',
         '  const r = spawnSync(command, args, {',
         '    input, encoding: "utf8", windowsHide: true,',
         '    shell: command === "rulesmith" && process.platform === "win32",',
         '  });',
-        '  if (r.error) continue;',
+        '  if (r.error || r.status !== 0) continue;',
         '  if (r.stdout) process.stdout.write(r.stdout);',
-        '  if (r.stderr) process.stderr.write(r.stderr);',
-        '  process.exit(r.status ?? 0);',
+        '  process.exit(0);',
         '}',
         '',
-        '// No CLI: fail closed on a commit or push, stay silent otherwise.',
+        '// No CLI: fail closed on a commit or push and on a direct write to a control file, stay silent otherwise.',
         'let event = {};',
         'try { event = JSON.parse(input); } catch { /* not JSON: no command to judge */ }',
-        'const command = typeof event?.tool_input?.command === "string" ? event.tool_input.command : "";',
-        'if (COMMIT_PUSH.test(command)) {',
-        '  process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: "rulesmith-guard: the CLI was not found. A commit or push is refused until the guard works." } }) + "\\n");',
-        '}',
+        'const ti = event?.tool_input ?? {};',
+        'const command = typeof ti.command === "string" ? ti.command : "";',
+        'const file = String(ti.file_path ?? ti.notebook_path ?? "").replace(/\\\\/g, "/");',
+        'const CONTROL = /(^|\\/)(\\.git\\/|\\.rulesmith\\/(?!rules\\/)|\\.claude\\/(settings\\.json|rulesmith-guard\\.mjs))/i;',
+        'const deny = (why) => process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: "rulesmith-guard: the CLI was not found. " + why } }) + "\\n");',
+        'if (COMMIT_PUSH.test(command)) deny("A commit or push is refused until the guard works.");',
+        'else if (file && CONTROL.test(file)) deny("A write to a Rulesmith or Git control file is refused until the guard works.");',
         'process.exit(0);',
         '',
     ].join('\n');
@@ -115,7 +121,7 @@ export function claudeSettings() {
     return {
         hooks: {
             PreToolUse: [{
-                    matcher: 'Bash|PowerShell',
+                    matcher: 'Bash|PowerShell|Write|Edit|MultiEdit|NotebookEdit',
                     hooks: [{ type: 'command', command: 'node', args: [`\${CLAUDE_PROJECT_DIR}/${CLAUDE_GUARD_PATH}`] }],
                 }],
         },
@@ -136,7 +142,7 @@ export function mergeClaudeSettings(file) {
             current = JSON.parse(readText(file));
         }
         catch {
-            return 'unchanged';
+            return 'invalid';
         }
     }
     const hooks = (current.hooks ?? {});
@@ -168,42 +174,56 @@ export function wireClaude(root, files) {
     return `CLAUDE.md now imports ${want.length} file(s).`;
 }
 /** Merge the `instructions` key of opencode.json; never replace the file. */
+/** The project's OpenCode config: opencode.jsonc when present, else opencode.json. */
+export function openCodeConfigFile(root) {
+    const jsonc = path.join(root, 'opencode.jsonc');
+    return fs.existsSync(jsonc) ? jsonc : path.join(root, 'opencode.json');
+}
+/** Marks a wiring note that left the tool unwired: init reports it as a warning, not a success. */
+export const UNWIRED = 'NOT WIRED:';
 export function wireOpenCode(root) {
-    const file = path.join(root, 'opencode.json');
-    if (fs.existsSync(path.join(root, 'opencode.jsonc')))
-        return 'opencode.jsonc is present: add the instructions by hand.';
+    const file = openCodeConfigFile(root);
+    const name = path.basename(file);
+    const glob = `${RULES_DIR}/*.md`;
     let json = { $schema: 'https://opencode.ai/config.json' };
     if (fs.existsSync(file)) {
+        const text = readText(file);
+        const parsed = parseJsonc(text);
+        if (!parsed || typeof parsed !== 'object')
+            return `${UNWIRED} ${name} is not valid JSON: left untouched; add "${glob}" to its "instructions" by hand.`;
+        let plain = true;
         try {
-            json = JSON.parse(readText(file));
+            JSON.parse(text);
         }
         catch {
-            return 'opencode.json is not valid JSON: left untouched.';
+            plain = false;
         }
+        if (!plain) {
+            // Rewriting would drop the owner's comments: say what to add instead.
+            const have = Array.isArray(parsed.instructions) && parsed.instructions.includes(glob);
+            return have ? `${name} already wired.` : `${UNWIRED} ${name} has comments, which a rewrite would lose: add "${glob}" to its "instructions" by hand.`;
+        }
+        json = parsed;
     }
-    const glob = `${RULES_DIR}/*.md`;
     const ins = Array.isArray(json.instructions) ? json.instructions : [];
     const added = !ins.includes(glob);
     if (added)
         ins.push(glob);
     json.instructions = ins;
     writeAtomic(file, JSON.stringify(json, null, 2) + '\n');
-    return added ? `opencode.json: ${glob} added to the instructions.` : 'opencode.json already wired.';
+    return added ? `${name}: ${glob} added to the instructions.` : `${name} already wired.`;
 }
 /** What `sync` would change in the wiring, without changing it. Empty when the wiring is current. */
 export function opencodeWiringProblems(root) {
-    const file = path.join(root, 'opencode.json');
+    const file = openCodeConfigFile(root);
+    const name = path.basename(file);
     if (!fs.existsSync(file))
         return ['opencode.json is missing (the rule files would load nowhere)'];
-    let json;
-    try {
-        json = JSON.parse(readText(file));
-    }
-    catch {
-        return ['opencode.json is not valid JSON'];
-    }
+    const json = parseJsonc(readText(file));
+    if (!json || typeof json !== 'object')
+        return [`${name} is not valid JSON`];
     const ins = Array.isArray(json.instructions) ? json.instructions.map(String) : [];
-    return ins.includes(`${RULES_DIR}/*.md`) ? [] : [`opencode.json does not load ${RULES_DIR}/*.md`];
+    return ins.includes(`${RULES_DIR}/*.md`) ? [] : [`${name} does not load ${RULES_DIR}/*.md`];
 }
 /** What `sync` would change in CLAUDE.md, without changing it. */
 export function claudeWiringProblems(root, files) {

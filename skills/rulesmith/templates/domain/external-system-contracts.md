@@ -25,6 +25,11 @@ Emit this file when the project depends on an external system whose behaviour
 is not fully specified by its documentation: a third-party API, a legacy
 backend, a payment or auth provider, a vendor platform. For a project whose
 dependencies are entirely first-party, it is not needed — say so and skip it.
+
+Added after the December 2026 audit: a declared contract (OpenAPI 3.2.1,
+September 2026; AsyncAPI 3.1 for events), contract tests, a timeout and a
+failure budget on every call, the external system's own error format, and its
+deprecation signals (RFC 9745 `Deprecation`, March 2025; RFC 8594 `Sunset`).
 -->
 
 # External System Contracts — Real Discovered Behaviour
@@ -33,6 +38,22 @@ dependencies are entirely first-party, it is not needed — say so and skip it.
 rules.** Its entire value is capturing the behaviour of `{{the external system}}`
 that was discovered the hard way and would otherwise repeat — silently — in
 every future session.
+
+## The Contract and the Call
+
+- **Each external system has a declared contract in the repository**:
+  `{{path to the OpenAPI / AsyncAPI / schema file}}`, at the version the code
+  targets. A field the code reads is in it.
+- **A contract test runs in CI** against that contract ({{Pact | schema
+  validation of recorded responses}}). The real system's drift shows up there,
+  not in production.
+- **Every call has a timeout** ({{value}}), **a retry policy for idempotent calls
+  only**, and **a circuit breaker or a failure budget** ({{library}}) so a slow
+  dependency does not take the whole service down.
+- **The system's error format is recorded** below, and mapped once, at the
+  client boundary, to the project's own error kind.
+- **A `Deprecation` or `Sunset` header in a response is logged** and turned
+  into an entry with its date.
 
 ## What Belongs Here, and What Doesn't
 
@@ -58,7 +79,7 @@ find out.
 - A write operation behaves unexpectedly given its payload — a field silently
   nulls, an option is ignored, a field turns out to be required and isn't
   marked as such.
-- An endpoint that should exist doesn't, or returns a status or shape nobody
+- An endpoint that the docs promise doesn't, or returns a status or shape nobody
   expected for a case that looks handled.
 - The system enforces a constraint the client has to mirror: a rate limit beyond
   the documented one, a maximum, a market or region behaviour, a field only
@@ -80,7 +101,7 @@ find out.
 - reading the system's own source, if accessible
 - an explicit statement from the provider
 
-**Never** from an assumption about how a system of this kind "should" behave.
+**Never** from an assumption about how a system of this kind is "supposed" to behave.
 Assumptions are how wrong entries get written, and a wrong entry is worse than
 no entry: it is believed, cited, and built on.
 
@@ -113,11 +134,11 @@ Keep each entry to a few lines — enough to act on, not a debugging narrative.
 
 ## Promotion Rule
 
-**An entry that has become generally applicable must be promoted into the
+**An entry that has become applicable everywhere must be promoted into the
 owning domain rule file, and the entry stays here as its provenance.**
 
 This is the rule that makes the file a rules file rather than a diary. Without
-it, findings accumulate next to the rules they should have changed, and a
+it, findings accumulate next to the rules they were meant to change, and a
 session reads the rule, misses the contradiction, and repeats the bug.
 
 Promotion looks like this:
@@ -132,12 +153,12 @@ Promotion looks like this:
    rule isn't arbitrary.
 
 **Conversely:** an entry that stays project-specific — this store's
-configuration, this environment's quirk — is *correct* where it is and should
+configuration, this environment's quirk — is *correct* where it is and is meant to
 never be promoted. The test is whether the statement is true beyond this
 deployment.
 
 **At review time, check both directions:** a domain rule contradicted by an entry
-here is a defect, and an entry that has been generally true for several sessions
+here is a defect, and an entry that has been true everywhere for several sessions
 without being promoted is a defect.
 
 ## Entries

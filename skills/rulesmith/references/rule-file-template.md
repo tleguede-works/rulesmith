@@ -1,19 +1,24 @@
 # Rule File Template
 
-The section skeleton, the ordering, and the section-tagging convention. Fill
-sections in the order given — it is a priority order, not a style preference: an
-agent needs to know how to build before it needs to know how to format.
+**This file is the fallback, not the source.** The rules live in `templates/`:
+each one is a finished rule file that is copied and filled (`SKILL.md` §Step 4),
+keeping its own sections, order and wording. Use this file for three things only:
 
-**Note on where this file sits.** The domain and technology *content* lives in
-`templates/`. This file defines the shape every emitted rule file takes, whether
-it came from a template, was written from scratch, or was adapted during an
-adoption. Use it when the template library doesn't have a template for a concern
-the project needs.
+1. **A concern with no template** (R11): write the file in the skeleton below, in
+   the order given — it is a priority order, not a style preference: an agent
+   needs to know how to build before it needs to know how to format.
+2. **The `gates:` syntax** (§The Gates block), for every file, template or not.
+3. **Reading a template's conditional sections** (§The tagging convention) and
+   its notes (§The Generator Notes contract).
+
+Never re-cut a filled template into this skeleton.
 
 ## The tagging convention
 
-**Every section carries a tag** saying when it applies. The generator keeps the
-tagged sections that match the detected stack and deletes the rest.
+**A conditional section carries a tag** saying when it applies. When filling a
+template, keep the tagged sections that match the detected stack, delete the
+rest, and delete the tag itself: an emitted rule file carries no tags. Do not add
+tags to a template's untagged sections.
 
 ```markdown
 <!-- universal -->
@@ -39,7 +44,8 @@ files that drift. The clearest case is keyboard operation: tab order and focus
 return on the web, field chaining and the focused field sitting under the
 keyboard on mobile. One section, two tagged subsections, one rule.
 
-**A section with no tag is treated as `universal`.** Tag anything that isn't.
+**A section with no tag is `universal`.** When the kit itself gains a
+platform-specific section, tag it in the template.
 
 ### This is the mechanism that makes a stack reusable, not rebuilt
 
@@ -62,9 +68,11 @@ example carries a symbol from the source stack. `postmortems.md` Case 2's
 addendum is exactly this: the contaminating word in a correctly-adapted rule is
 almost always an example, not the rule around it.
 
-**And say so in the emitted file's provenance line** — `<!-- adapted from:
-domain/ui-components.md, tech:mobile branch -->` — so a later session knows a
-rule arrived from somewhere and can check whether it still fits.
+**Record the provenance in the report, never in the emitted file.** Which
+template and which branch a section came from goes in
+`.rulesmith/project/rules-report.md`. A rule file never names its source
+template (R9); the audit refuses `adapted from` and a leftover
+`GENERATOR NOTES` block.
 
 **A tagged section is still audited by the emitted set, not by the template.**
 Tagging decides what survives; `audit-checklist.md` decides whether what
@@ -128,13 +136,14 @@ carry any number of gates.
 gates:
   - id: no-any
     rule: coding-standards.md §Types
-    on: "src/**/*.{ts,tsx}"
-    forbid: ': any'
+    on: "src/**/*.{ts,tsx,mts,cts}"
+    forbid: '(:|\bas|<)\s*any\b'
   - id: file-size
     rule: coding-standards.md §Size
     on: "src/**/*.ts"
     max-lines: 200
     severity: warn
+    reason: existing files over the limit are split over time
 ```
 ````
 
@@ -147,10 +156,13 @@ gates:
 | `no-files` | the staged file list | no path matches `on` |
 
 - `severity: blocking` (the default) fails the commit; `severity: warn` prints and
-  passes, unless `rulesmith check --strict` runs.
+  passes, unless `rulesmith check --strict` runs. A `warn` gate carries a `reason:` of at
+  least 3 words, and a rule set with no gate at all fails the audit.
 - `rule:` must name a section that exists in the rule set. The audit (`gates-resolve`)
   refuses a gate that points at nothing, a duplicate id, an invalid glob, or a regex that
   does not compile.
+- A gate reads the added lines one at a time (an import split over two lines is read as one). Write the glob for every
+  extension of the language (`{ts,tsx,mts,cts}`) and the regex for every form of the thing (`: any`, `as any`, `<any>`).
 - A gate is not a substitute for the sentence that states the rule: the sentence is what
   a human reads, the gate is what the commit runs.
 - Do not invent a gate for a rule that needs judgement. Those stay prose, and the
@@ -216,7 +228,7 @@ placing it earlier was the measured cost in the audited project"*.
 ## What NOT to cut
 
 Before removing anything in a rewrite or a merge, apply the "would the agent
-violate this?" test from SKILL.md Principle 1. Don't re-derive the test here; it
+violate this?" test from `principles.md` Principle 1. Don't re-derive the test here; it
 lives in one place.
 
 The one thing worth restating locally, because it's specific to drafting and

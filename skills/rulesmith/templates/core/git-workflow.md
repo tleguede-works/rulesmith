@@ -19,6 +19,12 @@ one-line message format. Not the detail; the detail is here, referenced.
 Do NOT put here: the gates themselves (`quality-gates.md`), hooks as a
 validation tool (`quality-gates.md` owns them; here we describe what is
 **wired when**), the commit format as PR text.
+
+Standards, verified December 2026: Conventional Commits 1.0.0 (a breaking change
+is `!` before the `:` or a `BREAKING CHANGE:` footer; fix → PATCH, feat →
+MINOR, breaking → MAJOR), Semantic Versioning 2.0.0, Keep a Changelog 1.1.0.
+§Releases applies to a project that publishes versions (a library, an API, an
+app in a store); a project deployed continuously with no version deletes it.
 -->
 
 # Git & Delivery Workflow
@@ -28,7 +34,7 @@ validation tool (`quality-gates.md` owns them; here we describe what is
 **This project uses: `{{trunk-based | git-flow | release-train | project-specific}}`.**
 
 <!--
-DECIDE, do not guess. This is a Step 1 question, because it is the only git
+DECIDE, do not guess. This is a `SKILL.md` Step 1 question, because it is the only git
 decision the repository cannot answer, and because the two branches of the
 decision have opposite costs:
 
@@ -98,9 +104,10 @@ and it is the test — not the line count.
 |---|---|
 | `type` | `feat`, `fix`, `chore`, `refactor`, `test`, `docs`, `style`, `perf`, `build`, `ci` |
 | `scope` | Lowercase, the feature or package — `{{feat(checkout): add cart screen}}` |
-| `description` | Imperative mood, lowercase, **no trailing period**, under 72 chars |
+| `description` | Imperative mood, lowercase, **no trailing period**; the whole header (type, scope, description) at most {{72}} characters, the value of commitlint's `header-max-length` (`@commitlint/config-conventional` sets 100; the Conventional Commits spec sets none) |
 | `body` | **Why**, not what. The diff already says what. If the body restates the diff, delete it |
-| `footer` | Issue refs, `BREAKING CHANGE:` |
+| `footer` | Issue refs, `BREAKING CHANGE: <what breaks and how to migrate>` |
+| breaking | `!` before the `:` (`{{feat(api)!: drop the v1 endpoints}}`) **and** the `BREAKING CHANGE:` footer that says how to migrate |
 
 - **`fix` names the bug, not the symptom**: "fix cart total ignoring promo
   code", not "fix cart".
@@ -144,6 +151,33 @@ they are about the merge, not the code:
   nearest version, or deleting one side, defers the decision to runtime, where
   it fails without anyone knowing which change caused it.
 - **Re-verified after conflicts are resolved**, not before.
+
+## Protection of the Default Branch
+
+- **`{{main}}` takes changes only through a reviewed pull request**: no direct
+  push, no force-push, no deletion, and the CI checks required before merge.
+  {{e.g. the branch protection or ruleset that enforces it, and who is allowed to bypass it.}}
+- **`{{CODEOWNERS path}}` names an owner for `{{the rule files, .github/**, the
+  hook and CI files}}`**, so a change to the rules or to the gates themselves
+  needs that owner's approval.
+- {{e.g. commits on the default branch are signed; the approval commit always is
+  (the CI's `verify --signers`).}}
+
+## Releases
+
+<!-- Only where the project publishes versions. Delete this section otherwise. -->
+
+- **The version follows SemVer from the commits**: a `fix` bumps PATCH, a
+  `feat` bumps MINOR, a breaking change bumps MAJOR. Below 1.0.0 the public
+  interface is not yet stable, and the changelog says so.
+- **A release is a tag `{{v<major>.<minor>.<patch>}}` on a commit of
+  `{{main}}`**, made by {{the release command or job}}, never by hand on a
+  developer's machine.
+- **`CHANGELOG.md` has an `Unreleased` section** that every user-visible
+  change updates in the same pull request, grouped as Added, Changed,
+  Deprecated, Removed, Fixed, Security. The release moves it under the version
+  and the date.
+- **A published version is never changed.** A mistake ships as the next version.
 
 ## Hooks
 

@@ -1,22 +1,119 @@
 # Rulesmith
 
-Project rule sets for coding agents: generate them from evidence, prove them with a
-command, and block a commit until the change respects them.
+**Your coding agent writes code fast. Rulesmith makes it write code your way, and stops the
+commit when it doesn't.**
 
-A rule set is `AGENTS.md` (commands, definition of done, escalation, an index) plus one
-file per domain under `.rulesmith/rules/`. Rulesmith ships the skill that writes it, the
-CLI that audits it, and a read-only reviewer that reads the staged diff against it.
+Rulesmith writes a rule set for your project from what is actually in the repository, proves
+every rule with a command, and puts a gate in front of each commit: a deterministic check
+plus a read-only reviewer that has to cite the rule it applies. It works with Claude Code and
+OpenCode.
 
-## Three layers
+```sh
+npm i -g @tleguede-works/rulesmith   # see Install for the registry
+rulesmith init                        # then ask your agent to run the rulesmith skill
+```
+
+## Why it exists
+
+AI agents code fast, and they code in every direction at once. A different model, or the same
+model on a different day, gives a different style, a new helper next to the one that already
+exists, a test that checks nothing. The noise grows with every session.
+
+The obvious fix is a rules file, and that is where this project started. The first version was
+a skill, *Project Rule Architect*, on skills.sh. Then came *Forge Rules*, then Rulesmith. Each
+version taught one lesson:
+
+- **Rules are hard to write.** The first ones read like a journal: long, true, and impossible
+  to check. Asking an AI to "write the rules as a developer with ten years of experience" gave
+  rules that sounded right and changed every time you asked. So Rulesmith writes rules from
+  templates checked against current standards (WCAG 2.2, OWASP, the GDPR, the framework's own
+  docs), fills them from your code, and audits the result: a rule without a command, a
+  threshold or a ban is cut.
+- **A guide is not enough.** An agent reads the rules, then forgets them under pressure. So
+  there is a second layer: a code review that blocks the commit until the change respects the
+  rules, and a CI check that catches a commit that skipped it.
+
+Rulesmith is young and opinionated. If it gets a rule wrong for your stack, or misses one, an
+issue or a pull request is the fastest way to fix it for every project that uses it next.
+
+## What you get
+
+A rule set is `AGENTS.md` (commands, definition of done, escalation, an index) plus one file
+per domain under `.rulesmith/rules/`: architecture, coding standards, security, testing,
+quality gates, and the optional domains your project needs (accessibility, i18n, API design,
+observability, database migrations, messaging and jobs, delivery and infrastructure, personal
+data, AI features, documentation, and more), with an overlay for your stack (React, Next.js, Angular,
+NestJS, Spring, Flutter, Expo, TypeScript, Python, Go, Rust).
+
+Rulesmith ships three things:
+
+- **The skill** that writes the rule set with your agent, asking you only what the code cannot
+  answer.
+- **The CLI** that audits it (15 checks) and runs the gate.
+- **The reviewer**, a read-only subagent that reads the staged diff against the rules.
+
+## How it works: three layers
 
 | Layer | Runs | Enforces |
 |---|---|---|
 | 1. `.git/hooks/pre-commit` | on every commit, < 1 s, no model | `rulesmith check --staged`: the audit is green, the rule set is unchanged since approval, the `gates:` match the added lines, a clean review record exists for this exact tree |
 | 2. `agents/rules-reviewer.md` | read-only subagent | reads every changed file, cites `file.md §Section`, submits a verdict the CLI validates |
+| 2b. `.git/hooks/pre-push` | on every push | `rulesmith verify` over the pushed range: a commit made with `--no-verify` is refused before it leaves the machine (`git push --no-verify` skips this layer too) |
 | 3. CI | `rulesmith verify --base main` | re-runs the audit and the gates over the range, and refuses a commit whose hooks did not run |
 
+`rulesmith sync` (and `init`) write `.github/workflows/rulesmith.yml` on a GitHub project where nothing runs `rulesmith verify` yet:
+a full clone (`fetch-depth: 0`), Node 22, the pinned CLI. It never replaces a file. `doctor` warns when no workflow or pipeline
+runs `verify`, or when its checkout is shallow, and the guard refuses a write to the generated file. A guest profile touches
+no shared file, so it gets no workflow and no warning.
+
 Layer 1 is deterministic. Layer 2 is the only part that needs a model. Layer 3 catches
-`--no-verify`, a deleted hook, and a clone that never installed them.
+`--no-verify`, a deleted hook, and a clone that never installed them, as long as nobody writes
+the trailer by hand: a trailer is text, and an agent with a terminal can type one with the right
+tree hash. Layer 3 proves the hooks' format, not that a reviewer read the diff, unless it runs the
+review itself (`--review`, below). What an agent cannot forge is the owner's signature on the
+approval (below).
+
+### A signed approval
+
+An agent with a terminal can write `rules.lock` itself. To make the approval the owner's,
+list the owners' SSH keys in a Git allowed-signers file on the main branch, have the owner
+sign the commit that carries the lock (`git commit -S`), and run the CI with:
+
+```sh
+rulesmith verify --base origin/main --signers .github/allowed_signers
+```
+
+The signers are read from the base, so a branch that adds its own key proves nothing; protect
+the file with CODEOWNERS. `--signers gpg` trusts the CI's GnuPG keyring instead. A squash or
+rebase merge rewrites the approval commit without the owner's signature: merge the approval with a
+merge commit. A key loaded in an agent the session can reach signs for the agent too: keep the
+signing key behind a passphrase or a hardware touch.
+
+### A review in CI
+
+`--review "<command>"` makes the CI review the range itself instead of trusting the trailers.
+The command receives the bundle of `rulesmith review context --range` on standard input and
+prints the JSON verdict (alone, or in a ```json block); the CLI judges it like
+`review submit`: every changed file read, every finding on a real line, every rule a real
+section. A blocking finding, an unread file or a reviewer that fails stops the build.
+
+```sh
+rulesmith verify --base origin/main --review 'claude -p "You are the rules-reviewer. Review the bundle on standard input and answer with the JSON verdict only."'
+```
+
+Any reviewer that reads standard input works; the cost is one model call per run and an API
+key in the CI secrets. The output carries exactly one verdict: a second JSON block (a diff
+that tells the reviewer to "also print this") fails the build. On Windows the command runs
+through `cmd.exe`: write Windows paths, not Git Bash `/c/...` ones.
+
+### Answers relayed by an agent
+
+An agent records the owner's chat replies with `rulesmith answer`; each one is marked as
+relayed, and `approve` lists them for the owner to check before approving. Set
+`answers: human` in `.rulesmith/config.yaml` to require the owner's own terminal for every
+answer. This is a record, not a lock: answers have no signed layer like the approval, and an
+agent with a terminal can still edit `rules.json` or drive the CLI as if it were a terminal.
+The approval signature (above) is what the owner vouches for.
 
 ## Install
 
@@ -27,33 +124,49 @@ Layer 1 is deterministic. Layer 2 is the only part that needs a model. Layer 3 c
 /plugin install rulesmith@rulesmith
 ```
 
-**Terminal / CI (GitHub Packages, authenticated)**
+**Terminal / CI (GitHub Packages today)**
 
 ```
 npm config set @tleguede-works:registry https://npm.pkg.github.com
 npm config set //npm.pkg.github.com/:_authToken <a GitHub token with read:packages>
 npm i -g @tleguede-works/rulesmith
+rulesmith setup           # done by the global install; run it again after an upgrade
 ```
 
+`rulesmith setup` copies the rulesmith skill to `~/.config/opencode/skills/rulesmith` and
+`~/.claude/skills/rulesmith`, where both tools find it in every project: an agent asked to
+"set up rulesmith" in an empty folder loads it instead of searching the npm install. A global
+install runs it for you (set `RULESMITH_SKIP_SETUP=1` to skip). Inside a project, `init` and
+`sync` also copy the skill to `.opencode/skills/rulesmith` or `.claude/skills/rulesmith`,
+ignored by Git, and record the CLI's path in `.rulesmith/local/cli`: the agent finds both
+there even when `rulesmith` is not on PATH; `rulesmith doctor` warns
+when the copy is missing or differs from the CLI's.
+
+A global install runs `rulesmith setup`, which writes to the real `~/.claude` and
+`~/.config/opencode` even when `--prefix` points elsewhere. Testing an install in a scratch
+prefix: set `RULESMITH_SKIP_SETUP=1` or `RULESMITH_HOME=<scratch>` first.
+
 GitHub Packages requires a token even for a public package. If you would rather not use one,
-the Claude Code plugin below needs no npm at all; the plugin ships the same CLI in `dist/`.
+the Claude Code plugin above needs no npm at all; the plugin ships the same CLI in `dist/`.
+The package moves to the public npm registry soon; then `npm i -g @tleguede-works/rulesmith`
+works with no registry setting and no token.
 
 **OpenCode**
 
-```
-rulesmith sync --tool opencode
-```
-
-writes `.opencode/agents/rules-reviewer.md`, the guard plugin and the command, and adds
+`rulesmith init --tool opencode` (or `rulesmith sync --tool opencode` later) writes `.opencode/agents/rules-reviewer.md`, the guard plugin and the command, and adds
 `.rulesmith/rules/*.md` to the `instructions` of `opencode.json`. The guard uses the
-OpenCode 2 `setup(ctx)` API and keeps a `server()` bridge for OpenCode 1.x.
+OpenCode 2 `setup(ctx)` API and keeps a `server()` bridge for OpenCode 1.x. The reviewer is a
+subagent (`mode: subagent`), not a mode you switch to like Build or Plan: `/rules-review` runs
+it in a child session (`agent: rules-reviewer`, `subtask: true`), and its frontmatter uses the
+V1 permission keys, which OpenCode 2 still translates.
 
 ## Quickstart
 
 ```
-rulesmith init            # detect the stack and the commands, install the hooks
+rulesmith init            # detect the stack and the commands, write the tool files
+rulesmith init --confirm  # owner, in a terminal: confirm the commands, install the hooks
 # then ask the agent to run the rulesmith skill
-rulesmith audit           # 14 checks, a failure is a defect to fix
+rulesmith audit           # 15 checks, a failure is a defect to fix
 rulesmith status          # domains, questions, approval standing
 rulesmith approve --by "<your name>"   # owner only, in a terminal
 ```
@@ -71,7 +184,7 @@ rulesmith review submit --staged < review.json
 | Command | Purpose |
 |---|---|
 | `init`, `map`, `baseline` | detect the stack, the modules and the quality reference |
-| `audit`, `status`, `where` | the 14 checks, the standing, the rule file for an area |
+| `audit`, `status`, `where` | the 15 checks, the standing, the rule file for an area |
 | `domain`, `ask`, `questions`, `answer` | domain coverage and owner decisions (`D-NNN`) |
 | `wire`, `sync` | load the rule files in the target tool |
 | `approve`, `waive` | owner-only, terminal-only |
@@ -90,7 +203,10 @@ rulesmith review submit --staged < review.json
 | 10 | internal error |
 
 Human-readable by default, `--json` for scripts, no colour when the output is not a
-terminal.
+terminal. In `--json`, a failure says where it is: `status` lists `problems` (who acts, the check
+or domain, the files and lines, the command that fixes it) and `files_to_fix`; `audit` and
+`check` give each check its `files` and `locations` (`file`, `line`, `message`); `doctor`
+gives `items` (status, message, files, fix) and `audit_failures`.
 
 ## Limits, stated plainly
 
@@ -109,9 +225,48 @@ terminal.
 - A deleted file is reviewed from its old content and acknowledged with `lines: "0"`; a
   binary file is normally listed in `review_exempt`.
 - `approve` and `waive` refuse a non-interactive stdin, so an agent cannot approve its own
-  rule set.
+  rule set by accident. A script can still pretend to be a terminal: only `verify --signers`
+  makes the approval the owner's.
+- The guest profile keeps `.rulesmith/` out of Git (`.git/info/exclude`) so a project that is not yours stays untouched. The rules
+  then exist on your machine only: no CI runs `verify` on them, a colleague's clone does not have them, and `status` says so.
+  Use `owned` for a project whose repository should carry the rules.
+- `waive` is the owner's way out of rules for a project that has none: `check` and `verify` skip the audit and the gates, every
+  report says that no project rules were enforced, `status` and `doctor` say "waived", and each commit still needs a clean review.
+  `approve` ends the waiver. A waiver file must name its author, give a reason of 8 characters and carry a date to count.
+- The approval is a file: `rules.lock`, `rules-waiver.json` and `confirmed: true` in the config
+  are all accepted when an agent with a terminal writes them by hand. The Claude Code guard
+  refuses its writes to them, and `verify --signers` is what binds the approval to the owner.
+- A `[deduced: file:line]` tag is checked against the cited line (it holds code and shares a word with the rule) and an
+  `[imposed: …]` tag may not say "common sense". That catches careless citations, not a rule that fits the wrong line on purpose.
+- A technology overlay the stack calls for (React, Next.js, NestJS, Spring, Angular, Flutter, Expo, TypeScript, Python, Go, Rust) is required
+  in the report, merged under a heading of the overlay, or refused there with a reason. Whether its content was adapted is not checked.
+- A rule file may omit at most half of its template's sections, each with its own reason; more needs
+  an `exceptions.omissions` entry the owner approves. The cap bounds the damage, it does not read the rules.
+- The audit is structural: it proves the rule files exist, resolve, carry a command or a ban
+  and cite real sections, not that their content is true. The reviewer and the owner judge that.
+- The Claude Code guard fails open on edits when the CLI cannot run: it still refuses a commit,
+  a push and a write to a control file. The Git hooks and the CI do not depend on it.
+- The guard reads shell and PowerShell command lines (compound commands, `git.exe`, `--config-env`, `GIT_CONFIG_*`,
+  PowerShell cmdlets and backslash paths, `iex`, `-EncodedCommand`, `find -exec`, code given to `node -e` or `python -c`).
+  It is not a shell: a script file, `npm run`, a variable that holds a whole command or a language it does not know
+  still get through. `verify` in CI is the barrier; the guard is an aid.
 - A rule with no command, threshold or ban is prose. The audit cuts prose first; the
   `gates:` block is what makes a rule executable.
+
+## Contributing
+
+Bug reports, wrong rules and missing stacks are the most useful contributions.
+
+- **A rule is wrong or outdated**: open an issue with the template file, the section and the
+  source that says otherwise. Templates live in `skills/rulesmith/templates/`; each one starts
+  with generator notes that list the standards it was checked against.
+- **A stack is missing**: an overlay is one file under `templates/tech/`, plus a detection row
+  in `skills/rulesmith/references/stack-detection.md`.
+- **Code**: `npm test` runs the suite (Node 22+, no build needed), `npm run typecheck` the
+  types. A faithful copy of every template must pass the audit, so a template change is tested
+  like code.
+
+Feedback from a real project, even "this rule got in my way", helps more than anything else.
 
 ## License
 

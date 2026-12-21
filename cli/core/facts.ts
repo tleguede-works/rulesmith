@@ -20,6 +20,8 @@ export function loadFacts(kitRoot: string): Facts {
     const data = (parseYaml(readText(path.join(kitRoot, 'src', 'facts', f))) ?? {}) as Facts;
     for (const [k, v] of Object.entries(data)) out[`${f.replace(/\.yaml$/, '')}.${k}`] = v;
   }
+  // Where the template library lives: the audit compares each filled rule file with the template it was copied from.
+  out['kit.templates-dir'] = path.join(kitRoot, 'skills', 'rulesmith', 'templates');
   return out;
 }
 

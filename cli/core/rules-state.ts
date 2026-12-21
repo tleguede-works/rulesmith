@@ -7,6 +7,8 @@ import { projectDir } from './paths.ts';
 export interface Question {
   id: string; domain: string; text: string; recommended: string | null; options: string[];
   status: 'open' | 'answered'; asked_at: string; answer?: string; by?: string; decision?: string; answered_at?: string;
+  /** Who typed the answer: the owner in a terminal, or an agent relaying the owner's reply from a chat. */
+  via?: 'terminal' | 'agent';
 }
 export interface RulesState {
   schema_version: 1;
@@ -50,7 +52,7 @@ export function writeDecision(root: string, s: RulesState, q: Question, now: Dat
   const id = nextDecisionId(root);
   s.counters.decision += 1;
   writeAtomic(path.join(decisionsDir(root), `${id}.md`), [
-    `# ${id}: ${q.text}`, '', `- Date: ${now.toISOString().slice(0, 10)}`, `- Decided by: ${q.by}`, `- Domain: ${q.domain}`, `- Question: ${q.id}`,
+    `# ${id}: ${q.text}`, '', `- Date: ${now.toISOString().slice(0, 10)}`, `- Decided by: ${q.by}${q.via === 'agent' ? ' (relayed by an agent)' : q.via === 'terminal' ? ' (typed in a terminal)' : ''}`, `- Domain: ${q.domain}`, `- Question: ${q.id}`,
     `- Options: ${q.options.length ? q.options.join(' | ') : 'free answer'}`, `- Recommended: ${q.recommended ?? 'none'}`, `- Answer: ${q.answer}`, '',
   ].join('\n'));
   return id;

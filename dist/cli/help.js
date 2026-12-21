@@ -5,10 +5,10 @@ const GROUPS = [
     { id: 'diagnose', label: 'Diagnose' },
 ];
 export const COMMANDS = [
-    { name: 'init', usage: 'init [--tool opencode|claude-code|both] [--profile owned|guest] [--build C] [--lint C] [--typecheck C] [--test C] [--no-input] | init --confirm', summary: 'Detect the stack and the commands, write .rulesmith/, install the commit gate. --confirm is the owner\'s, in a terminal.', group: 'start', flags: ['--tool', '--profile', '--language', '--name', '--build', '--lint', '--typecheck', '--test', '--confirm', '--no-input'], example: 'rulesmith init --tool opencode' },
+    { name: 'init', usage: 'init [--tool opencode|claude-code|both] [--profile owned|guest] [--build C] [--lint C] [--typecheck C] [--test C] [--no-input] | init --confirm', summary: 'Detect the stack and the commands, write .rulesmith/ and the tool files (reviewer, guard, wiring). --confirm, the owner\'s in a terminal, confirms the commands and installs the commit hooks.', group: 'start', flags: ['--tool', '--profile', '--language', '--name', '--build', '--lint', '--typecheck', '--test', '--confirm', '--no-input'], example: 'rulesmith init --tool opencode' },
     { name: 'map', usage: 'map [--check]', summary: 'Produce the project map (modules, commands, languages); --check fails when the manifests changed since.', group: 'start', flags: ['--check'] },
     { name: 'baseline', usage: 'baseline [--check | --update]', summary: 'Measure the quality reference; --check is the ratchet, --update the owner\'s re-measure.', group: 'start', flags: ['--check', '--update'] },
-    { name: 'audit', usage: 'audit', summary: 'The fourteen decided checks on the rule set. A failed check is a defect to fix, never a point to discuss.', group: 'rules' },
+    { name: 'audit', usage: 'audit', summary: 'The fifteen decided checks on the rule set. A failed check is a defect to fix, never a point to discuss.', group: 'rules' },
     { name: 'status', usage: 'status', summary: 'Where the rule set stands: domains, open questions, approval, and the next action.', group: 'rules' },
     { name: 'domain', usage: 'domain <name> --status covered|not-applicable|unknown-blocking [--reason "<signal>"]', summary: 'Record whether a domain applies to this project.', group: 'rules', flags: ['--status', '--reason'] },
     { name: 'ask', usage: 'ask --domain <name> --text "<question>" [--options "a|b"] [--recommended "<a>"]', summary: 'Record a question only the owner can answer.', group: 'rules', flags: ['--domain', '--text', '--options', '--recommended'] },
@@ -20,13 +20,14 @@ export const COMMANDS = [
     { name: 'waive', usage: 'waive --reason "<why>"', summary: 'Owner only: commit without a rule set, with the reason on record.', group: 'rules', flags: ['--reason'] },
     { name: 'check', usage: 'check --staged | --range <base> [--strict]', summary: 'The gate: the audit, then the gates on the diff, then the review record bound to the tree.', group: 'gate', flags: ['--staged', '--range', '--strict', '--hook', '--commit-msg'] },
     { name: 'review', usage: 'review context --staged | review submit --staged < review.json', summary: 'The bounded bundle a reviewer reads, then the verdict the CLI validates and records.', group: 'gate', flags: ['--staged', '--range'] },
-    { name: 'hook', usage: 'hook install [--force] | uninstall | status', summary: 'Install, remove or inspect the pre-commit and commit-msg hooks.', group: 'gate', flags: ['--force'] },
+    { name: 'hook', usage: 'hook install [--force] | uninstall | status', summary: 'Install, remove or inspect the pre-commit, commit-msg and pre-push hooks.', group: 'gate', flags: ['--force'] },
     { name: 'guard', usage: 'guard', summary: 'One tool call as JSON on stdin, an allow or a block on stdout. Used by the agent hooks.', group: 'gate' },
-    { name: 'verify', usage: 'verify [--base <ref>]', summary: 'The CI entry point: audit, gates over the range, and the review trailer of every commit.', group: 'gate', flags: ['--base'] },
+    { name: 'verify', usage: 'verify [--base <ref>] [--signers <allowed-signers file>|gpg] [--review "<reviewer command>"]', summary: 'The CI entry point: audit, gates over the range, and the review trailer of every commit; --signers also requires the approval commit to be signed by a key listed on the base; --review runs the reviewer in CI on the range and judges its verdict.', group: 'gate', flags: ['--base', '--signers', '--review'] },
+    { name: 'setup', usage: 'setup [--tool opencode|claude-code|both] [--check]', summary: 'Install the rulesmith skill for every project of this user (~/.config/opencode/skills, ~/.claude/skills); --check fails when missing or stale.', group: 'gate', flags: ['--tool', '--check'] },
     { name: 'sync', usage: 'sync [--tool opencode|claude-code|both] [--check]', summary: 'Regenerate the tool files (agent, command, guard); --check fails on drift.', group: 'gate', flags: ['--tool', '--check'] },
     { name: 'doctor', usage: 'doctor [--strict]', summary: 'Node, git, hooks, CLI path, wiring, agent, audit: what is installed and what drifted. Warnings fail only with --strict.', group: 'diagnose', flags: ['--strict'] },
     { name: 'exceptions', usage: 'exceptions [--check] [--strict]', summary: 'List review and gate exceptions; --check fails on a broad, unreasoned, unknown or unapproved exception.', group: 'diagnose', flags: ['--check', '--strict'] },
-    { name: 'help', usage: 'help [command]', summary: 'This screen, one command, or the markdown reference.', group: 'diagnose' },
+    { name: 'help', usage: 'help [command]', summary: 'This screen, or one command. help --json prints the markdown reference (docs/cli.md).', group: 'diagnose' },
 ];
 export const EXIT_TABLE = [
     ['0', 'success'],

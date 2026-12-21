@@ -28,5 +28,6 @@ export function requireHuman(ctx, what) {
 }
 /** Standard input as text, or the injected reader in a test. */
 export function stdin(ctx) {
-    return ctx.readStdin ? ctx.readStdin() : fs.readFileSync(0, 'utf8');
+    // Windows PowerShell 5.1 pipes a UTF-8 byte order mark first: JSON.parse refuses it, and a guard that cannot parse its event allows the action.
+    return (ctx.readStdin ? ctx.readStdin() : fs.readFileSync(0, 'utf8')).replace(/^\uFEFF/, '');
 }

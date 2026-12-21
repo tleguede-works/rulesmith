@@ -9,6 +9,9 @@ import { configPath, rulesmithDir, statePath } from "../core/paths.js";
 import { writeAtomic } from "../core/fsx.js";
 import { mergeBlock } from "../core/agentsmd.js";
 import { writeShim } from "../core/hooks.js";
+import { runSync } from "./sync.js";
+import { loadFacts } from "../core/facts.js";
+import { filesFor } from "../../src/adapters/index.js";
 import { kitVersion, projectRoot, recordCliPath, requireHuman } from "./common.js";
 const TOOLS = ['opencode', 'claude-code', 'both'];
 /** Adopt Rulesmith in a project: detect the commands, write the config, install the hooks. Nothing is trusted until the owner confirms. */
@@ -59,17 +62,41 @@ export async function runInit(ctx, args) {
         const add = ['.rulesmith/', '.opencode/', '.claude/'].filter((l) => !prev.split('\n').includes(l));
         if (add.length)
             fs.appendFileSync(exclude, (prev && !prev.endsWith('\n') ? '\n' : '') + add.join('\n') + '\n');
-        steps.push('guest profile: Rulesmith files excluded locally (.git/info/exclude); no shared file touched');
+        steps.push('guest profile: Rulesmith files excluded locally (.git/info/exclude); no shared file touched, so the rules stay on this machine and CI cannot verify them');
     }
     else {
         steps.push(`AGENTS.md: managed block ${mergeBlock(path.join(root, 'AGENTS.md'))}`);
     }
+    // The tool's files (reviewer agent, review command, guard, wiring): without them the tool has no reviewer and doctor fails.
+    // A guest touches no shared file (opencode.json, CLAUDE.md): it runs rulesmith sync itself when it wants them.
+    const warnings = [];
+    if (profile === 'owned') {
+        // A file of the project's own at a generated path is kept as .bak, never replaced in silence.
+        const facts = loadFacts(ctx.kitRoot);
+        for (const t of (tool === 'both' ? ['opencode', 'claude-code'] : [tool])) {
+            for (const f of filesFor(t, ctx.kitRoot, ctx.cliPath, facts)) {
+                const p = path.join(root, f.path);
+                if (fs.existsSync(p) && fs.readFileSync(p, 'utf8') !== f.content) {
+                    fs.copyFileSync(p, `${p}.bak`);
+                    warnings.push(`${f.path} existed and was replaced by the generated file; yours is kept as ${f.path}.bak`);
+                }
+            }
+        }
+        const synced = runSync(ctx, { tool });
+        const data = synced.data;
+        steps.push(`${tool} files: ${data.files.join(', ')}`);
+        const skills = synced.data.skills ?? [];
+        if (skills.length)
+            steps.push(`the rulesmith skill: ${skills.join(', ')} (a local copy, ignored by Git)`);
+        warnings.push(...(data.unwired ?? []));
+    }
+    steps.push(...warnings.map((w) => `WARN  ${w}`));
     const cmds = map.modules.map((m) => `${m.name} [${Object.entries(m.name === map.modules[0].name ? commands : m.commands).map(([k, v]) => `${k}: ${v ?? 'absent'}`).join(', ')}]`).join('; ');
     return {
         title: 'rulesmith init',
         steps,
-        result: `Rulesmith adopted (${profile} profile, ${tool}). Detected commands, not yet confirmed: ${cmds}`,
-        next: 'ask the owner to run `rulesmith init --confirm` in their own terminal, then run the rulesmith skill',
+        result: `Rulesmith adopted (${profile} profile, ${tool})${warnings.length ? `, with ${warnings.length} warning(s) above` : ''}. Detected commands, not yet confirmed: ${cmds}`,
+        next: 'ask the owner to run `rulesmith init --confirm` in their own terminal, and run the rulesmith skill meanwhile: the confirmation does not block the drafting',
         data: { profile, tool, commands, modules: map.modules.length, confirmed: false },
         exit: EXIT.OK,
     };
@@ -85,5 +112,6 @@ async function confirmConfig(ctx, root) {
     writeConfig(root, c);
     writeShim(path.join(root, '.git', 'hooks'), 'pre-commit', c.profile);
     writeShim(path.join(root, '.git', 'hooks'), 'commit-msg', c.profile);
-    return { title: 'rulesmith init --confirm', result: 'Commands confirmed; the pre-commit and commit-msg hooks are installed.', next: 'run the rulesmith skill to produce the rule set', data: { confirmed: true }, exit: EXIT.OK };
+    writeShim(path.join(root, '.git', 'hooks'), 'pre-push', c.profile);
+    return { title: 'rulesmith init --confirm', result: 'Commands confirmed; the pre-commit, commit-msg and pre-push hooks are installed.', next: 'run the rulesmith skill to produce the rule set', data: { confirmed: true }, exit: EXIT.OK };
 }

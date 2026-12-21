@@ -17,6 +17,15 @@ the documentation states for the version in use.
 
 The rules that aren't framework-specific already live in `core/` and `domain/`.
 This file supplies the Spring mechanisms.
+
+Verified December 2026 against the Spring Boot 4.0 migration guide: Java 17 or
+later, Spring Framework 7, Jakarta EE 11; `@MockBean`/`@SpyBean` removed in
+favour of `@MockitoBean`/`@MockitoSpyBean`; `spring-boot-starter-web`
+deprecated for `spring-boot-starter-webmvc`; Jackson 3 (`tools.jackson`)
+preferred, Jackson 2 deprecated; JSpecify nullability annotations.
+Also verified December 2026 (Spring Boot reference, 4.2): virtual threads need
+Java 21 or later and the property `spring.threads.virtual.enabled=true`; custom
+observations go through an injected `ObservationRegistry`.
 -->
 
 # Java / Spring Boot
@@ -65,9 +74,12 @@ This file supplies the Spring mechanisms.
 
 ## Validation — the boundary
 
-- **`@Valid` on the DTO parameter, with `BindingResult` to collect the errors.**
-  {{source: official Spring MVC and Boot documentation; this is the documented
-  pattern for a `@Valid` DTO parameter in a controller method.}}
+- **`@Valid` on the DTO parameter, and no `BindingResult` parameter in a REST
+  controller.** A failed `@Valid @RequestBody` raises
+  `MethodArgumentNotValidException` (or `HandlerMethodValidationException` under
+  method validation), which the controller advice turns into the error response.
+  A `BindingResult` parameter catches the failure and leaves every method to
+  report it by hand. {{source: Spring Framework reference, Web MVC §Validation.}}
 - **The validator is auto-configured.** {{source: Boot's
   `ValidationAutoConfiguration` provides a `jakarta.validation.Validator` with
   message interpolation when a validation provider is on the classpath. Nothing
@@ -88,14 +100,17 @@ This file supplies the Spring mechanisms.
 ## Error Handling
 
 - **One `@RestControllerAdvice` handles exceptions for the whole API** and
-  produces one consistent error envelope. {{source: the documented role of a
+  produces one consistent error envelope: `ProblemDetail` (RFC 9457), by
+  extending `ResponseEntityExceptionHandler`, unless the project already
+  documents another envelope. Codes and the incident reference:
+  `{{error-codes}}`. {{source: the documented role of a
   controller-advice bean; combined with Boot's auto-configured message
   interpolation for the validation messages.}}
 - **The envelope separates the machine-readable code from the human-readable
   message**, and carries a correlation id.
 - **A `5xx` caused by an unhandled exception is logged in full server-side and
   returned to the client as a generic message plus that id.** Never return a
-  stack trace, an exception message that might name an internal class or a
+  stack trace, an exception message that can name an internal class or a
   constraint, or a database error.
 - **Validation failures, business-rule failures, and missing resources are
   distinct codes**, distinguishable by a client without parsing prose.
@@ -112,7 +127,7 @@ This file supplies the Spring mechanisms.
   `@ConditionalOnDefaultServletWebSecurity` and backs off as soon as a
   user-defined `SecurityFilterChain` bean exists. **The consequence: adding the
   bean is what turns the project's own configuration on. A chain that appears to
-  be ignored is usually a second chain, or a chain that was never declared
+  be ignored is often a second chain, or a chain that was never declared
   because the default was assumed to be replaced.}}
 - **Authorization is expressed in the chain and in method security, not
   scattered through controllers.** {{source: the framework's documented
@@ -146,7 +161,7 @@ This file supplies the Spring mechanisms.
   dirty checking and, where it supports it, route to a replica.
 - **A `private` method is not transactional** — the proxy-based mechanism does not
   intercept self-invocation. A `private` method called from within the same class
-  runs in whatever transaction the caller has, which is usually not the one the
+  runs in whatever transaction the caller has, which is often not the one the
   name suggests. {{source: the mechanism is proxy-based interception, so
   self-invocation bypasses it.}}
 - **A method called from inside the same class does not get its own
@@ -177,6 +192,17 @@ This file supplies the Spring mechanisms.
 - **Every query is parameterised.** The framework's parameter binding is used;
   a concatenated query built from input is a defect.
 
+## Observability and Virtual Threads
+
+- **Custom instrumentation uses the Micrometer Observation API**: inject
+  `ObservationRegistry` and wrap the operation in an `Observation`, so one
+  instrumentation gives both the metric and the trace span
+  (`observability.md`).
+- {{#if java21}}**Virtual threads are {{enabled | not enabled}}**
+  (`spring.threads.virtual.enabled`, Java 21 or later). With them enabled, no
+  code pins a carrier thread on a long blocking call inside `synchronized`, and
+  a connection pool, not the thread count, bounds the load on the database.{{/if}}
+
 ## Configuration
 
 - **Configuration keys are bound to a typed properties class**
@@ -194,6 +220,18 @@ This file supplies the Spring mechanisms.
 - **Secrets come from the environment or a secret manager.** A committed
   properties file holds non-secret defaults only, and profile-specific files
   never contain credentials.
+
+## Spring Boot 4
+
+<!-- Only where the project is on Boot 4 or migrating to it. Delete otherwise. -->
+
+- **Test doubles are `@MockitoBean` and `@MockitoSpyBean`**; `@MockBean` no
+  longer exists.
+- **The web starter is `spring-boot-starter-webmvc`** ({{or webflux}}).
+- **JSON goes through Jackson 3** (`tools.jackson.*` packages); a new import of
+  `com.fasterxml.jackson.databind` is a regression.
+- **Nullness is declared with JSpecify** (`@NullMarked` on the package,
+  `@Nullable` where a value can be absent).
 
 ## Testing
 
@@ -278,7 +316,7 @@ So the rules are the ones that stand on their own:
 | A `Repository` interface | **No** | It is one line: `extends JpaRepository<T, ID>`. There is nothing to generate |
 | A controller | **No** | Write it. What a generator would produce is a class with a method that returns `null` |
 | A service | **No** | Write it |
-| A DTO | **No** | Write it, and hand-map it at the boundary (`domain/data-and-state.md` §Normalizers) |
+| A DTO | **No** | Write it, and hand-map it at the boundary (`data-and-state.md` §Normalizers) |
 | Lombok annotations | **Yes**, if the project uses Lombok | Let the IDE generate accessors. **Verify `lombok.config` in the repository** — the generated code is not in git, so the config is the only source of truth for what Lombok will do |
 
 **What a generator would have got right, and what you must therefore remember

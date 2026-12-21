@@ -7,7 +7,7 @@ Status: source-audited (one audited project, Next.js + React). The
 boundary and composition rules generalise to any React; the rendering-mechanism
 rows belong to `nextjs.md` where that overlay is emitted.
 
-Emit alongside `core/coding-standards.md` and `domain/ui-components.md`.
+Emit alongside `coding-standards.md` and `ui-components.md`.
 
 **Provenance.** The composition and boundary rows come from the audited project
 named above; the mechanism rows are React's documented behaviour and are
@@ -15,6 +15,10 @@ version-stable. The Named Footguns are the ones that move between React
 versions — re-verify each against the installed version before emitting. When
 this overlay is applied, the emitted file carries a `source:` marker on any rule
 the project re-derived (`documentation-sources.md`).
+
+Verified December 2026 against react.dev: React 19.3 (September 2026); React
+Compiler 1.0 (7 October 2025); the compiler's lint rules ship in the
+`recommended` preset of `eslint-plugin-react-hooks`.
 -->
 
 # React
@@ -57,8 +61,8 @@ the project re-derived (`documentation-sources.md`).
   makes the whole tree client-rendered.
 - **A client boundary is a real cost**: its subtree ships JavaScript. Make it
   the smallest thing that needs interactivity.
-- **Server and client components compose in one tree** — a server component may
-  render a client component and pass it serialisable props. It may not pass a
+- **Server and client components compose in one tree** — a server component can
+  render a client component and pass it serialisable props. It cannot pass a
   function, a class instance, or a non-serialisable value across the boundary.
 
 ## Composition
@@ -91,6 +95,13 @@ the project re-derived (`documentation-sources.md`).
 
 ## Hooks Rules
 
+- **`eslint-plugin-react-hooks` runs with its `recommended` preset**, which
+  carries the React Compiler's rules. A disabled rule there is a bug the compiler
+  cannot optimise around.
+- {{#if compiler}}**The React Compiler memoizes this project**: no new
+  `useMemo`, `useCallback` or `memo` without a profiler measurement
+  (`performance.md` §Memoization).{{/if}}
+
 - **Hooks are called unconditionally at the top level.** No hook inside a
   condition, a loop, or a nested function.
 - **Every `useEffect` has a cleanup when it subscribes, schedules, or
@@ -115,10 +126,13 @@ the project re-derived (`documentation-sources.md`).
   nothing. A common source of "the cleanup never ran."
 - **`key` on a conditional list branch resets the subtree.** Moving an element
   across a conditional boundary unmounts and remounts it, losing its state.
-- **State updates are batched within an event handler** and are *not* batched
-  the same way inside a promise callback or a timer in every version. Code that
-  reads state immediately after setting it, in an async continuation, can read
-  the previous value.
+- **State is a snapshot of the render.** Code that reads state right after
+  setting it reads the previous value, in a handler, a promise callback or a
+  timer alike. Use the value you computed, or the updater form
+  (`setCount((c) => c + 1)`) when the next value depends on the previous one.
+  Since React 18 (`createRoot`), updates are batched everywhere, promises and
+  timers included; `flushSync` is the explicit exception, not a fix for a
+  stale read.
 - **Rendering a component that both reads and writes the same store during
   render** produces an infinite loop that presents as a stack overflow with no
   useful frame.

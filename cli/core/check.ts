@@ -80,7 +80,8 @@ export function runGates(gates: Gate[], diff: Diff, root: string, configExceptio
       const lines: AddedLine[] = g.kind === 'forbid-import'
         ? diff.added.get(f.path) ?? []
         : (contentAfter(root, diff.scope, f.path) ?? '').split('\n').map((text, i) => ({ line: i + 1, text }));
-      const hit = lines.find((l) => importsModule(l.text, mod));
+      // An import split over two lines (`import {a} from`, then the module) is read as one.
+      const hit = lines.find((l, i) => importsModule(l.text, mod) || (i > 0 && lines[i - 1].line === l.line - 1 && importsModule(`${lines[i - 1].text.trim()} ${l.text.trim()}`, mod)));
       if (g.kind === 'forbid-import' && hit) push(f.path, hit.line, `${mod} is banned by this rule`);
       if (g.kind === 'require-import' && !hit) push(f.path, 1, `the rules require an import of ${mod}`);
     }

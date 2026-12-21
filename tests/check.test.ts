@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { cli, yes, edit } from './helpers.ts';
-import { witness, ready, put } from './rules-fixture.ts';
+import { witness, ready, put, appendExceptions } from './rules-fixture.ts';
 
 const APPROVE = ['approve', '--by', 'Owner'];
 
@@ -75,7 +75,7 @@ test('a rule file changed after approval blocks the gate with exit 4', async () 
 
 test('a warn gate prints and passes; --strict fails it', async () => {
   const d = await gated();
-  edit(d, '.rulesmith/rules/quality-gates.md', (s) => s.replace('    forbid: \': any\'', '    forbid: \': any\'\n    severity: warn'));
+  edit(d, '.rulesmith/rules/quality-gates.md', (s) => s.replace('    forbid: \': any\'', '    forbid: \': any\'\n    severity: warn\n    reason: legacy code migrates over time'));
   // the rule set changed: re-approve so the gate can run
   assert.equal((await cli(APPROVE, d, yes)).code, 0);
   const { execFileSync } = await import('node:child_process');
@@ -103,7 +103,7 @@ test('check --range runs the gates over a branch and needs no review record', as
 test('a gate exclude and a config exception skip only the named gate, and are reported', async () => {
   const d = await gated();
   edit(d, '.rulesmith/rules/quality-gates.md', (s) => s.replace("    forbid: ': any'", "    forbid: ': any'\n    exclude:\n      - path: \"src/legacy.ts\"\n        reason: \"generated legacy file\""));
-  edit(d, '.rulesmith/config.yaml', (s) => `${s.trimEnd()}\nexceptions:\n  gates:\n    - gate: no-any\n      path: \"src/legacy.ts\"\n      reason: \"generated legacy file\"\n`);
+  appendExceptions(d, `exceptions:\n  gates:\n    - gate: no-any\n      path: "src/legacy.ts"\n      reason: "generated legacy file"\n`);
   assert.equal((await cli(APPROVE, d, yes)).code, 0);
   const { execFileSync } = await import('node:child_process');
   put(d, 'src/legacy.ts', 'export const y: any = 1;\n');
@@ -120,4 +120,23 @@ test('a gate exclude and a config exception skip only the named gate, and are re
   const ok = await cli(['check', '--staged'], d);
   assert.equal(ok.code, 0, ok.out + ok.err);
   assert.match(ok.out, /exempt file/);
+});
+
+test('check --range with no base reads the whole history: the empty tree comes from Git, never a constant', async () => {
+  const d = await gated();
+  const { execFileSync } = await import('node:child_process');
+  put(d, 'src/app.ts', 'export const x: any = 1;\n');
+  execFileSync('git', ['add', '-A'], { cwd: d });
+  execFileSync('git', ['commit', '-qm', 'wip', '--no-verify'], { cwd: d });
+  const r = await cli(['check', '--range'], d);
+  assert.equal(r.code, 1, r.out + r.err);
+  assert.match(r.err, /no-any/);
+});
+
+import { importsModule, runGates } from '../cli/core/check.ts';
+test('an import split over two lines is read as one', () => {
+  const gate = { id: 'g', rule: 'x.md §y', on: 'src/**/*.ts', severity: 'blocking', kind: 'forbid-import', arg: 'lodash', file: 'x.md', line: 1, exclude: [] } as never;
+  const diff = { scope: 'staged', files: [{ path: 'src/a.ts', status: 'A' }], added: new Map([['src/a.ts', [{ line: 1, text: 'import {' }, { line: 2, text: '  a } from' }, { line: 3, text: "  'lodash';" }]]]) } as never;
+  assert.equal(importsModule("  'lodash';", 'lodash'), false);
+  assert.equal(runGates([gate], diff, '.').violations.length, 1);
 });

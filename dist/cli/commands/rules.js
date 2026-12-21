@@ -3,11 +3,11 @@ import path from 'node:path';
 import { RulesmithError, EXIT } from "../core/output.js";
 import { readConfig, exceptionsHash, gateExceptions, reviewExceptions } from "../core/config.js";
 import { loadFacts } from "../core/facts.js";
-import { audit, loadRuleSet, RULES_DIR } from "../core/rules-audit.js";
+import { audit, loadRuleSet, omissionLines, REPORT_FILE, RULES_DIR, checkData } from "../core/rules-audit.js";
 import { readRulesState, writeRulesState, writeDecision, readLock, hashRuleSet, rulesLockPath } from "../core/rules-state.js";
 import { writeAtomic } from "../core/fsx.js";
 import { gitUser } from "../core/git.js";
-import { readWaiver, writeWaiver } from "../core/rules-gate.js";
+import { readWaiver, writeWaiver, removeWaiver } from "../core/rules-gate.js";
 import { projectRoot, requireHuman } from "./common.js";
 import { wrap } from "../core/wrap.js";
 const asList = (v) => (Array.isArray(v) ? v.map(String) : []);
@@ -29,11 +29,13 @@ function blockers(root, rs, st, facts, cfgConfirmed) {
     for (const d of domains) {
         const s = st.domains[d];
         if (!s)
-            check.push(`domain ${d} has no status (rulesmith domain ${d} --status covered|not-applicable|unknown-blocking)`);
+            check.push(`domain ${d} has no status (write ${RULES_DIR}/${d}.md then rulesmith domain ${d} --status covered, or --status not-applicable|unknown-blocking --reason "<signal>")`);
         else if (s.status === 'unknown-blocking')
             human.push(`domain ${d} is unknown-blocking: ${s.reason ?? 'no reason given'}`);
         else if (s.status === 'covered' && !rs.ruleFiles.has(`${RULES_DIR}/${d}.md`))
             check.push(`domain ${d} is marked covered but ${RULES_DIR}/${d}.md does not exist`);
+        else if (s.status === 'covered' && !rs.ruleFiles.get(`${RULES_DIR}/${d}.md`).trim())
+            check.push(`domain ${d} is marked covered but ${RULES_DIR}/${d}.md is empty`);
     }
     for (const q of st.questions.filter((x) => x.status === 'open'))
         human.push(`question ${q.id} (${q.domain}) is open`);
@@ -50,6 +52,32 @@ function blockers(root, rs, st, facts, cfgConfirmed) {
     }
     return { human, check, checks, approval, lock };
 }
+/** What blocks status, one object each: who acts, which check or domain, which files and lines, and the command or action that fixes it. */
+function problemsOf(b, st) {
+    const out = [];
+    for (const c of b.checks.filter((x) => x.status === 'fail')) {
+        const d = checkData(c);
+        out.push({ owner: 'agent', kind: 'audit', id: c.id, message: c.detail, files: d.files, locations: d.locations, fix: 'fix each location in its rule file, then run rulesmith audit' });
+    }
+    for (const x of b.check) {
+        const dom = x.match(/^domain (\S+) (has no status|is marked covered)/);
+        if (dom)
+            out.push({ owner: 'agent', kind: 'domain', id: dom[1], message: x, files: x.includes('.md') ? [`${RULES_DIR}/${dom[1]}.md`] : [], locations: [], fix: `write ${RULES_DIR}/${dom[1]}.md, then rulesmith domain ${dom[1]} --status covered; or --status not-applicable --reason "<signal>"` });
+    }
+    for (const x of b.human) {
+        const q = x.match(/^question (Q\d+)/);
+        const dom = x.match(/^domain (\S+) is unknown-blocking/);
+        if (q)
+            out.push({ owner: 'owner', kind: 'question', id: q[1], message: x, files: [], locations: [], fix: `the owner answers: rulesmith answer ${q[1]} --answer "<answer>" --by "<owner>"` });
+        else if (dom)
+            out.push({ owner: 'owner', kind: 'domain', id: dom[1], message: x, files: [], locations: [], fix: 'the owner settles what blocks the domain' });
+        else if (x === CHANGED_AFTER_APPROVAL)
+            out.push({ owner: 'owner', kind: 'approval', id: 'changed', message: x, files: [], locations: [], fix: 'the owner runs rulesmith approve --by "<name>" in a terminal' });
+        else
+            out.push({ owner: 'owner', kind: 'confirmation', id: 'commands', message: x, files: [], locations: [], fix: 'the owner runs rulesmith init --confirm in a terminal' });
+    }
+    return out;
+}
 export async function runRules(ctx, sub, pos, a) {
     const { root, cfg, facts, rs, st } = load(ctx);
     if (sub === 'audit') {
@@ -59,13 +87,13 @@ export async function runRules(ctx, sub, pos, a) {
             title: 'rulesmith audit', steps: auditLines(cs),
             result: failed.length ? `${failed.length} check(s) failed. A failed check is a defect to fix, never a point to discuss.` : `All checks pass (${cs.filter((c) => c.status === 'skip').length} skipped; a skip is not a pass).`,
             next: failed.length ? 'fix the listed offenders in the rule files, then run rulesmith audit again' : 'rulesmith status',
-            data: { checks: cs }, exit: failed.length ? EXIT.CHECK_FAILED : EXIT.OK,
+            data: { checks: cs.map((c) => ({ ...c, ...checkData(c) })) }, exit: failed.length ? EXIT.CHECK_FAILED : EXIT.OK,
         };
     }
     if (sub === 'ask') {
         const domains = [...asList(facts['rules.core-domains']), ...asList(facts['rules.optional-domains'])];
         if (!a.domain || !domains.includes(a.domain))
-            throw new RulesmithError('E-USAGE-DOMAIN', `unknown domain "${a.domain ?? ''}"`, `use one of: ${domains.join(', ')}`, EXIT.USAGE);
+            throw new RulesmithError('E-USAGE-DOMAIN', a.domain ? `unknown domain "${a.domain}"` : 'a domain name is required (--domain <name>)', `use one of: ${domains.join(', ')}`, EXIT.USAGE);
         if (!a.text?.trim())
             throw new RulesmithError('E-USAGE-TEXT', 'a question needs text', 'rulesmith ask --domain <d> --text "<question>"', EXIT.USAGE);
         st.counters.question += 1;
@@ -101,6 +129,8 @@ export async function runRules(ctx, sub, pos, a) {
             throw new RulesmithError('E-QUESTION-MISSING', `no question ${id ?? ''}`, 'rulesmith questions', EXIT.USAGE);
         if (q.status === 'answered')
             throw new RulesmithError('E-QUESTION-CLOSED', `${q.id} was already answered (${q.decision})`, 'a closed decision is superseded by a new question, never rewritten');
+        if (cfg.answers === 'human')
+            requireHuman(ctx, `answering ${q.id} (answers: human in .rulesmith/config.yaml)`);
         if (!a.by?.trim() || !a.answer?.trim())
             throw new RulesmithError('E-USAGE-ANSWER', 'an answer needs --answer and --by', 'rulesmith answer <Qn> --answer "<answer>" --by "<owner name>"', EXIT.USAGE);
         const answer = a.answer === 'recommended' ? q.recommended : a.answer;
@@ -108,10 +138,10 @@ export async function runRules(ctx, sub, pos, a) {
             throw new RulesmithError('E-NO-RECOMMENDATION', `${q.id} has no recommendation to keep`, 'give the answer in words', EXIT.USAGE);
         if (q.options.length && !q.options.includes(answer))
             throw new RulesmithError('E-ANSWER-OPTION', `"${answer}" is not one of: ${q.options.join(' | ')}`, 'answer with one of the listed options', EXIT.USAGE);
-        Object.assign(q, { status: 'answered', answer, by: a.by.trim(), answered_at: ctx.now().toISOString() });
+        Object.assign(q, { status: 'answered', answer, by: a.by.trim(), answered_at: ctx.now().toISOString(), via: ctx.prompter.interactive ? 'terminal' : 'agent' });
         q.decision = writeDecision(root, st, q, ctx.now());
         writeRulesState(root, st);
-        return { title: 'rulesmith answer', result: `${q.id} answered: ${q.decision} written.`, next: 'update the rule files this decision settles, then rulesmith status', data: { id: q.id, decision: q.decision }, exit: EXIT.OK };
+        return { title: 'rulesmith answer', result: `${q.id} answered: ${q.decision} written${q.via === 'agent' ? ' (recorded as relayed by an agent: the owner checks it at approve)' : ''}.`, next: 'update the rule files this decision settles, then rulesmith status', data: { id: q.id, decision: q.decision }, exit: EXIT.OK };
     }
     if (sub === 'domain') {
         const d = pos[0];
@@ -119,13 +149,24 @@ export async function runRules(ctx, sub, pos, a) {
         const all = [...core, ...asList(facts['rules.optional-domains'])];
         const statuses = asList(facts['rules.domain-statuses']);
         if (!d || !all.includes(d))
-            throw new RulesmithError('E-USAGE-DOMAIN', `unknown domain "${d ?? ''}"`, `use one of: ${all.join(', ')}`, EXIT.USAGE);
+            throw new RulesmithError('E-USAGE-DOMAIN', d ? `unknown domain "${d}"` : 'a domain name is required', `use one of: ${all.join(', ')}`, EXIT.USAGE);
         if (!a.status || !statuses.includes(a.status))
             throw new RulesmithError('E-USAGE-STATUS', `status must be one of: ${statuses.join(', ')}`, `rulesmith domain ${d} --status covered`, EXIT.USAGE);
         if (a.status === 'not-applicable' && core.includes(d))
             throw new RulesmithError('E-DOMAIN-CORE', `${d} is a core domain: it applies to every project`, 'cover it', EXIT.USAGE);
+        if (a.status !== 'covered' && a.reason?.trim() && a.reason.trim().split(/\s+/).length < 3)
+            throw new RulesmithError('E-USAGE-REASON', `--reason "${a.reason.trim()}" is too short: name the signal or the missing information in at least 3 words`, `rulesmith domain ${d} --status ${a.status} --reason "<why, in a sentence>"`, EXIT.USAGE);
         if (a.status !== 'covered' && !a.reason?.trim())
             throw new RulesmithError('E-USAGE-REASON', `${a.status} needs --reason (the signal or the missing information)`, `rulesmith domain ${d} --status ${a.status} --reason "<why>"`, EXIT.USAGE);
+        if (a.status === 'covered') {
+            // `covered` records a fact, never an intention: the rule file is written first.
+            const rel = `${RULES_DIR}/${d}.md`;
+            const text = rs.ruleFiles.get(rel);
+            if (text === undefined)
+                throw new RulesmithError('E-DOMAIN-NO-FILE', `${d} cannot be covered: ${rel} does not exist`, `write ${rel} first, then run rulesmith domain ${d} --status covered`, EXIT.CHECK_FAILED);
+            if (!text.trim())
+                throw new RulesmithError('E-DOMAIN-EMPTY-FILE', `${d} cannot be covered: ${rel} is empty`, `write the rules in ${rel}, then run rulesmith domain ${d} --status covered`, EXIT.CHECK_FAILED);
+        }
         st.domains[d] = { status: a.status, ...(a.reason ? { reason: a.reason.trim() } : {}) };
         writeRulesState(root, st);
         return { title: 'rulesmith domain', result: `${d}: ${a.status}`, next: 'rulesmith status', exit: EXIT.OK };
@@ -143,23 +184,42 @@ export async function runRules(ctx, sub, pos, a) {
     }
     if (sub === 'status') {
         const b = blockers(root, rs, st, facts, cfg.confirmed);
+        // A waived project is not "not approved": check and verify let its commits through, and status says what they enforce.
+        const waiver = readWaiver(root);
+        // A guest keeps .rulesmith/ out of Git: the rules exist on this machine only, so no CI can verify them.
+        const guestNote = cfg.profile === 'guest' ? 'guest profile: .rulesmith/ is excluded from Git, so these rules live on this machine only and CI cannot verify them' : '';
         const lines = [...b.check.map((x) => `TO FIX    ${x}`), ...b.human.map((x) => `NEEDS HUMAN ${x}`)];
-        const exit = b.human.length ? EXIT.HUMAN_DECISION : b.check.length ? EXIT.CHECK_FAILED : EXIT.OK;
+        // The agent's own work comes first: an owner decision still pending never hides a rule file left to write.
+        const exit = waiver ? EXIT.OK : b.check.length ? EXIT.CHECK_FAILED : b.human.length ? EXIT.HUMAN_DECISION : EXIT.OK;
+        const openQuestions = st.questions.some((q) => q.status === 'open');
         const noStatus = b.check.map((x) => x.match(/^domain (\S+) has no status/)?.[1]).filter((x) => !!x);
         const other = b.check.filter((x) => !/^domain \S+ has no status/.test(x));
         const view = {
-            header: `Project rules · ${b.approval === 'approved' ? 'approved' : 'not approved yet'}`, sections: [
-                ...(noStatus.length ? [{ label: 'Domains', lines: [{ kind: 'fail', text: `${noStatus.length} without a status:` }, ...wrap(noStatus.join(', '), 80).map((t) => ({ text: `  ${t}` })), { text: '  set each one: rulesmith domain <name> --status covered|not-applicable|unknown-blocking' }] }] : []),
+            header: `Project rules · ${waiver ? `waived by ${waiver.by}` : b.approval === 'approved' ? 'approved' : 'not approved yet'}`, sections: [
+                ...(noStatus.length ? [{ label: 'Domains', lines: [{ kind: 'fail', text: `${noStatus.length} without a status:` }, ...wrap(noStatus.join(', '), 80).map((t) => ({ text: `  ${t}` })), { text: '  write .rulesmith/rules/<name>.md, then: rulesmith domain <name> --status covered' }, { text: '  or omit it: rulesmith domain <name> --status not-applicable|unknown-blocking --reason "<signal>"' }] }] : []),
                 ...(other.length ? [{ label: 'Audit', lines: other.map((x) => ({ kind: 'fail', text: x })) }] : []),
                 ...(b.human.length ? [{ label: 'Owner', lines: b.human.map((x) => ({ kind: 'wait', text: x })) }] : []),
+                ...(guestNote ? [{ label: 'Guest', lines: [{ kind: 'wait', text: guestNote }] }] : []),
                 ...(!noStatus.length && !other.length && !b.human.length ? [{ label: 'Rules', lines: [{ kind: 'pass', text: 'every domain has a status and the audit passes' }] }] : []),
             ],
         };
         return {
             view, title: 'rulesmith status', steps: lines,
-            result: exit === 0 ? `Rules are ready${b.approval === 'approved' ? ' and approved' : ' for approval'}.` : exit === 4 ? 'A human decision is needed.' : 'Not ready.',
-            next: exit === 0 ? (b.approval === 'approved' ? undefined : 'ask the owner to run `rulesmith approve --by "<name>"` in their own terminal') : b.human.length ? 'rulesmith questions' : 'fix the items marked TO FIX',
-            data: { approval: b.approval, human: b.human, to_fix: b.check, audit: b.checks.map((c) => ({ id: c.id, status: c.status })) }, exit,
+            result: waiver
+                ? `The rule set is waived by ${waiver.by} on ${waiver.at.slice(0, 10)} (${waiver.reason}): check and verify skip the audit and the gates, and no project rules are enforced.${b.check.length + b.human.length ? ` ${b.check.length + b.human.length} item(s) would block an approval.` : ''}`
+                : exit === 0
+                    ? `Rules are ready${b.approval === 'approved' ? ' and approved' : ' for approval'}.`
+                    : exit === EXIT.CHECK_FAILED
+                        ? `Not ready: ${b.check.length} item(s) for the agent to fix${b.human.length ? `, ${b.human.length} waiting on the owner` : ''}.`
+                        : 'A human decision is needed; nothing is left for the agent to fix.',
+            next: waiver
+                ? 'to enforce rules, finish the items above and ask the owner to run `rulesmith approve --by "<name>"`: the approval ends the waiver'
+                : exit === EXIT.CHECK_FAILED
+                    ? `fix the items marked TO FIX (first: ${b.check[0]})${b.human.length ? '; keep working while the owner settles the NEEDS HUMAN items' : ''}`
+                    : exit === EXIT.HUMAN_DECISION
+                        ? (openQuestions ? 'rulesmith questions, then put the round to the owner word for word' : `ask the owner: ${b.human[0]}`)
+                        : (b.approval === 'approved' ? undefined : 'ask the owner to run `rulesmith approve --by "<name>"` in their own terminal'),
+            data: { approval: waiver ? 'waived' : b.approval, waiver: waiver ?? null, profile: cfg.profile, ...(guestNote ? { ci_verifies_rules: false, guest_note: guestNote } : {}), human: b.human, to_fix: b.check, agent_todo: b.check, owner_todo: b.human, audit: b.checks.map((c) => { const d = checkData(c); return c.status === 'fail' ? d : { id: d.id, status: d.status }; }), problems: problemsOf(b, st), files_to_fix: [...new Set(b.checks.filter((c) => c.status === 'fail').flatMap((c) => checkData(c).files))] }, exit,
         };
     }
     if (sub === 'approve') {
@@ -170,16 +230,23 @@ export async function runRules(ctx, sub, pos, a) {
         const open = [...b.check, ...b.human.filter((h) => !h.startsWith('a rule file changed'))];
         if (open.length)
             throw new RulesmithError('E-RULES-NOT-READY', `the rule set is not ready: ${open[0]}${open.length > 1 ? ` (+${open.length - 1} more)` : ''}`, 'rulesmith status', EXIT.CHECK_FAILED);
-        if (!(await ctx.prompter.confirm(`Approve the rule set (${rs.ruleFiles.size} rule files)? Any later change needs a new approval.`)))
+        // A section left out of a template is a rule the project will not have: the owner sees each one, with its reason, here.
+        const omitted = omissionLines(rs.report);
+        // An answer an agent recorded is the agent's account of what the owner said: the owner confirms each one here.
+        const relayed = st.questions.filter((q) => q.status === 'answered' && q.via === 'agent');
+        const relayedText = relayed.length ? `Answers recorded by an agent on your behalf (check each one):\n${relayed.map((q) => `  - ${q.id} ${q.text} → ${q.answer} (for ${q.by})`).join('\n')}\n` : '';
+        const listed = relayedText + (omitted.length ? `Template sections left out (${REPORT_FILE}):\n${omitted.slice(0, 30).map((o) => `  - ${o}`).join('\n')}${omitted.length > 30 ? `\n  … and ${omitted.length - 30} more` : ''}\n` : '');
+        if (!(await ctx.prompter.confirm(`${listed}Approve the rule set (${rs.ruleFiles.size} rule files, ${omitted.length} template section(s) left out)? Any later change needs a new approval.`)))
             return { title: 'rulesmith approve', result: 'Not approved.', exit: EXIT.HUMAN_DECISION };
         writeAtomic(rulesLockPath(root), JSON.stringify({ approved_at: ctx.now().toISOString(), approved_by: a.by.trim(), files: hashRuleSet(rs.ruleFiles, rs.entryText, exceptionsHash(rs.cfg)) }, null, 2) + '\n');
+        removeWaiver(root);
         const reviewCount = reviewExceptions(rs.cfg).length;
         const gateCount = gateExceptions(rs.cfg).length;
         return {
             title: 'rulesmith approve',
             result: `Rule set approved by ${a.by.trim()} (${reviewCount} review exception(s), ${gateCount} gate exception(s)).`,
-            next: 'git add -A && git commit (the gate reviews the staged diff first)',
-            data: { approved_by: a.by.trim(), review_exceptions: reviewCount, gate_exceptions: gateCount }, exit: EXIT.OK,
+            next: 'git add -A && git commit -S (the gate reviews the staged diff first; sign the commit that carries rules.lock: a CI running verify --signers refuses an unsigned approval)',
+            data: { approved_by: a.by.trim(), review_exceptions: reviewCount, gate_exceptions: gateCount, sections_omitted: omitted.length, answers_relayed: relayed.length }, exit: EXIT.OK,
         };
     }
     if (sub === 'waive') {
@@ -188,10 +255,10 @@ export async function runRules(ctx, sub, pos, a) {
             throw new RulesmithError('E-WAIVE-REASON', 'a waiver needs a reason of at least 8 characters', 'rulesmith waive --reason "<why this project needs no rule set>"', EXIT.USAGE);
         if (readWaiver(root))
             return { title: 'rulesmith waive', result: 'The rules are already waived.', exit: EXIT.OK };
-        if (!(await ctx.prompter.confirm('Start commits without an approved rule set? The gate will not run, and every report says that no project rules were enforced.')))
+        if (!(await ctx.prompter.confirm('Start commits without an approved rule set? The audit and the gates will not run, and every report says that no project rules were enforced. The reviewer still reads each commit.')))
             return { title: 'rulesmith waive', result: 'Not waived.', exit: EXIT.HUMAN_DECISION };
         writeWaiver(root, { by: gitUser(root), reason: a.reason.trim(), at: ctx.now().toISOString() });
-        return { title: 'rulesmith waive', result: 'Commits may proceed without an approved rule set. Every later report says that no project rules were enforced.', next: 'rulesmith status', exit: EXIT.OK };
+        return { title: 'rulesmith waive', result: 'The rule set is waived: rulesmith check and verify skip the audit and the gates, and every report says that no project rules were enforced. Each commit still needs a clean review. rulesmith approve ends the waiver.', next: 'rulesmith status', exit: EXIT.OK };
     }
     if (sub === 'where') {
         const area = (pos.join(' ')).trim().toLowerCase();

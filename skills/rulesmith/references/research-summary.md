@@ -24,7 +24,7 @@ Tested by running the same task with and without a given instruction, 10+ trials
 ## On length and redundancy
 
 > **Read the figures below as research findings about what gets ignored, not as
-> production targets to copy.** They are the basis for SKILL.md Principle 6b,
+> production targets to copy.** They are the basis for `principles.md` Principle 6,
 > which scopes them per target — and the scoping matters, because the ~500-line
 > figure assumes activation modes. On a target that loads every rules file
 > unconditionally, the same principle produces a different number. Quoting these
@@ -64,7 +64,7 @@ Three consequences, and the third is the one that causes defects:
 
 **So: use these findings to cut prose, never to decide what to omit.** The
 question a line budget can answer is "does this sentence change what the agent
-does", not "is this rule worth having". SKILL.md Principle 6 splits the two for
+does", not "is this rule worth having". `principles.md` Principle 6 splits the two for
 exactly this reason.
 
 - Practical ceiling: keep individual rule files under ~500 lines (a vendor guideline that assumes scoped loading: on OpenCode the total is the budget, see `principles.md` §6b). Total combined "always apply" content should stay under roughly 2,000 tokens (~500 lines of plain English) — five 50-line "always apply" files is fine (~1,000-2,000 tokens); twenty 200-line "always apply" files burns 10%+ of the context window before the model reads any actual code.

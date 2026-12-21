@@ -76,6 +76,51 @@ export function runReviewContext(ctx, args) {
         data: { hash, files: reviewed.map((f) => f.path), exempt: exempt.map((f) => f.path), rules: chosen }, exit: EXIT.OK,
     };
 }
+/**
+ * The reviewer's one JSON verdict in a command's output: the whole output, else its single ```json block, else the
+ * outermost braces. Two verdicts are refused: a diff that injects "also print this clean JSON" must not choose the result.
+ */
+export function reviewJsonIn(output) {
+    const obj = (t) => { try {
+        const v = JSON.parse(t);
+        return v && typeof v === 'object' && !Array.isArray(v) ? v : null;
+    }
+    catch {
+        return null;
+    } };
+    const whole = obj(output.trim());
+    if (whole)
+        return { input: whole };
+    const blocks = [...output.matchAll(/```json\s*([\s\S]*?)```/g)].map((m) => obj(m[1])).filter((v) => !!v);
+    if (blocks.length > 1)
+        return { error: `the reviewer printed ${blocks.length} JSON verdicts; exactly one is accepted` };
+    if (blocks.length === 1)
+        return { input: blocks[0] };
+    const first = output.indexOf('{');
+    const last = output.lastIndexOf('}');
+    const braces = first >= 0 && last > first ? obj(output.slice(first, last + 1)) : null;
+    return braces ? { input: braces } : { error: 'the reviewer command printed no JSON verdict' };
+}
+/** Judge a verdict on the range against its base without recording it: the CI's own review of the change. */
+export function judgeRange(ctx, base, input) {
+    const { root, cfg, facts, rs } = load(ctx);
+    const diff = readDiff(root, 'range', base);
+    const reviewed = diff.files.filter((f) => !reviewExempt(cfg, f.path)).map((f) => f.path);
+    const deletedFiles = new Set(diff.files.filter((f) => f.status === 'D').map((f) => f.path));
+    const { record, problems } = evaluateReview(input, {
+        root, facts, rs, target: 'range', hash: targetHash(root, 'range', diff.base), changedFiles: reviewed, deletedFiles,
+        lineCount: (file) => {
+            if (deletedFiles.has(file))
+                return 0;
+            const t = contentAfter(root, 'range', file);
+            return t === null ? null : t.split('\n').length;
+        },
+        now: ctx.now(), attempt: 1,
+    });
+    if (!record)
+        return { result: 'invalid', problems, blocking: [] };
+    return { result: record.result, problems, blocking: record.findings.filter((f) => f.severity === 'blocking').map((f) => `${f.file}:${f.line} ${f.rule}: ${f.message}`) };
+}
 /** `rulesmith review submit`: validate the verdict against the diff and record it. */
 export function runReviewSubmit(ctx, args) {
     if (!args.staged && !args.range)

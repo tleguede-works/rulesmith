@@ -13,7 +13,7 @@ export const cliPathFile = (root: string): string => path.join(localDir(root), '
 /** Project-relative, POSIX. */
 export const RULES_DIR = '.rulesmith/rules';
 export const ENTRY_FILE = 'AGENTS.md';
-export const HOOKS = ['pre-commit', 'commit-msg'] as const;
+export const HOOKS = ['pre-commit', 'commit-msg', 'pre-push'] as const;
 export type HookName = (typeof HOOKS)[number];
 
 export const toPosix = (p: string): string => p.split(path.sep).join('/');

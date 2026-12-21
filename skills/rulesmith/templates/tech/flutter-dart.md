@@ -20,6 +20,12 @@ re-checked against the installed one. When this overlay is applied, the emitted
 file carries a `source:` marker on any rule the project re-derived
 (`documentation-sources.md`): a template cannot supply provenance for a claim
 only that project can verify.
+
+Verified December 2026 against docs.flutter.dev (Flutter 3.50): the architecture
+recommendations name `freezed` or `built_value` for immutable models and warn
+about build time; they leave state management to preference over a
+`ChangeNotifier` baseline. "No code generation" and the import style below are
+this project's choices, not the official default: emit them as decisions.
 -->
 
 # Flutter / Dart
@@ -33,7 +39,7 @@ dart format .                      # format
 dart format . --output=none --set-exit-if-changed .   # format check, no writes
 flutter test                       # unit + widget tests
 flutter test --coverage            # with coverage
-flutter test integration_test      # on-device integration tests
+flutter test integration_test      # integration tests on a device, emulator or desktop target
 flutter gen-l10n                   # regenerate localizations
 ```
 
@@ -77,7 +83,11 @@ flutter gen-l10n                   # regenerate localizations
 
 ## Models (no code generation)
 
-- **`const` constructor whenever possible** — a model that can be const should
+{{This project decided against code generation (decision: …). The official
+recommendation is `freezed` or `built_value`; a project that uses one replaces
+this section with its rules.}}
+
+- **`const` constructor whenever possible** — a model that can be const is one
   be, and const models are compared by identity for free.
 - **Override `==` and `hashCode`** — using the framework's helper, not a
   hand-rolled chain. A model in a set or a map key without this silently
@@ -210,7 +220,7 @@ into `{{output dir}}`, configured by `l10n.yaml`.
 <!-- Language-and-framework traps that produce real defects. Each one names the
      check that catches it — a footgun with no command is a preference. -->
 
-- **`List.sort` is not stable in Dart.** Two elements comparing equal may come
+- **`List.sort` is not stable in Dart.** Two elements comparing equal can come
   back in either order, so a screen's row order can change between two identical
   runs, and a list of same-day entries has no defined order. **Every sort that
   feeds a user-visible list needs a total order: a tiebreaker on a unique key
@@ -239,8 +249,11 @@ into `{{output dir}}`, configured by `l10n.yaml`.
 The rules are in `testing.md`. The Flutter-specific constraints:
 
 - **`flutter test` runs unit and widget tests. `flutter test integration_test`
-  requires a booted device or emulator** and never runs on a host-only CI
-  runner. Say so in the test file, so nobody waits for a suite that can't run.
+  needs a target**: a device or emulator, or a desktop build (`-d linux`,
+  `-d macos`, `-d windows`). A Linux CI runner starts an X server first
+  (`xvfb-run`). In a browser the suite runs through `flutter drive` with
+  ChromeDriver, not `flutter test`. Name the target in the test file and in the
+  CI job, so nobody waits for a suite that has none.
 - **No mocking framework.** Use the real implementation with sample data, or a
   hand-written in-memory fake. A mocking library's generated mocks drift from
   the interface and nobody notices until the test passes against a method that

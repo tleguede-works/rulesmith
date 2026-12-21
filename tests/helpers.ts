@@ -24,7 +24,8 @@ export function edit(dir: string, rel: string, fn: (s: string) => string): void 
 }
 
 export function cleanEnv(extra: { [k: string]: string } = {}): NodeJS.ProcessEnv {
-  const env = { ...process.env, ...extra };
+  // A user-level skill install (rulesmith setup) lands in the run folder, never in the real home.
+  const env: NodeJS.ProcessEnv = { ...process.env, RULESMITH_HOME: path.join(RUN_ROOT, "home"), ...extra };
   delete env.NODE_TEST_CONTEXT;
   return env;
 }
@@ -45,6 +46,16 @@ export function makeProject(): string {
 }
 
 export interface Run { code: number; out: string; err: string; json: any }
+
+/** Like cli(), with extra environment variables (a user home for rulesmith setup). */
+export async function cliEnv(args: string[], cwd: string, extra: { [k: string]: string }): Promise<Run> {
+  let out = '', err = '';
+  const code = await main(args, {
+    cwd, kitRoot: KIT, cliPath: BIN, env: cleanEnv(extra), style: { json: false, color: false },
+    prompter: { interactive: false, confirm: () => Promise.reject(new Error('no terminal')) }, now: () => new Date('2026-11-30T12:00:00Z'),
+  }, { out: (s) => { out += s + '\n'; }, err: (s) => { err += s + '\n'; } });
+  return { code, out, err, json: null };
+}
 
 /** Run the CLI in-process with an injected prompter (the only way to exercise human confirmation). */
 export async function cli(args: string[], cwd: string, prompter: Prompter = { interactive: false, confirm: () => Promise.reject(new Error('no terminal')) }, stdin?: string): Promise<Run> {

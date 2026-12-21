@@ -4,12 +4,32 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { git } from "./git.js";
+import { RulesmithError, EXIT } from "./output.js";
 import { readText } from "./fsx.js";
-const EMPTY_TREE = '4b825dc642cb199ee55a5d5bf5c9aa05d4d4a5b';
-const GIT = ['-c', 'core.quotepath=false'];
+/** The empty tree, asked of Git: its id depends on the repository's hash (SHA-1 or SHA-256), so it is never hard-coded.
+ *  (A hard-coded id that was wrong made a diff from the root fail, and the failure used to read as an empty diff.) */
+const emptyTree = (root) => {
+    const r = spawnSync('git', ['hash-object', '-t', 'tree', '--stdin'], { cwd: root, encoding: 'utf8', input: '' });
+    if (r.status !== 0)
+        throw new RulesmithError('E-GIT-DIFF', `git hash-object failed: ${(r.stderr ?? '').trim()}`, 'check the repository with git status', EXIT.MISSING_PREREQ);
+    return r.stdout.trim();
+};
+// The diff is read in a neutral mode: a user or repository setting (colour, prefixes, an external diff driver,
+// a textconv filter, a `-diff` attribute, a NUL byte) must never change what the gates see.
+const GIT = [
+    '-c', 'core.quotepath=false', '-c', 'color.diff=false', '-c', 'color.ui=false',
+    '-c', 'diff.noprefix=false', '-c', 'diff.mnemonicPrefix=false', '-c', 'diff.srcPrefix=a/', '-c', 'diff.dstPrefix=b/',
+    '-c', 'diff.relative=false', '-c', 'diff.external=',
+];
+const NEUTRAL = ['--no-ext-diff', '--no-textconv', '--text', '--no-color', '--src-prefix=a/', '--dst-prefix=b/'];
+/** Run a read-only git diff. A failure is an error, never an empty diff: an empty diff passes every gate. */
 function raw(root, args) {
-    const r = spawnSync('git', [...GIT, ...args], { cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
-    return r.status === 0 ? r.stdout : '';
+    const [cmd, ...rest] = args;
+    const full = cmd === 'diff' ? ['diff', ...NEUTRAL, ...rest] : args;
+    const r = spawnSync('git', [...GIT, ...full], { cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
+    if (r.status !== 0)
+        throw new RulesmithError('E-GIT-DIFF', `git ${full.join(' ')} failed: ${(r.stderr ?? '').trim() || r.error?.message || 'no output'}`, 'check the base ref and the clone depth (CI: fetch-depth: 0)', EXIT.MISSING_PREREQ);
+    return r.stdout;
 }
 const refExists = (root, ref) => spawnSync('git', ['rev-parse', '--verify', '-q', `${ref}^{commit}`], { cwd: root }).status === 0;
 /** Base of a range: the given ref, else the merge-base with the default branch. */
@@ -63,9 +83,12 @@ export function readDiff(root, scope, base) {
         const files = parseStatus(raw(root, ['diff', '--cached', '--no-renames', '--name-status']));
         return { scope, base: null, files, added: parseAdded(raw(root, ['diff', '--cached', '--no-renames', '-U0'])) };
     }
+    if (base && !refExists(root, base)) {
+        throw new RulesmithError('E-BASE-UNKNOWN', `the base "${base}" is not a commit in this clone`, 'fetch it first (CI: actions/checkout with fetch-depth: 0), or pass a base that exists', EXIT.MISSING_PREREQ);
+    }
     const b = base ?? defaultBase(root);
     const range = b ? `${b}...HEAD` : null;
-    const args = (extra) => (range ? ['diff', range, '--no-renames', ...extra] : ['diff', EMPTY_TREE, 'HEAD', '--no-renames', ...extra]);
+    const args = (extra) => (range ? ['diff', range, '--no-renames', ...extra] : ['diff', emptyTree(root), 'HEAD', '--no-renames', ...extra]);
     return { scope, base: b, files: parseStatus(raw(root, args(['--name-status']))), added: parseAdded(raw(root, args(['-U0']))) };
 }
 /** The patch text itself, for a reviewer that needs it. `paths` restricts it (an empty list gives an empty patch). */
@@ -76,7 +99,7 @@ export function patchOf(root, scope, base, paths) {
     if (scope === 'staged')
         return raw(root, ['diff', '--cached', '--no-renames', ...spec]);
     const b = base ?? defaultBase(root);
-    return raw(root, b ? ['diff', `${b}...HEAD`, '--no-renames', ...spec] : ['diff', EMPTY_TREE, 'HEAD', '--no-renames', ...spec]);
+    return raw(root, b ? ['diff', `${b}...HEAD`, '--no-renames', ...spec] : ['diff', emptyTree(root), 'HEAD', '--no-renames', ...spec]);
 }
 /** The content a changed file will have once the change lands: the index, or HEAD. */
 export function contentAfter(root, scope, file) {

@@ -18,12 +18,23 @@ major version** before treating them as current — the same discipline
 The rules that are *not* framework-specific — layering, normalization at the
 boundary, authorization in one place, never greenwashing a test — already live
 in `core/` and `domain/`. This file supplies the NestJS mechanisms.
+
+Verified December 2026: NestJS 12 (12.7 in December 2026; 11 still patched). A
+filter bound through `APP_FILTER` in a module is global and can inject
+dependencies, which `useGlobalFilters()` cannot. `APP_PIPE` does the same for pipes (docs.nestjs.com/pipes, "Global scoped
+pipes"). The 11 → 12 migration guide: the v12 packages are ESM-only
+(`require(esm)` keeps a CommonJS app working), Node.js 20.19+ or 22.12+ is
+required, a `schema` option on `@Body()` and a `StandardSchemaValidationPipe`
+accept any Standard Schema validator (class-validator stays supported), and a
+new ESM project is scaffolded with Vitest (CommonJS projects keep Jest).
+12.7 rejects every file in a
+`FileTypeValidator` without `fileType`.
 -->
 
 # Node.js / NestJS
 
 > **Framework facts below are from the official documentation. Where a rule
-> depends on a mechanism that could change between majors, it says so and gives
+> depends on a mechanism that can change between majors, it says so and gives
 > the check.**
 
 ## Modules & Dependency Injection
@@ -92,18 +103,20 @@ in `core/` and `domain/`. This file supplies the NestJS mechanisms.
   carrying unexpected fields that are silently dropped is a validation gap.
   {{source: official validation options.}}
 - **DTO properties are declared with validation decorators and nothing else.**
-  A property with no validation decorator is not validated; if it should be,
+  A property with no validation decorator is not validated; if it needs one,
   declare the constraint; if it shouldn't be in the DTO, remove it.
 
 ## Errors
 
-- **`@Catch(...)` filters, registered globally via `useGlobalFilters`.**
-  {{source: official exception-filter documentation.}}
+- **`@Catch(...)` filters, registered globally through a module provider**
+  (`{ provide: APP_FILTER, useClass: ... }`), and global pipes the same way
+  (`APP_PIPE`). {{source: official exception-filter documentation.}}
 - **A globally registered filter cannot inject dependencies** and does not apply
   to gateways or hybrid applications. {{source: official exception-filter
   documentation, verbatim intent. If the filter needs configuration, register it
   through a module instead — and know that it then does not cover gateways.}}
-- **The filter produces one consistent error envelope for the whole API.** Every
+- **The filter produces one consistent error envelope for the whole API**: RFC
+  9457 Problem Details where `{{error-codes}}` is emitted. Every
   failure the client can observe has the same shape, so a client parses one
   thing.
 - **The envelope separates the machine-readable code from the human-readable
@@ -118,6 +131,30 @@ in `core/` and `domain/`. This file supplies the NestJS mechanisms.
   catch-and-return inside a service to hide a failure; log a secret while
   normalising an error.
 
+## NestJS 12
+
+<!-- Only where the project is on NestJS 12 or migrating to it. Delete otherwise. -->
+
+- **The runtime is Node.js {{22.12+}}**: NestJS 12 packages are ESM-only and
+  rely on `require(esm)` for a CommonJS application.
+- **One validation style for the whole API**: `{{class-validator DTOs with
+  ValidationPipe | a Standard Schema library (Zod, Valibot, ArkType) through the
+  `schema` option and StandardSchemaValidationPipe}}`. Never both on one route.
+- **The test runner is {{Vitest | Jest}}**, as the project's module format set
+  it; a new test file uses that runner's API only.
+
+## Node Runtime Security
+
+- **The process runs as a non-root user**, with `NODE_ENV=production` in
+  production.
+- **`helmet` sets the response headers** (`security.md` §Response Hardening),
+  and **a body size limit** is set on every parser.
+- **Login and other expensive routes are rate-limited** (`@nestjs/throttler`).
+- **An upload validates its type with `fileType`** and its size; a
+  `FileTypeValidator` without `fileType` rejects every file since 12.7.
+- **No user input reaches `eval`, `new Function`, `child_process` or a
+  dynamic `require`.**
+
 ## Guards, Interceptors, Pipes
 
 **The lifecycle order is fixed and it is not a style preference** — a guard runs
@@ -126,7 +163,7 @@ the framework composes them. {{source: official request-lifecycle
 documentation: middleware → guards → interceptors (pre) → pipes → controller →
 service → interceptors (post) → exception filters → response.}}
 
-- **Authorization is a guard.** A guard decides whether the request may proceed;
+- **Authorization is a guard.** A guard decides whether the request goes on;
   it is not a filter over the response.
 - **Validation and transformation are pipes.** They are not guards and not
   middleware.
@@ -143,7 +180,7 @@ service → interceptors (post) → exception filters → response.}}
 
 - **Configuration is read through a typed config module, validated at startup.**
   A required value that is missing must fail the boot, not the first request that
-  needs it (`core/security.md` §Environment Files).
+  needs it (`security.md` §Environment Files).
 - **Secrets come from the environment or a secret manager, never from a
   committed file.** A committed config file holds non-secret defaults only.
 - **The public/private boundary is structural.** A value read by a
@@ -218,7 +255,7 @@ nest g interceptor <name>
 ```
 
 - **`nest g resource` is the default for anything with a route.** It wires the
-  provider into the module, and a controller registered by hand is usually not —
+  provider into the module, and a controller registered by hand is often not —
   a route that 404s despite a correct handler is almost always this.
 - **The generated spec is a starting point, not a test.** It asserts the default
   before each. Replace the body; do not keep it as-is, because a spec that only

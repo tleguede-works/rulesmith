@@ -8,7 +8,20 @@ import { readLock, readRulesState, hashRuleSet } from "./rules-state.js";
 import { readText, sha256, writeAtomic } from "./fsx.js";
 import { projectDir } from "./paths.js";
 export const waiverPath = (root) => path.join(projectDir(root), 'rules-waiver.json');
-export const readWaiver = (root) => (fs.existsSync(waiverPath(root)) ? JSON.parse(readText(waiverPath(root))) : null);
+/** The owner's waiver, or null: a file that is not a waiver (no author, a reason under eight characters, no date) is not one. */
+export function readWaiver(root) {
+    if (!fs.existsSync(waiverPath(root)))
+        return null;
+    try {
+        const w = JSON.parse(readText(waiverPath(root)));
+        const ok = typeof w.by === 'string' && w.by.trim() !== '' && typeof w.reason === 'string' && w.reason.trim().length >= 8 && typeof w.at === 'string' && !Number.isNaN(Date.parse(w.at));
+        return ok ? w : null;
+    }
+    catch {
+        return null;
+    }
+}
+export const removeWaiver = (root) => { fs.rmSync(waiverPath(root), { force: true }); };
 export const writeWaiver = (root, w) => writeAtomic(waiverPath(root), JSON.stringify(w, null, 2) + '\n');
 /** Where the rule set stands. */
 export function rulesStanding(kitRoot, root) {

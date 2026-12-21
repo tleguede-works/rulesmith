@@ -6,7 +6,7 @@ Real failures from prior runs of this skill, kept verbatim-in-spirit so the same
 
 ### What happened
 
-Asked to consolidate an existing 18-file `.rulesmith/rules` set. The agent running this skill applied "ship a lean skeleton" (Principle 4) to an *existing* set instead of a fresh one, and treated the line-count budget as something to minimize. Result: six files were "merged" into neighbors, but the merge collapsed full rule sections into one or two bullet points or a single grep command.
+Asked to consolidate an existing 18-file `.rulesmith/rules` set. The agent running this skill applied "ship a lean skeleton" (`principles.md` Principle 4) to an *existing* set instead of a fresh one, and treated the line-count budget as something to minimize. Result: six files were "merged" into neighbors, but the merge collapsed full rule sections into one or two bullet points or a single grep command.
 
 | Original file | Lines | Absorbed into | Lines surviving | Lines lost |
 |---|---|---|---|---|
@@ -21,11 +21,11 @@ Asked to consolidate an existing 18-file `.rulesmith/rules` set. The agent runni
 
 ### Root causes (each one is now a fix in this skill — see SKILL.md)
 
-1. **Only two content tiers existed ("cut prose" / "keep commands").** A sentence like *"Split by responsibility, not by lines — a 250-line single-responsibility file is fine"* is a real decision rule with no backtick command, so it got misclassified as prose and cut. → Fixed with the three-tier test in Principle 1 (tutorial / operational prose / verifiable command) and the "would the agent violate this?" test.
-2. **"Merge small files into neighbors" had no depth requirement.** Structurally the merges were correct (right neighbor, right domain) — the failure was invisible at the structural level and only showed up in content. → Fixed with the absorb/reference/delete distinction (Step 4) and mandatory Step 4b verification immediately after each merge.
-3. **The budget felt like a target.** Seeing 18 files / ~2,500 lines created pressure to compress toward the ~500-line-per-file ceiling, and that pressure landed on content, not on the tutorial-prose fat that should have absorbed it. → Fixed with Principle 5 ("ceilings, not targets") stated explicitly, in more than one place, so it survives skimming.
-4. **No comparison step existed between "before" and "after."** Nothing in the original workflow ever re-opened the source files after drafting the target and checked whether their rules had a home. → Fixed with Step 5b (content preservation audit) and the matching checklist section in `audit-checklist.md`, which requires a reconciliation count before delivery.
-5. **"Start from a skeleton" was applied to the wrong situation.** That principle is sound for a project with zero existing rules — it's actively harmful applied to consolidating a set where every existing rule already represents a lesson learned. → Fixed with the explicit fresh-vs-consolidation branch at the start of Step 4.
+1. **Only two content tiers existed ("cut prose" / "keep commands").** A sentence like *"Split by responsibility, not by lines — a 250-line single-responsibility file is fine"* is a real decision rule with no backtick command, so it got misclassified as prose and cut. → Fixed with the three-tier test in `principles.md` Principle 1 (tutorial / operational prose / verifiable command) and the "would the agent violate this?" test.
+2. **"Merge small files into neighbors" had no depth requirement.** Structurally the merges were correct (right neighbor, right domain) — the failure was invisible at the structural level and only showed up in content. → Fixed with the absorb/reference/delete distinction (`SKILL.md` Step 4) and mandatory Step 4b verification immediately after each merge.
+3. **The budget felt like a target.** Seeing 18 files / ~2,500 lines created pressure to compress toward the ~500-line-per-file ceiling, and that pressure landed on content, not on the tutorial-prose fat that should have absorbed it. → Fixed with `principles.md` Principle 6 ("ceilings, not targets") stated explicitly, in more than one place, so it survives skimming.
+4. **No comparison step existed between "before" and "after."** Nothing in the original workflow ever re-opened the source files after drafting the target and checked whether their rules had a home. → Fixed with `SKILL.md` Step 5b (content preservation audit) and the matching checklist section in `audit-checklist.md`, which requires a reconciliation count before delivery.
+5. **"Start from a skeleton" was applied to the wrong situation.** That principle is sound for a project with zero existing rules — it's actively harmful applied to consolidating a set where every existing rule already represents a lesson learned. → Fixed with the explicit fresh-vs-consolidation branch at the start of `SKILL.md` Step 4.
 
 ### The one-line takeaway
 

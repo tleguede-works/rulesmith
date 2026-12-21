@@ -1,6 +1,6 @@
 {
   "name": "@tleguede-works/rulesmith",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Project rule sets for coding agents: generate them, audit them, and gate a commit on them.",
   "type": "module",
   "license": "MIT",
@@ -19,14 +19,16 @@
     "hooks",
     ".claude-plugin",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "scripts/postinstall.mjs"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json",
     "test": "node --test \"tests/*.test.ts\"",
     "audit:cli": "python scripts/audit_cli.py -- node dist/bin/rulesmith.js",
-    "prepublishOnly": "npm run typecheck && npm run build && npm test"
+    "prepublishOnly": "npm run typecheck && npm run build && npm test",
+    "postinstall": "node scripts/postinstall.mjs"
   },
   "keywords": [
     "rules",

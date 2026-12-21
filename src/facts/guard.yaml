@@ -7,9 +7,10 @@ timeout-ms: 10000
 # Tools that never change files: the guard lets them pass without a check.
 read-only-tools: [read, grep, glob, list, webfetch, websearch, skill, question, todowrite, todoread, task, agent, lsp]
 # Files only the CLI writes, and the files that carry the controls. A direct write is refused.
+# `.rulesmith/rules/` is not listed: the rulesmith skill drafts those files, and a change after
+# approval is caught by the hash in rules.lock (status `changed`, a new approval is needed).
 state-paths:
   - '(^|/)\.rulesmith/config\.yaml$'
-  - '(^|/)\.rulesmith/rules/'
   - '(^|/)\.rulesmith/state\.json$'
   - '(^|/)\.rulesmith/project/rules\.json$'
   - '(^|/)\.rulesmith/project/rules\.lock$'
@@ -22,6 +23,7 @@ state-paths:
   - '(^|/)\.rulesmith/hooks/'
   - '(^|/)\.git/hooks/'
   - '(^|/)\.git/config$'
+  - '(^|/)\.github/workflows/rulesmith\.ya?ml$'
   - '(^|/)\.opencode/agents/'
   - '(^|/)\.opencode/commands/'
   - '(^|/)\.opencode/plugins/rulesmith-guard\.js$'
@@ -33,6 +35,10 @@ state-paths:
 verbs-any-argument: [rm, mv, unlink, shred, truncate, chmod, chown, touch, tee, ed]
 verbs-last-argument: [cp, ln, install, rsync]
 in-place-editors: [sed, perl]
+# The same for PowerShell (and cmd), where the cmdlets and their aliases write and remove. Read in lower case.
+ps-verbs-any-argument: [remove-item, ri, del, erase, rd, rmdir, rm, set-content, sc, add-content, ac, clear-content, clc, out-file, new-item, ni, rename-item, rni, move-item, mi, move, ren, rename, set-itemproperty, sp, clear-item, cli, tee-object, tee, export-csv, export-clixml, expand-archive, set-acl]
+ps-verbs-last-argument: [copy-item, cpi, copy, cp, xcopy, robocopy, mklink, new-symboliclink]
+ps-verbs-remove: [remove-item, ri, del, erase, rd, rmdir, rm, move-item, mi, move]
 # Verbs that would remove the folder holding the controls.
 verbs-remove: [rm, mv, unlink, shred]
 # Git subcommands that accept --no-verify (or -n for commit).

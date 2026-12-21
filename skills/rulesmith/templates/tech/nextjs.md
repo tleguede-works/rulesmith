@@ -10,7 +10,7 @@ SSR/RSC-first data fetching, apply `variants/ssr-hybrid.md` and reconcile
 §Data Fetching before emitting.
 
 Emit alongside `react.md` (the general React rows) and, when the project has
-chosen a router other than App Router, `variants/pages-router.md`.
+chosen a router other than App Router, `variants/nextjs-pages-router.md`.
 
 **Provenance.** The rendering and file-convention rows come from the audited
 project named above. The Named Footguns are the highest-drift content in this
@@ -19,13 +19,20 @@ bitten a session that assumed otherwise. Re-verify every one against the
 installed version before emitting. When this overlay is applied, the emitted file
 carries a `source:` marker on any rule the project re-derived
 (`documentation-sources.md`).
+
+Verified December 2026 against nextjs.org: Next.js 16 (October 2025; 16.5 in
+December 2026; 17 announced, not released). In 16, `proxy.ts` replaces
+`middleware.ts` (still accepted, deprecated), request APIs are async only,
+`next lint` is removed and Turbopack is the default bundler. The data-security
+guide states that a Server Action is reachable by a direct POST and that a
+page-level auth check does not cover the actions defined in it.
 -->
 
 # Next.js
 
 ## Routing
 
-- **App Router** unless `variants/pages-router.md` is applied. Routes are files
+- **App Router** unless the project uses the Pages Router. Routes are files
   under `{{routes dir}}`; layouts compose and nest; a route is not a string
   assembled at a call site (`architecture.md` §Conventions).
 - **The file name is the behaviour** — `{{page}}`, `{{layout}}`,
@@ -60,6 +67,19 @@ carries a `source:` marker on any rule the project re-derived
   component that fetches is the decision being reversed silently. Check
   the decision record.
 
+## Server Actions
+
+- **A Server Action is a public endpoint.** Anyone can call it with a direct
+  POST, whatever page renders the form. It authenticates the caller and checks
+  that the caller is allowed to act on the object it receives (`security.md`
+  §Authorization), inside the action, every time.
+- **Its arguments are validated with the schema** before use, like any request
+  body: the client chose them.
+- **It returns only what the client needs to render**, never a whole database
+  row.
+- **Data access goes through a server-only module** (`import 'server-only'`),
+  so a client component cannot import it by mistake.
+
 ## Data Fetching
 
 > **{{Default variant: client-side data fetching through one configured HTTP
@@ -77,7 +97,7 @@ carries a `source:` marker on any rule the project re-derived
   permitted at all, and why.}}
 - **Cross-route data belongs to the data layer**, not to a component's effect
   (`data-and-state.md` §The Mandatory Access Shape).
-- **Page-local, non-shared data** may be fetched in a client component's effect
+- **Page-local, non-shared data** is allowed to be fetched in a client component's effect
   — still through the configured client, still typed, still with its states.
 - **A build catches boundary errors that lint and typecheck miss.** It is part of
   the verification order for that reason.
@@ -90,7 +110,7 @@ carries a `source:` marker on any rule the project re-derived
 - **Rely on an inherited boundary when the handling genuinely applies.** Three
   identical boilerplate boundary files is duplication that will drift.
 - **A `{{not-found}}` surface for any route that resolves a dynamic identifier
-  against data that might not exist.** A missing id is a not-found state, not a
+  against data that can be missing.** A missing id is a not-found state, not a
   crash and not a blank screen.
 - **A `{{loading}}` surface where the wait is long enough to warrant one** — not
   for content that arrives immediately. A loading boundary on a fast route adds
@@ -114,6 +134,11 @@ carries a `source:` marker on any rule the project re-derived
 
 ## Configuration
 
+- **The project is on Next.js {{16}}** and uses its conventions: `proxy.ts`, not
+  `middleware.ts`; `await cookies()`, `await headers()`, `await params`,
+  `await searchParams`, never the synchronous form; lint run by
+  `{{eslint | biome}}` directly, since `next lint` no longer exists.
+
 - **Response headers, including the CSP, are configured in
   `{{config file}}`** (`security.md` §Response Hardening) — not in middleware
   scattered through the app, and not at a CDN only.
@@ -136,10 +161,12 @@ carries a `source:` marker on any rule the project re-derived
   symptom is a build that succeeds and a page that is slower than expected.
 - **A `{{metadata}}` export only applies to the segment that declares it**, and
   a nested segment's metadata replaces rather than merges in some fields. A
-  title that looks right on one route and wrong on a child is usually this.
-- **`useSearchParams` opts a component out of static rendering.** Wrapping a
-  component that only reads search params in a client boundary is the fix, not
-  removing the read.
+  title that looks right on one route and wrong on a child is often this.
+- **`useSearchParams` in a statically rendered route renders the Client
+  Component tree up to the closest `<Suspense>` boundary on the client.** Wrap
+  the Client Component that reads it in `<Suspense>`; without the boundary the
+  production build fails. In a page, the `searchParams` prop reads the same
+  values on the server.
 
 ## Banned Patterns
 

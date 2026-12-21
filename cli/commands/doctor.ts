@@ -7,12 +7,16 @@ import { readConfig, exceptionsHash } from '../core/config.ts';
 import { loadFacts } from '../core/facts.ts';
 import { audit, loadRuleSet } from '../core/rules-audit.ts';
 import { readRulesState, readLock, hashRuleSet } from '../core/rules-state.ts';
+import { readWaiver } from '../core/rules-gate.ts';
 import { git, gitVersion, gitDir, isRepo } from '../core/git.ts';
 import { HOOKS, isRulesmithShim, shimIntact } from '../core/hooks.ts';
 import { configPath, statePath, cliPathFile } from '../core/paths.ts';
 import { readText } from '../core/fsx.ts';
+import { checkData } from '../core/rules-audit.ts';
 import { projectRoot } from './common.ts';
 import { runSync } from './sync.ts';
+import { ciStatus, WORKFLOW_PATH } from '../core/ci.ts';
+import { skillDrift, skillHome, projectSkillDir } from './setup.ts';
 
 const MIN_NODE = { major: 22, minor: 6 };
 const AGENT = {
@@ -27,6 +31,7 @@ export function runDoctor(ctx: Ctx, args: DoctorArgs = {}): Result {
   const root = projectRoot(ctx);
   const steps: string[] = [];
   let failures = 0;
+  let auditFailures: ReturnType<typeof checkData>[] = [];
   let warnings = 0;
   const pass = (text: string): void => { steps.push(`PASS  ${text}`); };
   const warn = (text: string): void => { steps.push(`WARN  ${text}`); warnings++; };
@@ -64,19 +69,23 @@ export function runDoctor(ctx: Ctx, args: DoctorArgs = {}): Result {
     const facts = loadFacts(ctx.kitRoot);
     const rs = loadRuleSet(root, cfg, facts, readRulesState(root).domains);
     const failed = audit(rs).filter((c) => c.status === 'fail');
-    check(!failed.length, `the audit passes (${rs.ruleFiles.size} rule files, ${rs.gates.length} gates)`, `the audit fails: ${failed.map((c) => c.id).join(', ')}`);
+    auditFailures = failed.map(checkData);
+    const waiver = readWaiver(root);
+    if (waiver && failed.length) warn(`the audit fails (${failed.map((c) => c.id).join(', ')}), which the waiver by ${waiver.by} lets through`);
+    else check(!failed.length, `the audit passes (${rs.ruleFiles.size} rule files, ${rs.gates.length} gates)`, `the audit fails: ${failed.map((c) => c.id).join(', ')}`);
     const lock = readLock(root);
     if (lock) approval = JSON.stringify(hashRuleSet(rs.ruleFiles, rs.entryText, exceptionsHash(rs.cfg))) === JSON.stringify(lock.files) ? 'approved' : 'changed';
-    check(approval === 'approved', 'the rule set is approved and unchanged', `the rule set is ${approval}: the owner runs rulesmith approve --by "<name>"`);
+    if (waiver) warn(`the rule set is waived by ${waiver.by} (${waiver.reason}): no project rules are enforced; the owner runs rulesmith approve --by "<name>" to enforce them`);
+    else check(approval === 'approved', 'the rule set is approved and unchanged', `the rule set is ${approval}: the owner runs rulesmith approve --by "<name>"`);
 
     const tool = cfg.tool ?? 'opencode';
     const hasAgent = (t: keyof typeof AGENT): boolean => fs.existsSync(path.join(root, AGENT[t]));
     const checkSync = (t: string): void => {
       try {
         const r = runSync(ctx, { tool: t, check: true });
-        if (r.exit === 0) { pass(`the ${t} generated files and wiring are current`); return; }
+        if (r.exit === 0) { pass(`the ${t === 'both' ? 'opencode and claude-code' : t} generated files and wiring are current`); return; }
         const drift = (r.steps ?? []).filter((s) => s.startsWith('DRIFT')).slice(0, 3).join('; ');
-        fail(`the ${t} generated files or wiring drift: ${drift || r.result} (run rulesmith sync --tool ${t})`);
+        fail(`the ${t === 'both' ? 'opencode and claude-code' : t} generated files or wiring drift: ${drift || r.result} (run rulesmith sync --tool ${t})`);
       } catch (e) {
         fail(`the ${t} generated files cannot be checked: ${(e as Error).message} (run rulesmith sync --tool ${t})`);
       }
@@ -89,15 +98,43 @@ export function runDoctor(ctx: Ctx, args: DoctorArgs = {}): Result {
       checkSync(tool);
     } else {
       const other = tool === 'opencode' ? 'claude-code' : 'opencode';
-      if (hasAgent(other)) {
-        warn(`the configured tool is ${tool}, but the ${other} reviewer agent is installed; set tool: ${other} in .rulesmith/config.yaml or run rulesmith sync --tool ${tool}`);
-      } else {
-        fail('the reviewer agent is not installed (run rulesmith sync)');
-      }
+      fail(hasAgent(other)
+        ? `the ${tool} reviewer agent is missing (${AGENT[tool as keyof typeof AGENT]}); only the ${other} one is installed, and ${tool} never reads it (run rulesmith sync, or set tool: both in .rulesmith/config.yaml if both tools are used)`
+        : `the reviewer agent is not installed (${AGENT[tool as keyof typeof AGENT]}): run rulesmith sync`);
     }
   } catch (e) {
     fail((e as Error).message);
   }
+
+  // Layer 3 is the one an agent cannot switch off, and only where something runs it. A guest touches no shared file, so no CI is asked of it.
+  try {
+    if (fs.existsSync(configPath(root)) && readConfig(root).profile !== 'guest') {
+      const ci = ciStatus(root);
+      if (ci.shallow.length) warn(`${ci.shallow[0]} runs rulesmith verify on a shallow checkout, which has no commit range to read: set fetch-depth: 0 on actions/checkout`);
+      else if (ci.verifying.length && !ci.signed.length) warn(`CI runs rulesmith verify (${ci.verifying[0]}) without --signers: the approval, a waiver and a review record can be written by hand and pass. Add \`--signers .github/allowed_signers\` (or \`--signers gpg\`) to bind the approval to the owner's signed commit`);
+      else if (ci.verifying.length) pass(`CI runs rulesmith verify with --signers (${ci.signed[0]})`);
+      else warn(ci.github
+        ? `no CI workflow runs rulesmith verify, so a commit made with --no-verify, or in a clone without the hooks, is never checked: run rulesmith sync (writes ${WORKFLOW_PATH})`
+        : 'no CI pipeline runs rulesmith verify, so a commit made with --no-verify, or in a clone without the hooks, is never checked: add `rulesmith verify --base origin/main` to the pipeline');
+    }
+  } catch { /* the config error is already reported above */ }
+
+  // The skill an agent loads to write the rules: installed once per user, current with this CLI.
+  try {
+    const cfgTool = fs.existsSync(configPath(root)) ? (readConfig(root).tool ?? 'opencode') : 'opencode';
+    for (const t of (cfgTool === 'both' ? ['opencode', 'claude-code'] : [cfgTool]) as ('opencode' | 'claude-code')[]) {
+      const d = skillDrift(ctx.kitRoot, skillHome(ctx.env, t));
+      if (!d.length) pass(`the rulesmith skill is installed for ${t}`);
+      else warn(`the rulesmith skill for ${t} is ${d[0] === 'not installed' ? 'not installed' : 'different from the copy this CLI ships'} (${skillHome(ctx.env, t)}): run rulesmith setup --tool ${t}`);
+      if (!fs.existsSync(configPath(root))) continue;
+      // The project's own copy, which the tool prefers inside this project.
+      const local = projectSkillDir(root, t);
+      const rel = path.relative(root, local).split(path.sep).join('/');
+      const l = skillDrift(ctx.kitRoot, local);
+      if (!l.length) pass(`the project's copy of the rulesmith skill is current (${rel})`);
+      else warn(`the project's copy of the rulesmith skill (${rel}) is ${l[0] === 'not installed' ? 'missing' : 'different from the copy this CLI ships'}: run rulesmith sync`);
+    }
+  } catch { /* the config error is already reported above */ }
 
   const result = failures
     ? `${failures} problem(s)${warnings ? `, ${warnings} warning(s)` : ''}`
@@ -107,7 +144,18 @@ export function runDoctor(ctx: Ctx, args: DoctorArgs = {}): Result {
   return {
     title: 'rulesmith doctor', steps, result,
     next: failures ? 'fix the items marked FAIL' : warnings ? 'review the warnings' : 'git commit (the gate runs on the staged diff)',
-    data: { broken: failures, warnings },
+    data: {
+      broken: failures, warnings,
+      // One object per line, for a machine: its status, the text, the files it names and the command or action that fixes it.
+      items: steps.map((s) => {
+        const status = s.slice(0, 4).toLowerCase() as 'pass' | 'warn' | 'fail';
+        const message = s.slice(6);
+        const fix = message.match(/(?::|;)\s*((?:run |the owner runs )[^()]*?)\s*$/)?.[1] ?? null;
+        const files = [...new Set([...message.matchAll(/(?:^|[\s(])((?:\.[\w-]+\/|[\w-]+\/)*[\w.-]+\.(?:md|json|ya?ml|mjs|ts))(?=[\s),:]|$)/g)].map((m) => m[1]))];
+        return { status, message, files, fix };
+      }),
+      audit_failures: auditFailures,
+    },
     exit: failures || (args.strict && warnings) ? EXIT.CHECK_FAILED : EXIT.OK,
   };
 }

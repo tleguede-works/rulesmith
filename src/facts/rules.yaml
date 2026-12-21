@@ -3,10 +3,24 @@
 # the target tool loads every instructions file in every session, so the total is a cost the owner must see, but it follows
 # from the number of domains the stack needs.
 entry-max-lines: 150
-file-max-lines: 150
+# A rule file is a filled template: the ceiling sits above the largest template (java-spring, about 320 lines with its notes),
+# so a faithful copy never fails the audit and the agent is never pushed to cut rules (postmortems Case 1). The entry file
+# stays short: it is the one file every tool loads first.
+file-max-lines: 500
+# A rule file may omit at most this share of its template's required sections; above it the file is a different file.
+# A project that really needs more names the file, with a reason, under exceptions.omissions: the owner approves it.
+max-omitted-share: 0.5
+# An omission's reason is at least this many words, and no reason is written twice in one file beyond this count.
+omission-reason-min-words: 3
+omission-same-reason-max: 2
+# An `[imposed: <source>]` tag names who imposes the rule; these stand-ins name nobody.
+imposed-vague: [common sense, best practice, best practices, convention, conventions, standard practice, obvious, general knowledge, industry standard, standard, na, none, tbd, todo, team, we, me]
+# A `[deduced: file:line]` tag cites a line (and the two lines around it) that holds this many alphanumerics, and that shares a word of this length with the rule.
+deduced-line-min-chars: 4
+deduced-word-min-length: 4
 questions-per-round: 7
 core-domains: [architecture, workflow, git-workflow, quality-gates, code-review, coding-standards, security]
-optional-domains: [data-and-state, errors-and-loading-states, forms, ui-components, accessibility, testing, dependency-security, performance, i18n, design-system, external-system-contracts]
+optional-domains: [data-and-state, errors-and-loading-states, forms, ui-components, accessibility, testing, dependency-security, performance, i18n, design-system, external-system-contracts, error-codes, api-design, observability, database-migrations, messaging-and-jobs, delivery-and-infrastructure, personal-data, ai-features, documentation]
 domain-statuses: [covered, not-applicable, unknown-blocking]
 dod-headings: ["definition of done", "definition de termine"]
 # Rule-level statuses: a tag at the end of a rule line: [deduced: file:line], [decided: D-004], [imposed: source], [recommended].

@@ -1,0 +1,37 @@
+# Signals that make a technology overlay apply (skills/rulesmith/references/stack-detection.md §Technology overlays). A project that
+# carries a signal must record `overlay: <name> — <how it was merged>` in the rules report, and a heading of that overlay must appear
+# in a rule file, or `no overlay: <name> — <reason>`. `dependencies` are whole-word names looked up in every manifest; `files` are
+# globs over the project's files.
+flutter-dart:
+  dependencies: [flutter]
+  files: []
+react-native-expo:
+  dependencies: [expo, react-native]
+  files: []
+nextjs:
+  dependencies: [next]
+  files: ["next.config.*", "**/next.config.*"]
+react:
+  dependencies: [react, react-dom]
+  files: []
+node-nestjs:
+  dependencies: ["@nestjs/core", "@nestjs/common"]
+  files: []
+java-spring:
+  dependencies: [spring-boot-starter-parent, spring-boot-starter-web, spring-boot-starter, spring-boot-gradle-plugin, org.springframework.boot]
+  files: []
+angular:
+  dependencies: ["@angular/core"]
+  files: [angular.json, "**/angular.json"]
+python:
+  dependencies: []
+  files: [pyproject.toml, "**/pyproject.toml", requirements.txt, "**/requirements.txt", setup.py, "**/setup.py", Pipfile, "**/Pipfile"]
+go:
+  dependencies: []
+  files: [go.mod, "**/go.mod"]
+rust:
+  dependencies: []
+  files: [Cargo.toml, "**/Cargo.toml"]
+typescript-javascript:
+  dependencies: [typescript]
+  files: [tsconfig.json, "**/tsconfig.json", jsconfig.json, "**/jsconfig.json"]

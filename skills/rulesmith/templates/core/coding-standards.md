@@ -20,6 +20,11 @@ This file is the canonical home for naming, typing, magic values, in-file
 organisation, and the dependency discipline. The file-size rule is NOT here —
 it is in `architecture.md`. The banned-patterns list is NOT here — it is in
 `tech/<stack>.md`.
+
+Added after the December 2026 audit: a complexity ceiling with the lint rule
+that measures it, and §Error Handling, the code side of OWASP Top 10:2025 A10
+Mishandling of Exceptional Conditions. The UI side (the four states, the
+recovery surface) stays in `errors-and-loading-states.md`.
 -->
 
 # Code Style & Type Discipline
@@ -60,7 +65,7 @@ it is in `architecture.md`. The banned-patterns list is NOT here — it is in
   the outer layer wants one shape everywhere.}}
 
 - **The one error type that crosses into UI code is the normalized one**
-  (`errors-and-loading-states.md` §Normalized Error Type). A raw error from a
+  (`errors-and-loading-states.md` §The Normalized Error Type). A raw error from a
   third-party client never reaches a component.
 
 ## Naming
@@ -90,13 +95,33 @@ constant, not a repeated literal.**
   URL, no repeated status code, no magic threshold or retry count.
 - Name it near its point of use, or in the designated constants module when more
   than one feature needs it.
-- **Routes are the one case with a dedicated rule** (`architecture.md`
-  §Conventions — one central definition). Everything else follows this general
+- **Routes are the one case with a dedicated rule** (one central definition:
+  `architecture.md` §Conventions). Everything else follows this general
   rule and does not need a special case of its own.
 - **Additions to a centralized module are made there first.** An inline literal
   is a violation even when the module doesn't have the value yet.
 - {{e.g. user-facing strings are keys, not phrases; money goes through the one
   formatter.}}
+
+## Complexity
+
+- **A function's {{cognitive | cyclomatic}} complexity stays at or below
+  {{15}}**, verified by `{{lint rule id, e.g. sonarjs/cognitive-complexity or the
+  linter's complexity rule}}`. Above it, split by responsibility; a disable
+  comment is not a fix.
+- **Nesting stays at or below {{3}} levels**: return early instead of wrapping
+  the rest of the function in a condition.
+
+## Error Handling
+
+- **Catch only what you handle here.** A `catch` that cannot do anything useful
+  lets the error propagate; an empty `catch` is banned.
+- **A rethrown error keeps its cause** (`{{new AppError(message, { cause })}}`),
+  so the log shows the original failure.
+- **A failure in a security decision denies** (`security.md` §Definition of
+  Done): a check that throws is a check that failed, never one that passed.
+- **Resources are released on every path**: {{try-with-resources / finally /
+  using / defer}}, not only on success.
 
 ## Dependencies
 
@@ -167,8 +192,8 @@ Within a file, in this order:
 
 ## Gates
 
-<!-- One gate per ban this file states. `rulesmith check --staged` runs them on
-     every commit; a ban with no gate is prose the reviewer must remember. Delete
+<!-- One gate per ban this file states. The commit gate runs them on every
+     commit; a ban with no gate is prose the reviewer must remember. Delete
      this block when the emitted file states no ban, and keep the glob narrow. -->
 
 ```yaml
@@ -178,7 +203,7 @@ gates:
     on: "{{src glob}}"
     forbid: ':\s*any\b'
   - id: file-size
-    rule: coding-standards.md §File Organisation
+    rule: architecture.md §File Size & Partitioning
     on: "{{src glob}}"
     max-lines: {{file max lines}}
 ```

@@ -13,6 +13,11 @@ together, because the duplicate shape is what the derivation prevents.
 
 The accessibility attributes on fields are NOT here — they are in
 `accessibility.md` §Form Fields, and this file references them.
+
+Standards, verified December 2026: WHATWG HTML autofill tokens
+(`autocomplete`), WCAG 2.2 3.3.7 Redundant Entry and 3.3.8 Accessible
+Authentication (Minimum). The error summary pattern is the GOV.UK Design
+System's. File uploads are owned by `security.md` §Server-Side Requests.
 -->
 
 # Forms & Validation Rules
@@ -67,6 +72,23 @@ A form change is complete when **ALL** of:
   defaults, so an empty filter still validates. A search form that errors on an
   empty query has failed at its job.
 
+## Autofill & Authentication Fields
+
+- **Every personal field carries its `autocomplete` token**: `email`, `tel`,
+  `street-address`, `postal-code`, `current-password`, `new-password`,
+  `one-time-code`. A browser or a password manager fills what it can name.
+- **Paste is never blocked** in a password or code field, and a "confirm your
+  email" field is not added (WCAG 2.2 3.3.8).
+- **A multi-step form carries forward what the user entered**: no field asks
+  again for a value given in an earlier step (3.3.7).
+
+## Error Summary
+
+- **On submit with errors, a summary at the top lists every error** as a link to
+  its field, and receives focus. Each field also shows its own message.
+- **The message says how to fix it**, not only what is wrong: "Enter a date in
+  the past", not "Invalid date".
+
 ## Double Submit
 
 - **The submit control is disabled while the submission is in flight**, and
@@ -77,6 +99,14 @@ A form change is complete when **ALL** of:
   (isSubmitting) return`.
 - This is a correctness control, not a UX nicety. It does not get relaxed for
   "just this once".
+
+## Cross-Site Request Forgery
+
+<!-- Only where the form authenticates with a cookie. Delete this section otherwise. -->
+
+- **A state-changing request authenticated by a cookie carries a CSRF token**
+  {{the framework's mechanism}}, and the session cookie is `SameSite=Lax` or
+  `Strict`. A `GET` never changes state.
 
 ## Server Errors
 

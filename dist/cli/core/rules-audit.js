@@ -1,15 +1,31 @@
-// rulesmith audit: thirteen decided checks on a delivered rule set.
+// rulesmith audit: the decided checks on a delivered rule set.
 // Each check has a mutation fixture in tests/rules.test.ts. A check that cannot run is `skip`, never `pass`.
 import fs from 'node:fs';
 import path from 'node:path';
-import { readText } from "./fsx.js";
+import { readText, parseJsonc } from "./fsx.js";
 import { projectFiles } from "./mapper.js";
-import { ENTRY_FILE, RULES_DIR } from "./paths.js";
+import { ENTRY_FILE, RULES_DIR, projectDir } from "./paths.js";
 import { decisionsDir } from "./rules-state.js";
 import { parseGates } from "./gates.js";
-import { gateExceptions, normalizeExceptionList } from "./config.js";
+import { gateExceptions, normalizeExceptionList, omissionExceptions } from "./config.js";
 import { globToRegExp } from "./glob.js";
 export { RULES_DIR };
+const FILE_AT_START = /^((?:[\w@.-]+\/)*[\w@.-]+\.[A-Za-z][A-Za-z0-9]*)(?::(\d+))?(?::|\s)\s*(.*)$/s;
+const FILE_ANYWHERE = /((?:\.rulesmith\/|\.opencode\/|\.claude\/)?(?:[\w@.-]+\/)*[\w@.-]+\.(?:md|json|ya?ml|mjs|ts))\b/;
+/** "path:12 message", "path: message" or a sentence that names a file: the file and the line, or null when none is named. */
+export function locate(offender) {
+    const m = offender.match(FILE_AT_START);
+    if (m)
+        return { file: m[1], line: m[2] ? Number(m[2]) : null, message: m[3] || offender, offender };
+    const any = offender.match(FILE_ANYWHERE);
+    return { file: any ? any[1] : null, line: null, message: offender, offender };
+}
+/** The check as data: every offender located, and the distinct files that carry the problem. */
+export function checkData(c) {
+    const locations = c.offenders.map(locate);
+    return { id: c.id, status: c.status, detail: c.detail, files: [...new Set(locations.map((l) => l.file).filter((f) => !!f))], locations };
+}
+export const REPORT_FILE = '.rulesmith/project/rules-report.md';
 export const BLOCK_START = '<!-- rulesmith:start -->';
 export const BLOCK_END = '<!-- rulesmith:end -->';
 const MANIFESTS = /(^|\/)(package\.json|go\.mod|Cargo\.toml|pyproject\.toml|requirements\.txt|pom\.xml|build\.gradle(\.kts)?|pubspec\.yaml)$/;
@@ -17,6 +33,12 @@ export function stripManagedBlock(text) {
     const i = text.indexOf(BLOCK_START), j = text.indexOf(BLOCK_END);
     return i >= 0 && j > i ? text.slice(0, i) + text.slice(j + BLOCK_END.length) : text;
 }
+const readIf = (f) => { try {
+    return fs.existsSync(f) ? readText(f) : '';
+}
+catch {
+    return '';
+} };
 export function loadRuleSet(root, cfg, facts, domains = {}) {
     const dir = path.join(root, RULES_DIR);
     const ruleFiles = new Map();
@@ -40,7 +62,7 @@ export function loadRuleSet(root, cfg, facts, domains = {}) {
         return '';
     } }).join('\n');
     const parsed = parseGates(ruleFiles);
-    return { root, cfg, facts, entryPath: fs.existsSync(entry) ? ENTRY_FILE : null, entryText: fs.existsSync(entry) ? stripManagedBlock(readText(entry)) : '', ruleFiles, files, manifestText, domains, gates: parsed.gates, gateProblems: parsed.problems };
+    return { root, cfg, facts, entryPath: fs.existsSync(entry) ? ENTRY_FILE : null, entryText: fs.existsSync(entry) ? stripManagedBlock(readText(entry)) : '', ruleFiles, files, manifestText, domains, gates: parsed.gates, gateProblems: parsed.problems, report: readIf(path.join(projectDir(root), 'rules-report.md')) };
 }
 export const deaccent = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 const stripCode = (s) => s.replace(/```[\s\S]*?```/g, (m) => m.replace(/[^\n]/g, ' ')).replace(/`[^`\n]*`/g, (m) => ' '.repeat(m.length));
@@ -68,7 +90,8 @@ export function sectionExists(r, ref) {
     if (!hs)
         return { ok: false, why: `${m[1]} is not part of the rule set` };
     const want = normSection(m[2]);
-    if (want && !hs.some((h) => h === want || h.startsWith(want)))
+    // A prefix names a section when it is a whole leading word, or a stem of 6 letters or more (`§Primitive`): `§R` is not `§Rules`.
+    if (want && !hs.some((h) => h === want || (want.length >= 2 && h.startsWith(`${want} `)) || (want.length >= 6 && h.startsWith(want)) || want.startsWith(`${h} `)))
         return { ok: false, why: `${base} has no section "${m[2].trim()}"` };
     return { ok: true };
 }
@@ -105,16 +128,13 @@ function claudeWiring(r, id) {
     return { id, status: offenders.length ? 'fail' : 'pass', detail: offenders.length ? 'wiring is broken' : `CLAUDE.md imports AGENTS.md and ${r.ruleFiles.size} rule file(s)`, offenders: offenders.length ? [...offenders, 'run rulesmith wire'] : [] };
 }
 function openCodeWiring(r, id) {
-    const file = path.join(r.root, 'opencode.json');
+    const jsonc = path.join(r.root, 'opencode.jsonc');
+    const file = fs.existsSync(jsonc) ? jsonc : path.join(r.root, 'opencode.json');
     if (!fs.existsSync(file))
         return { id, status: 'fail', detail: 'opencode.json is missing: the rule files would load nowhere', offenders: ['run rulesmith wire'] };
-    let cfg;
-    try {
-        cfg = JSON.parse(readText(file));
-    }
-    catch (e) {
-        return { id, status: 'fail', detail: `opencode.json is not valid JSON: ${e.message}`, offenders: [] };
-    }
+    const cfg = parseJsonc(readText(file));
+    if (!cfg || typeof cfg !== 'object')
+        return { id, status: 'fail', detail: `${path.basename(file)} is not valid JSON`, offenders: [] };
     const ins = cfg.instructions;
     if (!Array.isArray(ins) || ins.length === 0)
         return { id, status: 'fail', detail: 'no "instructions" key: no rule is loaded', offenders: ['run rulesmith wire'] };
@@ -165,16 +185,45 @@ function placeholders(r) {
         for (const re of [/\{\{[^}\n]*\}\}/g, /<<[A-Z_ ]+>>/g, /\b(TODO|FIXME|TBD)\b/g])
             for (const m of text.matchAll(re))
                 offenders.push(`${f}:${lineOf(text, m.index)} ${m[0]}`);
+        // A template hole survives inside a code span or a `gates:` YAML block too (`{{npm run lint}}`, `on: "{{src glob}}"`).
+        // Holes never start with a space; an interpolation such as Angular's `{{ user.name }}` does, and is left alone.
+        // Other fenced code (a pasted example) is skipped.
+        const code = t.replace(/```(\w*)[^\n]*\n[\s\S]*?```/g, (m, lang) => (/^(ya?ml)?$/i.test(lang) && /^\s*gates:/m.test(m) ? m : m.replace(/[^\n]/g, ' ')));
+        for (const m of code.matchAll(/\{\{[^\s{}][^}\n]*\}\}/g)) {
+            const at = `${f}:${lineOf(code, m.index)} ${m[0]}`;
+            if (!offenders.includes(at))
+                offenders.push(at);
+        }
     }
     return { id: 'placeholders', status: offenders.length ? 'fail' : 'pass', detail: offenders.length ? 'placeholder residue survived generation' : 'no residue', offenders };
 }
 function crossRefs(r) {
     const offenders = [];
+    const domains = new Set([...asList(r.facts['rules.core-domains']), ...asList(r.facts['rules.optional-domains'])].map((d) => `${d}.md`));
+    const present = new Set([...r.ruleFiles.keys()].map((f) => path.posix.basename(f)));
     for (const [f, t] of targets(r)) {
-        for (const m of stripCode(t).matchAll(/([\w./-]+\.md)\s*§\s*([^\n.;,)|]+)/g)) {
+        // Fenced examples are skipped; inline code is read, since rule files cite \`security.md\` §Logging that way.
+        const text = t.replace(/```[\s\S]*?```/g, (m) => m.replace(/[^\n]/g, ' '));
+        const self = path.posix.basename(f);
+        const cited = new Set();
+        for (const m of text.matchAll(/`?([\w./-]+\.md)`?\s*§[ \t]*([^\n.;,)|`(]+)/g)) {
+            cited.add(m.index + m[0].indexOf('§'));
             const res = sectionExists(r, `${m[1]} §${m[2].trim()}`);
             if (!res.ok)
                 offenders.push(`${f}:${lineOf(t, m.index)} ${res.why}`);
+        }
+        // A bare § names a section of the same file.
+        for (const m of text.matchAll(/§[ \t]*([A-Z][^\n.;,)|`(]*)/g)) {
+            if (cited.has(m.index) || f === r.entryPath)
+                continue;
+            const res = sectionExists(r, `${self} §${m[1].trim()}`);
+            if (!res.ok)
+                offenders.push(`${f}:${lineOf(t, m.index)} ${res.why}`);
+        }
+        // A rule file of the kit's own domains that this project does not have is a pointer to nothing.
+        for (const m of text.matchAll(/`([\w-]+\.md)`/g)) {
+            if (domains.has(m[1]) && !present.has(m[1]))
+                offenders.push(`${f}:${lineOf(t, m.index)} names ${m[1]}, which this rule set does not have`);
         }
     }
     return { id: 'cross-references', status: offenders.length ? 'fail' : 'pass', detail: offenders.length ? 'a section reference points at nothing' : 'every section reference resolves', offenders };
@@ -303,6 +352,221 @@ function budget(r) {
         offenders,
     };
 }
+/** The `##` sections of a template, outside its comments and code. A section is conditional when a tag
+ *  (`<!-- tech:web -->`) stands right before it, or an "only where … delete this section" comment opens it. */
+export function templateSections(text) {
+    const out = [];
+    // A tag before a heading makes the section conditional; a tag right under a heading opens a platform subsection.
+    const CONDITION = /tech:|only where|only for|emit this section only|delete this section/i;
+    const OPENS = /only where|only for|emit this section only|delete this section/i;
+    let fence = false, comment = false, pending = false, fresh = false;
+    for (const line of text.split('\n')) {
+        if (/^\s*(```|~~~)/.test(line)) {
+            fence = !fence;
+            pending = false;
+            fresh = false;
+            continue;
+        }
+        if (fence)
+            continue;
+        if (comment) {
+            if (line.includes('-->'))
+                comment = false;
+            continue;
+        }
+        if (/^\s*<!--/.test(line)) {
+            if (!line.includes('-->'))
+                comment = true;
+            if (fresh && OPENS.test(line))
+                out[out.length - 1].conditional = true;
+            else if (!fresh && CONDITION.test(line))
+                pending = true;
+            continue;
+        }
+        if (!line.trim())
+            continue;
+        const h = line.match(/^##\s+(.+?)\s*$/);
+        if (h) {
+            out.push({ title: h[1], conditional: pending });
+            pending = false;
+            fresh = true;
+            continue;
+        }
+        pending = false;
+        fresh = false;
+    }
+    return out;
+}
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, (c) => `\\${c}`);
+/** A template heading as a matcher: its holes (`{{Stack}}`, `{{fact:quality.coverage-min}}`) match any filled text. */
+const headingMatcher = (title) => new RegExp(`^${title.split(/\{\{[^}]*\}\}/).map((p) => escapeRe(normSection(p))).join('.*')}$`);
+/** The `##` sections of a rule file, each with whether it holds anything besides comments. */
+function fileSections(text) {
+    const out = [];
+    let fence = false;
+    for (const line of text.replace(/<!--[\s\S]*?-->/g, '').split('\n')) {
+        if (/^\s*(```|~~~)/.test(line))
+            fence = !fence;
+        const h = !fence && line.match(/^##\s+(.+?)\s*$/);
+        if (h) {
+            out.push({ key: headingKey(line), title: h[1], empty: true });
+            continue;
+        }
+        if (!fence && /^#\s/.test(line))
+            continue;
+        if (out.length && line.trim())
+            out[out.length - 1].empty = false;
+    }
+    return out;
+}
+/** Every `omitted:` line of the rules report, as written: the owner reads them before approving. */
+export const omissionLines = (report) => [...report.matchAll(/omitted:\s*(`?[\w.-]+\.md`?\s*§.+)$/gim)].map((m) => m[1].trim());
+/** What the report says was omitted on purpose, per file: the text after `omitted: security.md §`, heading and reason. */
+function omissions(report) {
+    const out = new Map();
+    for (const m of report.matchAll(/omitted:\s*`?([\w.-]+\.md)`?\s*§\s*(.+)$/gim))
+        out.set(m[1], [...(out.get(m[1]) ?? []), m[2].trim()]);
+    return out;
+}
+/** An omission names the whole heading (it may hold a dash itself), then a separator and a reason. */
+const omissionMatcher = (title) => new RegExp(`^${title.split(/\{\{[^}]*\}\}/).map(escapeRe).join('.+?')}\\s+(?:—|–|-|:)\\s+\\S`, 'i');
+/** The reason of an omission line: what follows its separator. */
+const reasonOf = (line) => line.replace(/^.*?\s+(?:—|–|-|:)\s+/, '').trim();
+/**
+ * The omissions a file declares, held to what an omission is for: a section that does not apply to this project, with the
+ * reason it does not. One reason per section, no reason copied over many, and at most a share of the template: a file
+ * that omits most of its template is another file, and the owner decides that in the approved exceptions.
+ */
+function omissionProblems(file, base, requiredCount, lines, r) {
+    if (!lines.length)
+        return [];
+    const out = [];
+    const minWords = Number(r.facts['rules.omission-reason-min-words'] ?? 3);
+    const sameMax = Number(r.facts['rules.omission-same-reason-max'] ?? 2);
+    const maxShare = Number(r.facts['rules.max-omitted-share'] ?? 0.5);
+    const seen = new Map();
+    for (const l of lines) {
+        const reason = reasonOf(l);
+        if (reason.split(/\s+/).filter(Boolean).length < minWords)
+            out.push(`${file}: the omission "${l.slice(0, 60)}" has a reason of fewer than ${minWords} words`);
+        const key = deaccent(reason).toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+        seen.set(key, (seen.get(key) ?? 0) + 1);
+    }
+    for (const [reason, n] of seen)
+        if (n > sameMax)
+            out.push(`${file}: the same reason "${reason.slice(0, 50)}" is given for ${n} omitted sections; each omission states why that section does not apply`);
+    const allowed = omissionExceptions(r.cfg).find((e) => e.file === base || e.file === file);
+    if (requiredCount > 0 && lines.length / requiredCount > maxShare && !allowed)
+        out.push(`${file} omits ${lines.length} of ${requiredCount} template sections (ceiling ${Math.round(maxShare * 100)}%); a file that drops most of its template is another file: keep the sections, or the owner approves the file under exceptions.omissions with a reason`);
+    if (allowed && !allowed.reason)
+        out.push(`exceptions.omissions "${allowed.file}" needs a reason`);
+    return out;
+}
+const wordIn = (hay, name) => new RegExp(`(^|[^\\w@/-])${escapeRe(name.toLowerCase())}($|[^\\w-])`).test(hay);
+/**
+ * A technology overlay is required where the project carries its signal (stack-detection.md): the report says it was merged
+ * (`overlay: react — …`) and a heading of that overlay stands in a rule file, or says why it does not apply
+ * (`no overlay: react — …`). A stack with no overlay in the kit is not covered here: R11 applies to it.
+ */
+function overlayProblems(r, dir, english) {
+    const out = [];
+    const manifest = r.manifestText.toLowerCase();
+    const minWords = Number(r.facts['rules.omission-reason-min-words'] ?? 3);
+    const lines = [...r.report.matchAll(/^\s*[-*]?\s*(no overlay|overlay):\s*`?([\w-]+?)(?:\.md)?`?\s*[—–-]+\s*(.+)$/gmi)].map((m) => ({ none: /^no/i.test(m[1]), name: m[2].toLowerCase(), reason: m[3].trim() }));
+    const heads = new Set([...r.ruleFiles.values()].flatMap((t) => t.replace(/<!--[\s\S]*?-->/g, '').split('\n').filter((l) => /^#{2,5}\s/.test(l)).map(headingKey)));
+    const hasAngular = Object.entries(r.facts).some(([k, v]) => k === 'overlay-signals.angular' && [...asList(v.files), ...asList(v.dependencies)].some((s) => wordIn(manifest, s) || [...r.files].some((f) => globToRegExp(s).test(f))));
+    for (const [key, spec] of Object.entries(r.facts)) {
+        if (!key.startsWith('overlay-signals.'))
+            continue;
+        const name = key.slice('overlay-signals.'.length);
+        const tpl = path.join(dir, 'tech', `${name}.md`);
+        if (!fs.existsSync(tpl))
+            continue;
+        const s = spec;
+        const found = [
+            ...asList(s.dependencies).filter((d) => wordIn(manifest, d)).map((d) => `dependency ${d}`),
+            ...asList(s.files).filter((g) => [...r.files].some((f) => globToRegExp(g).test(f))).map((g) => `file ${g}`),
+        ];
+        // A React runtime inside an Angular project is not React's component model (stack-detection.md).
+        if (!found.length || (name === 'react' && hasAngular))
+            continue;
+        const line = lines.find((l) => l.name === name);
+        const signal = [...new Set(found)].slice(0, 2).join(', ');
+        if (!line) {
+            out.push(`overlay ${name} applies (${signal}) and the report has neither "overlay: ${name} — <how it was merged>" nor "no overlay: ${name} — <reason>"`);
+            continue;
+        }
+        if (line.reason.split(/\s+/).filter(Boolean).length < minWords) {
+            out.push(`the report line for overlay ${name} has a reason of fewer than ${minWords} words`);
+            continue;
+        }
+        if (line.none || !english)
+            continue;
+        const titles = templateSections(readText(tpl)).filter((x) => !x.conditional);
+        if (titles.length && !titles.some((x) => [...heads].some((h) => headingMatcher(x.title).test(h))))
+            out.push(`the report says overlay ${name} was merged, but none of its sections (${titles.slice(0, 3).map((x) => '§' + x.title).join(', ')}) is a heading of any rule file`);
+    }
+    return out;
+}
+/**
+ * A rule file copied from a template keeps the template's sections. The template is the source (SKILL.md R3): a filled
+ * file that dropped a section lost rules, and a section left with a heading and nothing under it reads as covered.
+ * A conditional section may go; any other omission is written, with its reason, in the rules report the owner reads.
+ * In English the headings are matched by name; in another language, where the headings are translated, by count.
+ */
+function templateCoverage(r) {
+    const id = 'template-coverage';
+    const dir = String(r.facts['kit.templates-dir'] ?? '');
+    if (!dir || !fs.existsSync(dir))
+        return { id, status: 'skip', detail: 'the template library is not reachable from this CLI', offenders: [] };
+    const english = /^en\b/i.test(r.cfg.language ?? 'en');
+    const omitted = omissions(r.report);
+    // The generator notes hold the detection signal, the boundaries and the facts to re-verify: a template used without
+    // them is copied blind. The report carries one line per template saying what its notes changed.
+    const notes = new Set([...r.report.matchAll(/^\s*[-*]?\s*notes:\s*`?([\w-]+\.md)`?\s*[—–-]+\s*(.{20,})$/gmi)].map((m) => m[1]));
+    const needsNotes = (tplText) => /GENERATOR NOTES/.test(tplText);
+    const offenders = [];
+    const entryTpl = path.join(dir, 'core', 'entry-file.md');
+    if (r.entryPath && fs.existsSync(entryTpl) && !notes.has('entry-file.md'))
+        offenders.push(`${r.entryPath}: no "notes: entry-file.md — <what its generator notes changed>" line in ${REPORT_FILE}; read the template's notes before filling it`);
+    let compared = 0, skipped = 0;
+    for (const [f, t] of r.ruleFiles) {
+        const sections = fileSections(t);
+        for (const s of sections)
+            if (s.empty)
+                offenders.push(`${f}: §${s.title} has a heading and nothing under it`);
+        const base = path.posix.basename(f);
+        const tpl = ['core', 'domain'].map((tier) => path.join(dir, tier, base)).find((p) => fs.existsSync(p));
+        if (!tpl || base === 'entry-file.md')
+            continue;
+        compared++;
+        const tplText = readText(tpl);
+        if (needsNotes(tplText) && !notes.has(base))
+            offenders.push(`${f}: no "notes: ${base} — <what its generator notes changed>" line in ${REPORT_FILE}; read the template's notes before filling it`);
+        const required = templateSections(tplText).filter((s) => !s.conditional);
+        const out = omitted.get(base) ?? [];
+        offenders.push(...omissionProblems(f, base, required.length, out, r));
+        const isOmitted = (title) => out.some((o) => omissionMatcher(title).test(o));
+        skipped += required.filter((s) => isOmitted(s.title)).length;
+        if (english) {
+            const keys = sections.map((s) => s.key);
+            for (const s of required)
+                if (!isOmitted(s.title) && !keys.some((k) => headingMatcher(s.title).test(k)))
+                    offenders.push(`${f}: the template section §${s.title} is missing; fill it, or record "omitted: ${base} §${s.title} — <reason>" in ${REPORT_FILE}`);
+        }
+        else {
+            const due = required.filter((s) => !isOmitted(s.title)).length;
+            if (sections.length < due)
+                offenders.push(`${f} has ${sections.length} section(s); its template has ${due} that are neither conditional nor recorded as omitted in ${REPORT_FILE}`);
+        }
+    }
+    offenders.push(...overlayProblems(r, dir, english));
+    return {
+        id, status: offenders.length ? 'fail' : 'pass',
+        detail: offenders.length ? 'a filled template lost sections, or a technology overlay the project needs was not applied: the template is the source' : `${compared} rule file(s) compared with their template${skipped ? `; ${skipped} section(s) omitted with a reason in the report` : ''}`,
+        offenders: offenders.slice(0, 20),
+    };
+}
 /** A domain marked not-applicable while the project carries a signal that makes it apply is refused (a thin rule set is a pressure valve). */
 function domainSignals(r) {
     const offenders = [];
@@ -329,6 +593,20 @@ function domainSignals(r) {
     }
     return { id: 'domain-signals', status: offenders.length ? 'fail' : 'pass', detail: offenders.length ? 'a domain was omitted against the evidence of the project' : 'no omitted domain contradicts the project', offenders };
 }
+/** A deduced rule cites a line that says something, near words the rule uses: a brace or a blank line proves nothing. */
+function citedLineProblems(r, where, evidence, rule, cited, n) {
+    const minChars = Number(r.facts['rules.deduced-line-min-chars'] ?? 4);
+    const minWord = Number(r.facts['rules.deduced-word-min-length'] ?? 4);
+    const line = cited[n - 1] ?? '';
+    if (line.replace(/[^A-Za-z0-9]/g, '').length < minChars)
+        return [`${where} cites ${evidence}, a line with nothing in it (${JSON.stringify(line.trim().slice(0, 20))}): cite the line that shows the rule`];
+    const words = (s) => normSection(s.replace(/([a-z])([A-Z])/g, '$1 $2')).split(' ').filter((w) => w.length >= minWord);
+    const window = normSection(cited.slice(Math.max(0, n - 3), n + 2).join(' ').replace(/([a-z])([A-Z])/g, '$1 $2'));
+    const ruleWords = words(rule);
+    if (ruleWords.length && !ruleWords.some((w) => window.includes(w) || window.includes(w.replace(/s$/, ''))))
+        return [`${where} cites ${evidence}, which shares no word with the rule it supports: cite the line that shows it`];
+    return [];
+}
 const STATUS_TAG = /\s\[(deduced|recommended|decided|imposed)(?::\s*([^\]]*?))?\]\s*$/;
 /**
  * Rule-level statuses: a rule line may end with [deduced: file:line], [decided: D-004], [imposed: source] or [recommended].
@@ -351,7 +629,7 @@ function ruleStatuses(r) {
                 inReco = reco !== '' && deaccent(line.replace(/^#+\s*/, '')).toLowerCase() === reco;
                 return;
             }
-            if (!/^[-*]\s/.test(line))
+            if (!/^([-*]|\d+[.)])\s/.test(line))
                 return;
             const m = line.match(STATUS_TAG);
             if (!m)
@@ -365,13 +643,21 @@ function ruleStatuses(r) {
                 const inProject = !!e && r.files.has(e[1]) && !e[1].startsWith('..');
                 if (!e || !inProject)
                     offenders.push(`${f}:${i + 1} is deduced from ${evidence || 'nothing'}: cite an existing file:line`);
-                else if (Number(e[2]) < 1 || Number(e[2]) > readText(path.join(r.root, e[1])).split('\n').length)
-                    offenders.push(`${f}:${i + 1} cites ${evidence}, which has no such line`);
+                else {
+                    const cited = readText(path.join(r.root, e[1])).split('\n');
+                    const n = Number(e[2]);
+                    if (n < 1 || n > cited.length)
+                        offenders.push(`${f}:${i + 1} cites ${evidence}, which has no such line`);
+                    else
+                        offenders.push(...citedLineProblems(r, `${f}:${i + 1}`, evidence, line.replace(STATUS_TAG, ''), cited, n));
+                }
             }
             if (status === 'decided' && !(/^D-\d{3,}$/.test(evidence) && fs.existsSync(path.join(decisionsDir(r.root), `${evidence}.md`))))
                 offenders.push(`${f}:${i + 1} is decided but ${evidence || 'no decision'} is not a recorded decision`);
             if (status === 'imposed' && !evidence.trim())
                 offenders.push(`${f}:${i + 1} is imposed with no source (standard, contract, law)`);
+            else if (status === 'imposed' && asList(r.facts['rules.imposed-vague']).includes(normSection(evidence)))
+                offenders.push(`${f}:${i + 1} is imposed by "${evidence}", which names no one: cite the standard, contract or law`);
         });
     }
     const tally = Object.entries(counts).map(([s, n]) => `${n} ${s}`).join(', ');
@@ -380,10 +666,31 @@ function ruleStatuses(r) {
 /** A gate whose `rule:` names a section that does not exist is a gate nobody can trace back to a rule. */
 function gatesResolve(r) {
     const offenders = [...r.gateProblems];
+    if (r.gates.length === 0 && r.ruleFiles.size > 0)
+        offenders.push('no gate is declared: no rule is enforced mechanically, so every rule depends on review alone; declare at least one gate in quality-gates.md');
     for (const g of r.gates) {
+        if (g.severity === 'warn' && (g.reason ?? '').trim().split(/\s+/).filter(Boolean).length < 3)
+            offenders.push(`${g.file}:${g.line} gate "${g.id}" is severity: warn, which never blocks a commit: add "reason:" saying, in at least 3 words, why it only warns`);
         const res = sectionExists(r, g.rule);
         if (!res.ok)
             offenders.push(`${g.file}:${g.line} gate "${g.id}": ${res.why}`);
+        // A glob that matches nothing while the project has files of its extension is a wrong path (`scr/**/*.ts`):
+        // the gate would pass forever over nothing. A glob for files the project does not have yet is left alone.
+        let on;
+        try {
+            on = globToRegExp(g.on);
+        }
+        catch {
+            continue;
+        }
+        if ([...r.files].some((f) => on.test(f)))
+            continue;
+        const exts = (g.on.match(/\.\{([\w,]+)\}$/)?.[1] ?? g.on.match(/\.(\w+)$/)?.[1] ?? '').split(',').filter(Boolean);
+        const present = [...r.files].filter((f) => exts.some((e) => f.endsWith(`.${e}`)));
+        if (!present.length && exts.length && r.files.size >= 20)
+            offenders.push(`${g.file}:${g.line} gate "${g.id}": on "${g.on}" matches no file, and the project has no *.${exts.join('/')} file at all: the gate governs nothing`);
+        if (present.length)
+            offenders.push(`${g.file}:${g.line} gate "${g.id}": on "${g.on}" matches no file, while the project has ${present.length} *.${exts.join('/')} file(s) (e.g. ${present[0]}): the path is wrong`);
     }
     return { id: 'gates-resolve', status: offenders.length ? 'fail' : 'pass', detail: offenders.length ? 'a gate points at nothing' : `${r.gates.length} gate(s) resolve to a rule section`, offenders };
 }
@@ -435,7 +742,10 @@ function exceptions(r) {
             if (governed.length > 0 && governed.every((f) => glob.test(f)))
                 offenders.push(`${g.file}:${g.line} gate "${g.id}" exclude "${e.path}" excludes every file the gate governs`);
         }
-    const total = review.length + reviewNew.length + gates.length + r.gates.reduce((n, g) => n + g.exclude.length, 0);
+    for (const e of omissionExceptions(r.cfg))
+        if (!e.reason)
+            offenders.push(`exceptions.omissions "${e.file}" needs a reason`);
+    const total = review.length + reviewNew.length + gates.length + omissionExceptions(r.cfg).length + r.gates.reduce((n, g) => n + g.exclude.length, 0);
     return {
         id: 'exceptions', status: offenders.length ? 'fail' : 'pass',
         detail: offenders.length ? 'an exception is broad, unreasoned, unknown or targets a control path' : total ? `${total} exception(s), all narrow and named` : 'no exception',
@@ -443,5 +753,5 @@ function exceptions(r) {
     };
 }
 export function audit(r) {
-    return [wiring, index, placeholders, crossRefs, thresholds, toolCoupling, contamination, clarity, gatesAreCommands, budget, domainSignals, ruleStatuses, gatesResolve, exceptions].map((c) => c(r));
+    return [wiring, index, placeholders, crossRefs, thresholds, toolCoupling, contamination, clarity, gatesAreCommands, budget, domainSignals, ruleStatuses, gatesResolve, exceptions, templateCoverage].map((c) => c(r));
 }

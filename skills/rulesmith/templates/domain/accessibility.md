@@ -14,11 +14,20 @@ same rule ("every action must be operable without a pointer, and the focus must
 stay visible") expressed for two input models. Splitting them into two files
 would have produced two near-identical files; tagging the sections keeps one
 rule with two platform expressions.
+
+Standard, verified December 2026: WCAG 2.2 (W3C Recommendation, 12 December
+2024). Its new A and AA criteria are each carried by a rule here: 2.4.11 Focus
+Not Obscured (Minimum), 2.5.7 Dragging Movements, 2.5.8 Target Size (Minimum),
+3.2.6 Consistent Help, 3.3.7 Redundant Entry, 3.3.8 Accessible Authentication
+(Minimum). 4.1.1 Parsing was removed in 2.2.
 -->
 
 # Accessibility Rules
 
 ## Definition of Done
+
+The target is **WCAG 2.2 Level AA** {{or the level a contract or a law sets:
+e.g. the European Accessibility Act for a product sold in the EU}}.
 
 A UI change is accessible when **ALL** of:
 
@@ -31,6 +40,8 @@ A UI change is accessible when **ALL** of:
 4. State is never conveyed by colour alone.
 5. {{e.g. contrast meets the minimum in every scheme the project supports.}}
 6. {{e.g. touch targets meet the platform minimum.}}
+7. The automated check (§Verification) reports no violation on the changed
+   screens.
 
 ## Role, Label, State
 
@@ -85,6 +96,19 @@ expressions below are per input model.
   default to rely on.
 - **A hardware or platform back action works from any screen**, and is guarded
   where the platform's behaviour makes it unreliable.
+
+## WCAG 2.2 Additions
+
+- **A focused element is never fully hidden** by a sticky header, a cookie
+  banner or a toast (2.4.11).
+- **Every drag has a single-pointer alternative**: buttons to reorder, a tap to
+  pick a slider value (2.5.7).
+- **Help sits in the same place on every page** where the product offers it
+  (3.2.6).
+- **Information the user already gave in this flow is not asked again**: it is
+  filled in or selectable (3.3.7).
+- **Signing in requires no cognitive test**: paste and password managers work in
+  every credential field, and a CAPTCHA has an alternative (3.3.8).
 
 ## Dynamic Updates
 
@@ -154,6 +178,10 @@ expressions below are per input model.
   accessibility tree.
 - **Navigate the flow with a keyboard only, once, before calling it done.** Most
   accessibility defects are found this way in under a minute.
+- **An automated check runs in CI** on the changed screens: `{{axe-core via
+  @axe-core/playwright | jest-axe | the platform's accessibility scanner}}`,
+  0 violations. It finds about a third of the defects; the keyboard pass finds
+  the rest.
 - **Check contrast on the actual rendered screen**, not on the token values in
   isolation — opacity and blending change the effective ratio.
 

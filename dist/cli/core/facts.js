@@ -17,6 +17,8 @@ export function loadFacts(kitRoot) {
         for (const [k, v] of Object.entries(data))
             out[`${f.replace(/\.yaml$/, '')}.${k}`] = v;
     }
+    // Where the template library lives: the audit compares each filled rule file with the template it was copied from.
+    out['kit.templates-dir'] = path.join(kitRoot, 'skills', 'rulesmith', 'templates');
     return out;
 }
 /** Replace `{{fact:key}}`, `{{fact-json:key}}` and `{{fact-lines:key}}` markers. Unknown keys are listed in `unresolved`. */

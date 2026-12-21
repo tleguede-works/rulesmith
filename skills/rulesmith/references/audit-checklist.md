@@ -14,7 +14,7 @@ section says nothing about the others.**
 rulesmith audit
 ```
 
-**These thirteen checks are decided, not judged.** Reading them off a checklist lets
+**These checks are decided, not judged.** Reading them off a checklist lets
 the agent report them as satisfied without running anything — which is how a
 rule set ends up internally consistent, wired to nothing, and complete on paper.
 A check that cannot run is reported `skip`, never `pass`.
@@ -33,6 +33,8 @@ A check that cannot run is reported `skip`, never `pass`.
 | `domain-signals` | A domain marked not-applicable while the project has a signal that makes it apply (a UI dependency, an i18n library, a configured test command) |
 | `budget` | Entry file and per-file ceilings from the facts; the total is reported, not a gate |
 | `rule-statuses` | A `[deduced]`, `[decided]` or `[imposed]` tag whose evidence does not resolve, or a `[recommended]` outside the recommendations section |
+| `exceptions` | A review or gate exception that is too broad, has no reason, names an unknown gate, or covers a control path |
+| `template-coverage` | A rule file copied from a template that lost one of the template's sections without an `omitted:` line in the rules report, or a heading with nothing under it. In a non-English project the sections are counted, since the headings are translated |
 | `gates-resolve` | A `gates:` entry with a duplicate id, a `rule:` section that does not exist, an invalid glob, a regex that does not compile, an unknown kind, or an invalid severity |
 
 **A failure here is a defect, not a discussion.** Fix the rule files and run it
@@ -54,7 +56,7 @@ not report them as verified when they were not.
 - [ ] Any two files mentioning the same library — do they agree on the version and
       on the banned patterns? A gap isn't a contradiction yet, but it's a gap.
 - [ ] Any small file closely related to another small file — should they merge?
-      **If yes, it's an absorb, and Step 4's verification runs immediately.**
+      **If yes, it's an absorb, and `SKILL.md` Step 4b's verification runs immediately.**
 - [ ] **No rule appears in both a domain file and the entry file.** The entry
       file carries the index and the summary, not the domain rules.
 - [ ] For a consolidation: no rule file contains a **second, condensed
@@ -104,7 +106,7 @@ not report them as verified when they were not.
       Move the rationale to human-facing docs, or compress it to a trailing clause
       on the rule.
 - [ ] Any rule that passes none of the four checkability tests — a command, a glob
-      match, a banned-list lookup, or the Principle 1 "would the agent violate
+      match, a banned-list lookup, or the `principles.md` Principle 1 "would the agent violate
       this?" test? **Rewrite it; don't cut it on sight.**
 - [ ] Any hedge that carries a rule's authority and a guess's reliability —
       "probably X, but verify"? A hedge is not a weaker rule, it's an unusable

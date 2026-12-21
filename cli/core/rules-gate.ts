@@ -12,7 +12,16 @@ export type RulesStanding = 'approved' | 'waived' | 'changed' | 'none';
 export interface Waiver { by: string; reason: string; at: string }
 
 export const waiverPath = (root: string): string => path.join(projectDir(root), 'rules-waiver.json');
-export const readWaiver = (root: string): Waiver | null => (fs.existsSync(waiverPath(root)) ? (JSON.parse(readText(waiverPath(root))) as Waiver) : null);
+/** The owner's waiver, or null: a file that is not a waiver (no author, a reason under eight characters, no date) is not one. */
+export function readWaiver(root: string): Waiver | null {
+  if (!fs.existsSync(waiverPath(root))) return null;
+  try {
+    const w = JSON.parse(readText(waiverPath(root))) as Partial<Waiver>;
+    const ok = typeof w.by === 'string' && w.by.trim() !== '' && typeof w.reason === 'string' && w.reason.trim().length >= 8 && typeof w.at === 'string' && !Number.isNaN(Date.parse(w.at));
+    return ok ? (w as Waiver) : null;
+  } catch { return null; }
+}
+export const removeWaiver = (root: string): void => { fs.rmSync(waiverPath(root), { force: true }); };
 export const writeWaiver = (root: string, w: Waiver): void => writeAtomic(waiverPath(root), JSON.stringify(w, null, 2) + '\n');
 
 /** Where the rule set stands. */

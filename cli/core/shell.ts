@@ -4,7 +4,8 @@
 
 export interface Simple { words: string[]; redirects: string[]; nested: string[] }
 
-export function parseShell(src: string): Simple[] {
+/** `ps`: PowerShell reading, where a backslash is a path separator and the backtick is the escape character. */
+export function parseShell(src: string, ps = false): Simple[] {
   const out: Simple[] = [];
   let cur: Simple = { words: [], redirects: [], nested: [] };
   let word = '';
@@ -34,16 +35,17 @@ export function parseShell(src: string): Simple[] {
     if (c === '"') {
       i++; hasWord = true;
       while (i < src.length && src[i] !== '"') {
-        if (src[i] === '\\' && i + 1 < src.length) { word += src[i + 1]; i += 2; continue; }
+        if (src[i] === (ps ? '`' : '\\') && i + 1 < src.length) { word += src[i + 1]; i += 2; continue; }
         if (src[i] === '$' && src[i + 1] === '(') { const [inner, next] = balanced(i + 2); cur.nested.push(inner); i = next; continue; }
-        if (src[i] === '`') { const [inner, next] = backtick(i + 1); cur.nested.push(inner); i = next; continue; }
+        if (src[i] === '`' && !ps) { const [inner, next] = backtick(i + 1); cur.nested.push(inner); i = next; continue; }
         word += src[i++];
       }
       i++; continue;
     }
-    if (c === '\\' && i + 1 < src.length) { if (src[i + 1] !== '\n') { word += src[i + 1]; hasWord = true; } i += 2; continue; }
+    if (ps && c === '`' && i + 1 < src.length) { if (src[i + 1] !== '\n') { word += src[i + 1]; hasWord = true; } i += 2; continue; }
+    if (!ps && c === '\\' && i + 1 < src.length) { if (src[i + 1] !== '\n') { word += src[i + 1]; hasWord = true; } i += 2; continue; }
     if (c === '$' && src[i + 1] === '(') { const [inner, next] = balanced(i + 2); cur.nested.push(inner); i = next; continue; }
-    if (c === '`') { const [inner, next] = backtick(i + 1); cur.nested.push(inner); i = next; continue; }
+    if (c === '`' && !ps) { const [inner, next] = backtick(i + 1); cur.nested.push(inner); i = next; continue; }
     if (c === '#' && !hasWord) { while (i < src.length && src[i] !== '\n') i++; continue; }
     if (c === ' ' || c === '\t') { flushWord(); i++; continue; }
     if (c === '\n' || c === ';' || c === '&' || c === '|' || c === '(' || c === ')') {
@@ -67,9 +69,9 @@ export function parseShell(src: string): Simple[] {
 }
 
 /** Every simple command in a line, nested ones included. */
-export function allCommands(src: string, depth = 0): Simple[] {
+export function allCommands(src: string, depth = 0, ps = false): Simple[] {
   if (depth > 4) return [];
   const flat: Simple[] = [];
-  for (const s of parseShell(src)) { flat.push(s); for (const n of s.nested) flat.push(...allCommands(n, depth + 1)); }
+  for (const s of parseShell(src, ps)) { flat.push(s); for (const n of s.nested) flat.push(...allCommands(n, depth + 1, ps)); }
   return flat;
 }

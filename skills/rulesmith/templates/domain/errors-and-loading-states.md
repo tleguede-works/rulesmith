@@ -14,6 +14,12 @@ owned here, once, in its fullest form, in §When Blocked.
 This file also owns the promise that an error is never swallowed, which is the
 single rule that most reliably separates a codebase that reports agent bugs from
 one that hides them.
+
+Added after the December 2026 audit: the error a client receives from a server
+is RFC 9457 Problem Details (`error-codes.md` owns the format and the codes);
+`Retry-After` (RFC 9110 §10.2.3) on a 429 or a 503 is honoured; a retried
+non-idempotent request carries an idempotency key (the IETF Idempotency-Key
+header is still a draft in December 2026, so the header name is the API's).
 -->
 
 # Error Handling & Async States
@@ -71,7 +77,7 @@ An error-handling change is complete when **ALL** of:
 3. **Empty** — a distinct state from both loading and error, with an icon, a
    message, and an action where one applies. **An empty result is not a success
    screen showing nothing**, and it is never the previous results left on screen.
-4. **Success** — the data, which may itself be an empty collection (see 3).
+4. **Success** — the data, which can itself be an empty collection (see 3).
 
 - **Use shared state components.** Do not hand-write the three-way branch in
   every screen — one `{{LoadingState}}` / `{{ErrorState}}` / `{{EmptyState}}`
@@ -113,7 +119,12 @@ An error-handling change is complete when **ALL** of:
   retryable; a validation failure is not, and retrying it is noise.
 - **A rate limit surfaces as "try again shortly".** Never auto-retry in a tight
   loop — it deepens the rate limit and burns the user's battery.
-- **Exponential backoff with a cap** for anything automatic.
+- **Exponential backoff with a cap and jitter** for anything automatic. A
+  `Retry-After` header on a 429 or a 503 overrides the backoff: wait at least
+  that long.
+- **A retried request that creates or pays carries an idempotency key**
+  ({{the header the API defines}}), the same key on every attempt, so a retry
+  after a timeout never writes twice.
 - **Don't disable caching or retries to fix a one-off.** That is a correctness
   change made for a cosmetic reason.
 - {{e.g. an external system's own retry semantics — read them before assuming
@@ -127,13 +138,22 @@ An error-handling change is complete when **ALL** of:
   loading state}}.
 - **Rely on an inherited boundary when the handling genuinely applies.** Don't
   duplicate identical boilerplate at every level — duplication is how they drift.
-- **A not-found state for any dynamic identifier that might not resolve.** An
+- **A not-found state for any dynamic identifier that can fail to resolve.** An
   invalid or unknown id renders the empty state, not a crash and not a blank
   screen.
-- **A render-time boundary is the only place a raw render error may surface.**
+- **A render-time boundary is the only place a raw render error surfaces.**
   Recoverable UI beats a blank screen.
 - **A loading boundary only where the wait is genuinely long enough to warrant
   one** — not for content that arrives immediately.
+
+## Server Errors Reach the Client Intact
+
+- **The client reads the server's error as Problem Details** (`type`, `title`,
+  `status`, and the `code` and `incident` extensions of
+  `{{error-codes}}`) and maps `type` or `code` to the normalized kind; it never
+  parses `detail`.
+- **A 5xx shows the incident reference** next to the message, so a support call
+  finds the log line in one search.
 
 ## User-Facing Messages
 
@@ -143,7 +163,7 @@ An error-handling change is complete when **ALL** of:
 - **Never show a stack trace, an internal error code the user can't act on, or
   backend internals.**
 - **Keep the technical detail for diagnostics** — the code, the original
-  message — but keep it out of the UI and out of anything that could carry
+  message — but keep it out of the UI and out of anything that can carry
   personal data (`security.md` §Logging).
 - Messages live in the string module so they are translatable — see
   `{{i18n}}` when that template is emitted.
