@@ -109,6 +109,7 @@ const SIGNAL_CASES: [string, string, (d: string) => void][] = [
   ['delivery-and-infrastructure', 'terraform files', (d) => put(d, 'infra/main.tf', 'terraform {}\n')],
   ['personal-data', 'an auth library', (d) => put(d, 'package.json', JSON.stringify({ name: 'p', scripts: { test: 'echo' }, dependencies: { 'next-auth': '^5.0.0' } }))],
   ['ai-features', 'a model SDK', (d) => put(d, 'package.json', JSON.stringify({ name: 'p', scripts: { test: 'echo' }, dependencies: { '@anthropic-ai/sdk': '^0.60.0' } }))],
+  ['documentation', 'a documentation generator', (d) => put(d, 'package.json', JSON.stringify({ name: 'p', scripts: { test: 'echo' }, devDependencies: { vitepress: '^2.0.0' } }))],
   ['external-system-contracts', 'an HTTP client', (d) => put(d, 'package.json', JSON.stringify({ name: 'p', scripts: { test: 'echo' }, dependencies: { axios: '^1.0.0' } }))],
   ['forms', 'a form library', (d) => put(d, 'package.json', JSON.stringify({ name: 'p', scripts: { test: 'echo' }, dependencies: { formik: '^2.0.0' } }))],
   ['testing', 'a configured test command', () => undefined],
@@ -475,3 +476,14 @@ test('guest profile: status says the rules live on this machine and CI cannot ve
   const owned = await cli(['status', '--json'], await readyProject());
   assert.equal(owned.json.data.ci_verifies_rules, undefined);
 });
+
+for (const [overlay, file, text] of [['python', 'pyproject.toml', '[project]\nname = "p"\n'], ['go', 'go.mod', 'module example.com/p\n\ngo 1.26\n'], ['rust', 'Cargo.toml', '[package]\nname = "p"\nversion = "0.1.0"\n']]) {
+  test(`the ${overlay} overlay is required where the project carries a ${file}`, async () => {
+    const d = await witness();
+    put(d, file, text);
+    const o = await overlayOffenders(d);
+    assert.ok(o.some((x: string) => new RegExp(`overlay ${overlay} applies \\(file `).test(x)), o.join('\n'));
+    reportLine(d, `- no overlay: ${overlay} — this module is a script folder with no ${overlay} code`);
+    assert.deepEqual(await overlayOffenders(d), []);
+  });
+}

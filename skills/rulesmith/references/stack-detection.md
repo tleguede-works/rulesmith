@@ -82,6 +82,9 @@ family**, and a lower row can still add a non-conflicting overlay.
 | `@nestjs/common` in dependencies without `@nestjs/core` | `tech/node-nestjs.md` | — |
 | `pom.xml` or `build.gradle` with a Spring Boot parent/plugin | `tech/java-spring.md` | — |
 | `@angular/core` in dependencies, or `angular.json` present | `tech/angular.md` | `tech/typescript-javascript.md` |
+| `pyproject.toml`, `requirements.txt`, `setup.py` or `Pipfile` | `tech/python.md` | — |
+| `go.mod` | `tech/go.md` | — |
+| `Cargo.toml` with a `[package]` or `[workspace]` table | `tech/rust.md` | — |
 | `tsconfig.json`, or `typescript` in dev dependencies | `tech/typescript-javascript.md` | — |
 | `jsconfig.json`, or a `.js`/`.jsx` source tree with no TypeScript | `tech/typescript-javascript.md`, TypeScript rows omitted | — |
 | A JavaScript or TypeScript source tree, no framework row matched | `tech/typescript-javascript.md` | — |
@@ -142,6 +145,7 @@ reported with its reason, so "why is there no forms rule?" has an answer.
 | A `Dockerfile` or compose file, CI workflow files, Terraform / OpenTofu / Pulumi / CloudFormation, Kubernetes manifests or a Helm chart | `domain/delivery-and-infrastructure.md` | "no pipeline, container or infrastructure in the repository" |
 | The project stores or processes data about people: user or customer entities, email / phone / address fields, an auth system, an analytics library | `domain/personal-data.md` | "no personal data" |
 | A model provider SDK, an LLM framework or a vector store client in a manifest | `domain/ai-features.md` | "the product calls no language model" |
+| A `docs/` folder, a documentation generator (MkDocs, Sphinx, Docusaurus, VitePress, Starlight, mdBook, TypeDoc), a README with more than a title, or a decision-record folder | `domain/documentation.md` | "no documentation beyond a README" — the README rules still apply |
 | The project calls an external system whose documentation doesn't fully specify its behaviour: a third-party API, a legacy backend, a payment or auth provider, a vendor platform | `domain/external-system-contracts.md` | "no external system" |
 | The project has network data access at all | `domain/data-and-state.md` | "no data layer" — still emitted for a project with a data layer, even a simple one |
 | A UI layer exists | `domain/ui-components.md`, `domain/accessibility.md` | "no UI layer" — e.g. a pure API service |

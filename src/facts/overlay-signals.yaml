@@ -23,6 +23,15 @@ java-spring:
 angular:
   dependencies: ["@angular/core"]
   files: [angular.json, "**/angular.json"]
+python:
+  dependencies: []
+  files: [pyproject.toml, "**/pyproject.toml", requirements.txt, "**/requirements.txt", setup.py, "**/setup.py", Pipfile, "**/Pipfile"]
+go:
+  dependencies: []
+  files: [go.mod, "**/go.mod"]
+rust:
+  dependencies: []
+  files: [Cargo.toml, "**/Cargo.toml"]
 typescript-javascript:
   dependencies: [typescript]
   files: [tsconfig.json, "**/tsconfig.json", jsconfig.json, "**/jsconfig.json"]

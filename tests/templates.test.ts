@@ -49,7 +49,7 @@ async function fullSet(): Promise<string[]> {
 let found: Promise<string[]> | null = null;
 const offendersOf = (prefix: RegExp): Promise<string[]> => (found ??= fullSet()).then((all) => all.filter((o) => prefix.test(o)));
 const CORE = /\.rulesmith\/rules\/(architecture|code-review|coding-standards|git-workflow|quality-gates|security|workflow)\.md|AGENTS\.md:/;
-const TECH = /\.rulesmith\/rules\/(angular|flutter-dart|java-spring|nextjs|node-nestjs|react-native-expo|react|typescript-javascript|variant-[\w-]+)\.md/;
+const TECH = /\.rulesmith\/rules\/(angular|flutter-dart|go|java-spring|nextjs|node-nestjs|python|react-native-expo|react|rust|typescript-javascript|variant-[\w-]+)\.md/;
 
 test('a faithful copy of every core template passes the audit', async () => {
   assert.deepEqual(await offendersOf(CORE), []);

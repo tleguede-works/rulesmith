@@ -2,6 +2,11 @@
 
 ## 0.2.1
 
+- A `documentation` domain (Diátaxis's four types, MADR decision records through `architecture.md`, generated reference,
+  executable examples, a strict build and a link check) and three technology overlays: `python` (pyproject, uv lock, typing,
+  async, security, ruff), `go` (modules, errors, concurrency, `slog`, `govulncheck`, golangci-lint v2) and `rust` (edition 2024,
+  `rust-version`, the manifest lint table, `unsafe` with SAFETY comments, clippy, `cargo deny`). Each is wired in
+  `stack-detection.md`, in the detection signals and in the overlay requirement.
 - The guest profile says what it costs: `status` carries a Guest section and `ci_verifies_rules: false` in the JSON, `init` says
   the rules stay on the machine, and the README states it.
 - The waiver tells one story: `waive` says what it does (the audit and the gates are skipped, each commit still needs a clean

@@ -31,7 +31,7 @@ L'audit initial concluait qu'un agent pressé pouvait produire un jeu de règles
 | Nouveaux constats (N1 à N7) | 7 | 3 | 0 | 3 | 1 |
 | SKILL.md contre le skill d'origine | 10 | 10 | 0 | 0 | 0 |
 
-## Historique des corrections (28 commits, 174 tests)
+## Historique des corrections (30 commits, 178 tests)
 
 | Commit | Ce qu'il corrige |
 |---|---|
@@ -60,6 +60,8 @@ L'audit initial concluait qu'un agent pressé pouvait produire un jeu de règles
 | feat(ci): sync writes the verify workflow | C14 : workflow généré, `doctor` le vérifie, le guard le protège. |
 | fix(waiver): one story | G13, N2 : `waive`, `status`, `check`, `verify`, `doctor` disent la même chose. |
 | feat(status): the guest profile | G12 : `status` et `init` disent que les règles restent locales. |
+| docs: refresh the audit at 09fdbec | Statuts, historique et comptes remis à jour. |
+| feat(rules): documentation domain, Python, Go and Rust overlays | Le dernier domaine senior de l'audit initial et les trois overlays manquants ; signaux de détection et overlay exigé. |
 
 ## Cas OpenCode : des domaines « covered » sans aucun fichier de règles
 
@@ -79,7 +81,7 @@ Bug connexe corrigé le 2026-12-18 : en init OpenCode seul, `doctor` ne se plaig
 | G2 | LIMITE DOCUMENTÉE | Faux TTY (`node --import`) passe `approve`, `init --confirm`, `waive`, `baseline --update` | Reproduit sous Windows ; README « Limits ». Seul `verify --signers` lie l'approbation au propriétaire. |
 | G3 | LIMITE DOCUMENTÉE | `rules.lock`, `confirmed`, décisions, waiver s'écrivent à la main | README « Limits » (ajouté le 2026-12-21). Le guard Claude Code refuse ces écritures ; `--signers` est la barrière. |
 | G4 | PARTIEL | `answer --by Owner` sans humain | Chaque réponse est marquée « relayed by an agent », listée à `approve`, et `via` figure dans `D-NNN.md`. `answers: human` (config) exige un terminal mais reste opt-in. L'agent peut encore se répondre à lui-même. |
-| G5 | CORRIGÉ | Les overlays techno ne sont jamais exigés | Corrigé le 2026-12-21. `src/facts/overlay-signals.yaml` lie chaque overlay à ses signaux (dépendance, fichier). Quand le projet porte le signal, `template-coverage` exige dans le rapport `overlay: <nom> — <où>` plus un titre de l'overlay dans un fichier de règles, ou `no overlay: <nom> — <raison>`. Un runtime React dans un projet Angular n'exige pas l'overlay React. Reste : le contenu adapté de l'overlay n'est pas jugé, et Python, Go et Rust n'ont pas d'overlay. |
+| G5 | CORRIGÉ | Les overlays techno ne sont jamais exigés | Corrigé le 2026-12-21. `src/facts/overlay-signals.yaml` lie chaque overlay à ses signaux (dépendance, fichier). Quand le projet porte le signal, `template-coverage` exige dans le rapport `overlay: <nom> — <où>` plus un titre de l'overlay dans un fichier de règles, ou `no overlay: <nom> — <raison>`. Un runtime React dans un projet Angular n'exige pas l'overlay React. Reste : le contenu adapté de l'overlay n'est pas jugé. Python, Go et Rust ont maintenant leur overlay (voir « Overlays techno »). |
 | G6 | PARTIEL | Étiquettes de source contrôlées en forme seulement | Corrigé le 2026-12-21 : `rule-statuses` refuse une ligne citée vide ou réduite à une accolade, une ligne qui ne partage aucun mot avec la règle à ±2 lignes, un `[imposed: common sense]` et lit les règles numérotées. Reste : une règle peut citer une ligne voisine qui partage un mot sans la justifier ; seul le relecteur le voit. |
 | G7 | PARTIEL | Gates : glob vide, `severity: warn`, `§Q` | Fermé : une section inexistante est refusée. Ouvert : correspondance de section par préfixe (`§R` → « Rules »), glob sans fichier accepté si le projet n'a aucun fichier de cette extension, `warn` accepté, zéro gate accepté. |
 | G8 | CORRIGÉ | `{{…}}` entre backticks | `FAIL placeholders … security.md:7 {{npm run lint}}` |
@@ -154,13 +156,13 @@ Chaque template cite maintenant ses normes et a été revérifié contre les doc
 | security | ASVS 5.0.0 (niveau cible), OWASP Top 10:2025, RFC 9700 et RFC 10017, SSRF, IDOR, upload, CORS, HSTS |
 | entry-file | agents.md, section sécurité, précédence des AGENTS.md imbriqués |
 
-### Domaines optionnels (19)
+### Domaines optionnels (20)
 
-accessibility (WCAG 2.2 AA, gate axe, EAA), ai-features (OWASP LLM Top 10 2025, EU AI Act), api-design (RFC 9110, 9457, 9745, OpenAPI 3.2), data-and-state (RFC 9110 ETag/If-Match), database-migrations (expand/contract), delivery-and-infrastructure (SLSA, durcissement des workflows, Pod Security Standards), dependency-security (CycloneDX 1.7, SLSA v1.2), design-system (DTCG 2025.10), error-codes (RFC 9457), errors-and-loading-states (RFC 9457, Retry-After, W3C Trace Context), external-system-contracts (OpenAPI, AsyncAPI 3.1, Pact), forms (autocomplete WHATWG, résumé d'erreurs), i18n (BCP 47, CLDR 49), messaging-and-jobs (outbox, consommateur idempotent, CloudEvents), observability (OpenTelemetry, W3C Trace Context), performance (Core Web Vitals, INP), personal-data (RGPD art. 5, 17, 20, 25, 32, 33), testing, ui-components (ARIA APG).
+accessibility (WCAG 2.2 AA, gate axe, EAA), ai-features (OWASP LLM Top 10 2025, EU AI Act), api-design (RFC 9110, 9457, 9745, OpenAPI 3.2), data-and-state (RFC 9110 ETag/If-Match), database-migrations (expand/contract), delivery-and-infrastructure (SLSA, durcissement des workflows, Pod Security Standards), dependency-security (CycloneDX 1.7, SLSA v1.2), design-system (DTCG 2025.10), error-codes (RFC 9457), errors-and-loading-states (RFC 9457, Retry-After, W3C Trace Context), external-system-contracts (OpenAPI, AsyncAPI 3.1, Pact), forms (autocomplete WHATWG, résumé d'erreurs), i18n (BCP 47, CLDR 49), messaging-and-jobs (outbox, consommateur idempotent, CloudEvents), observability (OpenTelemetry, W3C Trace Context), performance (Core Web Vitals, INP), personal-data (RGPD art. 5, 17, 20, 25, 32, 33), documentation (Diátaxis, MADR 4.0, exemples exécutés, build strict), testing, ui-components (ARIA APG).
 
-### Overlays techno (8 + 4 variantes)
+### Overlays techno (11 + 4 variantes)
 
-Corrigés sur les docs officielles : Next 16 (proxy.ts, APIs async, `next lint` supprimé, Server Actions = endpoints publics), Angular 22 (zoneless, `input()`, Vitest), React 19.3 et Compiler 1.0, TypeScript 6/7 et Node LTS, NestJS 12 (ESM, Standard Schema), Spring Boot 4 (`ProblemDetail`, `@MockitoBean`, Jackson 3, JSpecify, virtual threads), Expo SDK 58 et New Architecture, Flutter (codegen présenté comme décision). Variantes : client-state-library, mui, nextjs-pages-router, ssr-hybrid.
+Corrigés sur les docs officielles : Next 16 (proxy.ts, APIs async, `next lint` supprimé, Server Actions = endpoints publics), Angular 22 (zoneless, `input()`, Vitest), React 19.3 et Compiler 1.0, TypeScript 6/7 et Node LTS, NestJS 12 (ESM, Standard Schema), Spring Boot 4 (`ProblemDetail`, `@MockitoBean`, Jackson 3, JSpecify, virtual threads), Expo SDK 58 et New Architecture, Flutter (codegen présenté comme décision), Python (pyproject, uv, ruff, typage, `asyncio.TaskGroup`), Go 1.27 (modules, erreurs, concurrence, golangci-lint v2, `govulncheck`), Rust (édition 2024, `rust-version`, table `[lints]`, `unsafe` documenté). Variantes : client-state-library, mui, nextjs-pages-router, ssr-hybrid.
 
 ### Domaines seniors de l'audit initial
 
@@ -171,9 +173,9 @@ Corrigés sur les docs officielles : Next 16 (proxy.ts, APIs async, `next lint` 
 | Base de données et migrations | CORRIGÉ : `database-migrations` |
 | Vie privée et RGPD | CORRIGÉ : `personal-data` |
 | CI/CD et release | PARTIEL : `delivery-and-infrastructure` (section Release and Rollback) et git-workflow ; pas de template DORA |
-| Documentation (Diátaxis, MADR) | OUVERT : aucun template |
+| Documentation (Diátaxis, MADR) | CORRIGÉ : `documentation` (les quatre types, MADR via `architecture.md`, référence générée, exemples exécutés, build strict) |
 
-Aucun overlay pour Python, Go, Rust, .NET, Kotlin, Vue, Svelte ni Express : la ligne générique TypeScript les absorbe sans déclencher R10 ou R11.
+Aucun overlay pour .NET, Kotlin, Vue, Svelte ni Express : la ligne générique TypeScript les absorbe sans déclencher R10 ou R11.
 
 ## SKILL.md contre le skill forge-rules d'origine
 
@@ -183,7 +185,7 @@ Ajouts depuis : le skill lit les GENERATOR NOTES avant de remplir (une ligne `no
 
 ## Priorités restantes
 
-1. **Documentation** : un template Diátaxis et MADR ; des overlays pour Python, Go et Rust.
+Les priorités de l'audit initial sont toutes traitées. Reste à faire : des overlays pour .NET, Kotlin, Vue, Svelte et Express si un projet en a besoin (la ligne générique TypeScript absorbe les trois derniers), et les points ouverts ci-dessous.
 
 Ouverts, laissés tels quels : C3 et C4 (revue et waiver falsifiables sans `--signers`, dit dans le README), C13 (gates lexicales), C15 (pas de hook pre-push, relecteur avec `Bash`) et N4 (`.rulesmith/rules/` ancré par le seul `rules.lock`). Partiels, avec leur reste dans le tableau : G4, G6, G7, G10, G13, C7, C10, C12.
 

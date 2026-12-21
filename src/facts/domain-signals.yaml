@@ -54,6 +54,10 @@ personal-data:
 ai-features:
   dependencies: [openai, "@anthropic-ai/sdk", anthropic, "@google/genai", google-genai, ai, "@ai-sdk/openai", "@ai-sdk/anthropic", langchain, "@langchain/core", llamaindex, llama-index, "@mistralai/mistralai", ollama, "@pinecone-database/pinecone", weaviate-client, "@qdrant/js-client-rest", chromadb, pgvector]
   extensions: []
+# The project ships documentation: a documentation generator in a manifest, or reStructuredText / AsciiDoc sources.
+documentation:
+  dependencies: [mkdocs, mkdocs-material, sphinx, "@docusaurus/core", vitepress, "@astrojs/starlight", typedoc, mdbook, docsify, gitbook]
+  extensions: [rst, adoc]
 external-system-contracts:
   dependencies: [axios, node-fetch, got, requests, httpx, reqwest, okhttp, retrofit, "@aws-sdk/client-s3", stripe, dio]
   extensions: []
