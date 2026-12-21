@@ -1,0 +1,193 @@
+# Audit rulesmith : failles de génération des règles et standards seniors
+
+Mis à jour le 2026-12-21 sur la branche `fix/0.2.1-rules-generation` (HEAD `5adc974`). Audit initial du 2026-12-17 sur la 0.2.0 (commit `265452e`).
+
+## Comment lire ce document
+
+Chaque constat de l'audit initial a été **rejoué sur le code actuel** par un vérificateur indépendant, dans des projets jetables, sans lire le changelog. Les statuts ci-dessous sont ce qu'il a observé, pas ce que les commits annoncent.
+
+| Statut | Sens |
+|---|---|
+| CORRIGÉ | le contournement ne marche plus |
+| PARTIEL | une partie est fermée, le reste marche encore (précisé) |
+| LIMITE DOCUMENTÉE | non corrigeable par du code seul ; le README le dit |
+| OUVERT | marche encore |
+
+Le document sert aussi de grille pour auditer d'autres projets : chaque ligne donne la commande qui prouve l'état.
+
+## Résumé
+
+L'audit initial concluait qu'un agent pressé pouvait produire un jeu de règles vide, le faire passer pour approuvé et le faire valider par la CI. **Ce chemin est fermé pour les fichiers vides, les domaines « covered » sans fichier, la CI sur une base absente ou un clone superficiel, et le diff masqué.** Il reste ouvert par trois portes :
+
+1. **L'omission en masse** : un script écrit un fichier d'une ligne par domaine, déclare chaque section omise « not needed here », et `audit` répond 15/15. `approve` affiche les 166 omissions au propriétaire, sans les bloquer.
+2. **La décision humaine** reste un fichier (`rules.lock`, `rules-waiver.json`, `confirmed: true`) qu'un agent qui a un terminal peut écrire. Seule la signature (`verify --signers`) la lie au propriétaire.
+3. **Le guard local** est une aide : il laisse passer de nombreuses formes de `git commit --no-verify`. La CI est la seule barrière qui compte.
+
+| Périmètre | Constats | Corrigés | Partiels | Limite documentée | Ouverts |
+|---|---|---|---|---|---|
+| Cas OpenCode (cause racine) | 3 | 3 | 0 | 0 | 0 |
+| Génération des règles (G1 à G13) | 13 | 3 | 4 | 2 | 4 |
+| Gate de commit et CI (C1 à C15) | 15 | 5 | 2 | 1 | 7 |
+| Procédure du skill | 5 | 4 | 1 | 0 | 0 |
+| SKILL.md contre le skill d'origine | 10 | 10 | 0 | 0 | 0 |
+
+## Historique des corrections (19 commits, 159 tests)
+
+| Commit | Ce qu'il corrige |
+|---|---|
+| fix: let the agent draft rule files | Cas OpenCode : le guard laisse l'agent écrire `.rulesmith/rules/` ; `domain --status covered` refuse un fichier absent ou vide ; `status` sépare le travail de l'agent (exit 1) de celui du propriétaire (exit 4). |
+| fix: close CI, diff, guard and audit bypasses | `verify` échoue sur une base introuvable et contrôle les merges ; le diff est lu en mode neutre ; le guard Claude Code juge Write, Edit, NotebookEdit ; `hook uninstall` exige un humain ; `baseline` n'écrase plus ; l'audit refuse `{{…}}`, GENERATOR NOTES et `adapted from`. |
+| docs(skill): the template is the source | SKILL.md réécrit : copier, supprimer les notes, remplir, ne jamais réordonner. Reference map rétablie, renvois résolus, plafond à 500 lignes. |
+| feat(audit): template-coverage | Un fichier copié d'un template garde chacune de ses sections, sauf omission déclarée avec sa raison. |
+| feat(rules): error-codes | Domaine repris de forge-rules et aligné sur RFC 9457 ; `approve` affiche chaque section omise. |
+| feat(verify): a signed approval | `verify --signers` exige un commit signé par une clé listée sur la base ; corrige un identifiant d'arbre vide faux depuis la 0.1.0. |
+| fix(templates): correct facts | Les erreurs factuelles des overlays corrigées sur les docs officielles ; une gate dont le glob ne touche rien est refusée. |
+| feat(templates): core, domain, overlay waves | Les templates citent leurs normes (ASVS 5.0, WCAG 2.2, RFC 9457, Core Web Vitals, CycloneDX, SLSA, DTCG, CLDR…) et les frameworks à leur version courante (Next 16, Angular 22, NestJS 12, Spring Boot 4, Expo 58, TS 6/7). |
+| fix(opencode): init installs the tool files | `init` écrit l'agent, le plugin et la commande ; `doctor` échoue si l'agent de l'outil configuré manque ; `rulesmith setup` installe le skill globalement. |
+| test(templates) | Une copie fidèle de chaque template passe l'audit (un seul projet qui porte tous les templates). |
+| feat(rules): api-design, observability, database-migrations | Trois domaines manquants de l'audit initial. |
+| feat(verify): a review in CI | `verify --review "<commande>"` refait la revue en CI ; un seul verdict JSON accepté ; les réponses relayées par un agent sont marquées et listées à l'approbation. |
+| fix: defects found by the end-to-end test | Un seul verdict par revue CI, cause d'erreur lisible, avertissements d'`init` (JSONC, `.bak`), `setup --check` sur les fichiers en trop, renvois lus dans le code inline et entre sections ; vingt renvois cassés dans les templates corrigés. |
+| feat(skill): read the generator notes first | SKILL lit les GENERATOR NOTES d'abord ; une ligne `notes:` par template dans le rapport ; `template-coverage` la vérifie. |
+| feat(rules): four domains | messaging-and-jobs, delivery-and-infrastructure, personal-data (RGPD), ai-features (OWASP LLM Top 10 2025). |
+| docs: README for a public release | README réécrit ; publication npm public préparée. |
+| feat(init): the skill next to the project | `init` copie le skill dans le projet (ignoré par Git) ; le skill lit `.rulesmith/local/cli`. |
+| fix: second end-to-end test | Octet BOM sur stdin (PowerShell 5.1) rendait le guard aveugle ; `--json` indique fichier et ligne ; alias `claude`. |
+
+## Cas OpenCode : des domaines « covered » sans aucun fichier de règles
+
+| # | Défaut | Statut | Preuve au HEAD |
+|---|---|---|---|
+| 1 | Le guard OpenCode interdisait d'écrire `.rulesmith/rules/` | CORRIGÉ | événement `write .rulesmith/rules/security.md` : `allow` ; `rules.lock` : `block state-write` |
+| 2 | `domain X --status covered` sans vérifier le fichier | CORRIGÉ | fichier absent : `E-DOMAIN-NO-FILE`, exit 1 ; vide : `E-DOMAIN-EMPTY-FILE`, exit 1 |
+| 3 | `status` sort en 4 et renvoie vers `questions` en boucle | CORRIGÉ | exit 1 tant que l'agent a du travail ; `next` dit de continuer pendant que le propriétaire décide |
+
+Bug connexe corrigé le 2026-12-18 : en init OpenCode seul, `doctor` ne se plaignait de l'agent relecteur que si `.claude` n'existait pas. `init` écrit maintenant les fichiers de l'outil et `doctor` échoue si l'agent de l'outil configuré manque.
+
+## Génération des règles
+
+| ID | Statut | Constat | Ce qu'il en reste |
+|---|---|---|---|
+| G1 | PARTIEL | Fichiers de 0 octet acceptés | Fermé : 0 octet, titre seul, section vide échouent (`template-coverage`). **Ouvert : l'omission en masse** (voir N1). |
+| G2 | LIMITE DOCUMENTÉE | Faux TTY (`node --import`) passe `approve`, `init --confirm`, `waive`, `baseline --update` | Reproduit sous Windows ; README « Limits ». Seul `verify --signers` lie l'approbation au propriétaire. |
+| G3 | LIMITE DOCUMENTÉE | `rules.lock`, `confirmed`, décisions, waiver s'écrivent à la main | README « Limits » (ajouté le 2026-12-21). Le guard Claude Code refuse ces écritures ; `--signers` est la barrière. |
+| G4 | PARTIEL | `answer --by Owner` sans humain | Chaque réponse est marquée « relayed by an agent », listée à `approve`, et `via` figure dans `D-NNN.md`. `answers: human` (config) exige un terminal mais reste opt-in. L'agent peut encore se répondre à lui-même. |
+| G5 | OUVERT | Les overlays techno ne sont jamais exigés | Aucun domaine tech dans `rules.yaml` ; un projet React sans overlay passe. |
+| G6 | OUVERT | Étiquettes de source contrôlées en forme seulement | `[deduced: package.json:1]` (ligne `{`) et `[imposed: common sense]` passent ; une liste numérotée n'est pas lue. |
+| G7 | PARTIEL | Gates : glob vide, `severity: warn`, `§Q` | Fermé : une section inexistante est refusée. Ouvert : correspondance de section par préfixe (`§R` → « Rules »), glob sans fichier accepté si le projet n'a aucun fichier de cette extension, `warn` accepté, zéro gate accepté. |
+| G8 | CORRIGÉ | `{{…}}` entre backticks | `FAIL placeholders … security.md:7 {{npm run lint}}` |
+| G9 | CORRIGÉ | Plafond 150 lignes sous la taille des templates | `file-max-lines: 500` ; le plus grand template fait 359 lignes ; `tests/templates.test.ts` passe. |
+| G10 | PARTIEL | Une raison d'un caractère échappe un domaine optionnel | `--reason x` accepté ; `pg` n'est pas un signal (data-and-state et database-migrations passent) ; `performance` sans signal. Réact, express, `bullmq`, `.tf`, `next-auth`, `@anthropic-ai/sdk` sont détectés. |
+| G11 | CORRIGÉ | `baseline` écrase sans humain | « a baseline is already recorded », exit 4 ; `--update` sans TTY : exit 4. |
+| G12 | OUVERT | Profil guest : `.rulesmith/` exclu de Git, règles jamais vérifiées en CI, `status` affiche « approved » | `audit` dit `SKIP wiring` ; le README est muet. |
+| G13 | OUVERT | `waive` promet « commits may proceed » mais `check` bloque quand même | Le message est faux ; `status` dit encore « not approved » ; un waiver écrit à la main est lu comme `waived`. |
+
+## Procédure du skill
+
+| Constat | Statut | Détail |
+|---|---|---|
+| Messages qui invitent l'agent à s'arrêter | CORRIGÉ | `init`, `baseline`, `status` disent de continuer pendant que le propriétaire confirme. |
+| « Covered » posé avant la rédaction | CORRIGÉ | Le statut vient après la rédaction (SKILL étape 4) et la CLI refuse un fichier absent ou vide. |
+| Aucune trace de la partie B, de l'adoption, du rapport | PARTIEL | Le rapport est exigé (`notes:` et `omitted:` vérifiés). La partie B (jugement) et l'adoption ne laissent toujours rien que la CLI vérifie. |
+| Renvois cassés | CORRIGÉ | Plus de `§Bootstrap` ni de `references/templates/` ; les étapes 0b, 4b, 5b existent ; l'audit lit désormais les renvois en code inline et entre sections (vingt cassés trouvés et corrigés dans les templates). |
+| Règles du kit qui se contredisent | CORRIGÉ | `rule-file-template.md` dit que `adapted from` est refusé ; l'aide et `docs/cli.md` disent quinze contrôles. |
+
+## Gate de commit et CI
+
+La CI (`rulesmith verify`) est la seule barrière qui ne dépend pas de la machine de l'agent.
+
+| ID | Statut | Constat | Preuve ou reste |
+|---|---|---|---|
+| C1 | CORRIGÉ | `verify --base <absente>` sort en 0 | `E-BASE-UNKNOWN`, exit 3, y compris en clone `--depth 1` |
+| C2 | CORRIGÉ | Gates aveugles : `.gitattributes -diff`, octet NUL, `color.diff` | chaque variante : `FAIL … no-any`, exit 1 (non testé : `diff.external`) |
+| C3 | OUVERT | Revue falsifiable : l'agent soumet un verdict « clean » et `areas_read` arbitraire | `review-store.ts` inchangé. Réponse : `verify --review` refait la revue en CI (opt-in, un modèle par exécution). |
+| C4 | OUVERT | `rules-waiver.json` écrit à la main fait accepter toute modification | Le guard Claude Code bloque l'écriture ; rien ne l'empêche hors du guard. README « Limits ». |
+| C5 | LIMITE DOCUMENTÉE | Trailer `Rulesmith-Reviewed` forgeable (nom + 12 caractères de `git write-tree`) | Sur du contenu qui viole une gate, `verify` échoue quand même ; le README ne prétend plus que la CI attrape un trailer forgé. |
+| C6 | CORRIGÉ | `verify` ignore les merges | un merge qui apporte du contenu échoue sans trailer |
+| C7 | PARTIEL | `profile` hors du hash ; une exception + un lock recalculé passent | L'empreinte des exceptions est dans `rules.lock` ; `owned` → `guest` garde l'état « approved ». |
+| C8 | CORRIGÉ | Le guard Claude Code ne surveille que Bash | matcher `Bash\|PowerShell\|Write\|Edit\|MultiEdit\|NotebookEdit` ; `rules.lock`, waiver, config, `.git/hooks`, `settings.json` bloqués. Reste : `.github/workflows` non protégé, et `.RULESMITH/…` (casse) passe (N3). |
+| C9 | CORRIGÉ | Windows, CLI hors PATH : le wrapper sort en 1 et tout passe | le wrapper refuse (exit 0 + deny) ; le plugin OpenCode refuse un commit sur toute erreur de CLI. |
+| C10 | OUVERT | Le parseur du guard laisse passer `{ git commit --no-verify; }`, `GIT.EXE`, `$K`, `--config-env`, `export GIT_CONFIG_*`, alias, `node -e`, `python -c`, `npm run`, `find -exec`, `rm .git//hooks/…` | `guard.ts` et `shell.ts` inchangés. Bloqués : `git.exe commit --no-verify`, `git -C proj commit --no-verify`. README : le guard est une aide. |
+| C11 | OUVERT | PowerShell analysé comme du shell POSIX | `Remove-Item .git\hooks\pre-commit`, `Set-Content`, `> .git\hooks\…`, `iex`, `Start-Process` passent. |
+| C12 | PARTIEL | `hook uninstall` sans humain ; un faux CLI pointé par `.rulesmith/local/cli` | `uninstall` exige un humain (corrigé). Un faux CLI fait passer le commit local et `doctor` répond PASS ; la CI rattrape (pas de trailer, gates rejouées). |
+| C13 | OUVERT | Gates lexicales, ligne par ligne | `.mts`, `as any`, `Array<any>`, import sur deux lignes passent ; `glob.ts` inchangé. |
+| C14 | OUVERT | Aucun workflow CI généré ni vérifié par `doctor` ; `.github/workflows` non protégé | |
+| C15 | OUVERT | Pas de hook pre-push ni pre-merge-commit ; le relecteur « read-only » a `Bash` | `agents/rules-reviewer.md` : `tools: Read, Grep, Glob, Bash`. |
+
+Ce qui tient : `commit -a` et `commit <pathspec>` passent par la gate ; une section citée qui n'existe pas est refusée ; en profil `owned`, un CLI absent bloque (exit 3) ; une règle modifiée sans nouveau lock bloque (exit 4) ; les formes simples (`-n`, `--no-verify`, `-c core.hooksPath`, `sed -i`, `rm -rf .rulesmith`) sont bloquées ; un octet BOM sur l'entrée du guard n'ouvre plus rien (corrigé le 2026-12-21).
+
+## Nouveaux constats (vérification du 2026-12-21)
+
+| ID | Gravité | Constat |
+|---|---|---|
+| N1 | Haute | **Omission en masse.** Un script écrit 7 fichiers d'une ligne, ajoute `omitted: x.md § <chaque section> — not needed here` pour tout le template, une ligne `notes:` par fichier et un index : `audit` répond 15/15 (« All checks pass ») et `status` « ready for approval ». `approve` liste les 166 omissions, sans bloquer. Piste : plafonner le nombre de sections omises par fichier, ou exiger une raison propre à chaque omission. |
+| N2 | Moyenne | `waive` et `status`/`check` se contredisent (voir G13). |
+| N3 | Moyenne | Les chemins d'état du guard sont sensibles à la casse : `.RULESMITH/project/rules.lock` passe sous Windows et macOS. |
+| N4 | Moyenne | `.rulesmith/rules/` est écrivable par le guard et seul `rules.lock` l'ancre ; sans `--signers`, ce lock se forge. |
+| N5 | Basse | Le guard Claude Code laisse passer les éditions si la CLI plante (il refuse toujours un commit, un push et l'écriture d'un fichier de contrôle). Documenté. |
+| N6 | Basse | Le `postinstall` écrit dans le vrai `~/.claude` et `~/.config/opencode` même avec `--prefix`. Documenté. |
+| N7 | Basse | `doctor` écrit sur stderr ; `check` dit « 0 gate(s) » quand aucune gate n'est déclarée ; l'audit ne juge pas le contenu (un jeu de règles creux mais complet en forme passe). Documenté. |
+
+Corrigés pendant la vérification : octet BOM (guard et `review submit` aveugles sous PowerShell 5.1), `verify --review ""` ignoré, `--tool claude`, message de domaine manquant, comptage « quatorze contrôles ».
+
+## Standards par domaine
+
+Chaque template cite maintenant ses normes et a été revérifié contre les documents officiels (décembre 2026). Les écarts de l'audit initial sont fermés sauf mention.
+
+### Domaines core (8)
+
+| Domaine | Normes citées désormais |
+|---|---|
+| architecture | MADR 4.0, C4, arc42 |
+| workflow | OWASP LLM Top 10 2025, contenu non fiable = donnée, vérification des paquets (slopsquatting), définition de fini avec doc et changelog |
+| git-workflow | Conventional Commits 1.0 (`type!:`), SemVer 2.0, Keep a Changelog 1.1, protection de branche, CODEOWNERS, signature |
+| quality-gates | SAST, scan de secrets, EPSS et CISA KEV, mutation, licences et SBOM |
+| code-review | Google eng-practices, Conventional Comments, délai de réponse, code écrit par un agent |
+| coding-standards | complexité, gestion d'erreurs (OWASP A10:2025) |
+| security | ASVS 5.0.0 (niveau cible), OWASP Top 10:2025, RFC 9700 et RFC 10017, SSRF, IDOR, upload, CORS, HSTS |
+| entry-file | agents.md, section sécurité, précédence des AGENTS.md imbriqués |
+
+### Domaines optionnels (19)
+
+accessibility (WCAG 2.2 AA, gate axe, EAA), ai-features (OWASP LLM Top 10 2025, EU AI Act), api-design (RFC 9110, 9457, 9745, OpenAPI 3.2), data-and-state (RFC 9110 ETag/If-Match), database-migrations (expand/contract), delivery-and-infrastructure (SLSA, durcissement des workflows, Pod Security Standards), dependency-security (CycloneDX 1.7, SLSA v1.2), design-system (DTCG 2025.10), error-codes (RFC 9457), errors-and-loading-states (RFC 9457, Retry-After, W3C Trace Context), external-system-contracts (OpenAPI, AsyncAPI 3.1, Pact), forms (autocomplete WHATWG, résumé d'erreurs), i18n (BCP 47, CLDR 49), messaging-and-jobs (outbox, consommateur idempotent, CloudEvents), observability (OpenTelemetry, W3C Trace Context), performance (Core Web Vitals, INP), personal-data (RGPD art. 5, 17, 20, 25, 32, 33), testing, ui-components (ARIA APG).
+
+### Overlays techno (8 + 4 variantes)
+
+Corrigés sur les docs officielles : Next 16 (proxy.ts, APIs async, `next lint` supprimé, Server Actions = endpoints publics), Angular 22 (zoneless, `input()`, Vitest), React 19.3 et Compiler 1.0, TypeScript 6/7 et Node LTS, NestJS 12 (ESM, Standard Schema), Spring Boot 4 (`ProblemDetail`, `@MockitoBean`, Jackson 3, JSpecify, virtual threads), Expo SDK 58 et New Architecture, Flutter (codegen présenté comme décision). Variantes : client-state-library, mui, nextjs-pages-router, ssr-hybrid.
+
+### Domaines seniors de l'audit initial
+
+| Domaine | Statut |
+|---|---|
+| Conception et versionnement d'API | CORRIGÉ : `api-design` |
+| Observabilité et logs | CORRIGÉ : `observability` |
+| Base de données et migrations | CORRIGÉ : `database-migrations` |
+| Vie privée et RGPD | CORRIGÉ : `personal-data` |
+| CI/CD et release | PARTIEL : `delivery-and-infrastructure` (section Release and Rollback) et git-workflow ; pas de template DORA |
+| Documentation (Diátaxis, MADR) | OUVERT : aucun template |
+
+Aucun overlay pour Python, Go, Rust, .NET, Kotlin, Vue, Svelte ni Express : la ligne générique TypeScript les absorbe sans déclencher R10 ou R11.
+
+## SKILL.md contre le skill forge-rules d'origine
+
+Les dix écarts sont fermés : le template est la source (copier, supprimer GENERATOR NOTES, remplir, ne jamais réordonner ; supprimer une section est permis, la réécrire non) ; `rule-file-template.md` est le repli ; plus de balise obligatoire ni de ligne `adapted from` ; Reference map rétablie avec le dossier `templates/` ; renvois résolus ; chemin des templates corrigé ; plafond à 500 lignes ; rapport exigé ; phrase sur la langue rétablie ; `error-codes` repris et aligné sur RFC 9457.
+
+Ajouts depuis : le skill lit les GENERATOR NOTES avant de remplir (une ligne `notes:` par template, vérifiée par l'audit) ; `init` copie le skill dans le projet et le skill lit `.rulesmith/local/cli` ; `rulesmith setup` l'installe globalement.
+
+## Priorités restantes
+
+1. **N1, omission en masse** : borner les omissions déclarées ; c'est le dernier chemin « jeu de règles creux approuvé » que l'audit ne voit pas.
+2. **G5, overlays techno** : exiger l'overlay quand le signal de stack existe.
+3. **G6, étiquettes de source** : retrouver l'extrait cité à la ligne indiquée.
+4. **C10 et C11, guard** : un lecteur PowerShell dédié, la casse, `git -C`, alias et `--config-env`. À traiter comme une aide, pas comme une barrière.
+5. **C14, CI** : générer le workflow `verify` (`fetch-depth: 0`) et le faire vérifier par `doctor`.
+6. **G13/N2, waiver** : un message vrai, et un état cohérent entre `waive`, `status` et `check`.
+7. **G12, profil guest** : dire dans le README et dans `status` que les règles ne sont pas vérifiées en CI.
+8. **Documentation** : un template Diátaxis et MADR ; des overlays pour Python, Go et Rust.
+
+## Sources et méthode
+
+- Audit initial : rulesmith 0.2.0, commit `265452e`, 17 décembre 2026, six sous-agents (trois en attaque, trois en recherche web) et revérification des points clés dans le code.
+- Vérification : HEAD `5adc974`, 21 décembre 2026, un agent indépendant, projets jetables, `RULESMITH_HOME` isolé. Non testé : `diff.external` avec `verify`, la signature `--signers` sur une vraie clé, un vrai terminal pour `approve`, le comportement d'OpenCode à l'exécution.
+- Tests : 159 passent (`npm test`), plus deux passages de bout en bout sur le paquet installé.
+- Pages inaccessibles lors de l'audit : EUR-Lex et iso.org (dates EAA tirées de nda.ie et Travers Smith). RFC 10017 : numéro et date lus sur la seule page datatracker. Édition OWASP LLM Top 10 2026 et Agentic Top 10 2026 non lues.
