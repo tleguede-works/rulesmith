@@ -1,6 +1,6 @@
 # Audit rulesmith : failles de génération des règles et standards seniors
 
-Mis à jour le 2026-12-21 sur la branche `fix/0.2.1-rules-generation` (HEAD `09fdbec`). Audit initial du 2026-12-17 sur la 0.2.0 (commit `265452e`).
+Mis à jour le 2026-12-21 sur la branche `fix/0.2.1-rules-generation` (HEAD `5294fba`, 188 tests). Audit initial du 2026-12-17 sur la 0.2.0 (commit `265452e`).
 
 ## Comment lire ce document
 
@@ -31,7 +31,7 @@ L'audit initial concluait qu'un agent pressé pouvait produire un jeu de règles
 | Nouveaux constats (N1 à N7) | 7 | 3 | 0 | 3 | 1 |
 | SKILL.md contre le skill d'origine | 10 | 10 | 0 | 0 | 0 |
 
-## Historique des corrections (31 commits)
+## Historique des corrections (31 commits, 188 tests)
 
 | Commit | Ce qu'il corrige |
 |---|---|
@@ -194,5 +194,5 @@ Ouverts, laissés tels quels : C3 et C4 (revue et waiver falsifiables sans `--si
 
 - Audit initial : rulesmith 0.2.0, commit `265452e`, 17 décembre 2026, six sous-agents (trois en attaque, trois en recherche web) et revérification des points clés dans le code.
 - Vérification : HEAD `5adc974`, 21 décembre 2026, un agent indépendant (les corrections G1, G5, G6, G12, G13, C10, C11, C14, N1 à N3, de `5e641fa` à `09fdbec`, sont vérifiées par des tests, pas rejouées par un agent indépendant), projets jetables, `RULESMITH_HOME` isolé. Non testé : `diff.external` avec `verify`, la signature `--signers` sur une vraie clé, un vrai terminal pour `approve`, le comportement d'OpenCode à l'exécution.
-- Tests : 174 passent (`npm test`), plus deux passages de bout en bout sur le paquet installé.
+- Tests : 188 passent (`npm test`), plus deux passages de bout en bout sur le paquet installé.
 - Pages inaccessibles lors de l'audit : EUR-Lex et iso.org (dates EAA tirées de nda.ie et Travers Smith). RFC 10017 : numéro et date lus sur la seule page datatracker. Édition OWASP LLM Top 10 2026 et Agentic Top 10 2026 non lues.
