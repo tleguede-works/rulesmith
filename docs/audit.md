@@ -1,6 +1,6 @@
 # Audit rulesmith : failles de génération des règles et standards seniors
 
-Mis à jour le 2026-12-21 sur la branche `fix/0.2.1-rules-generation` (HEAD `5adc974`). Audit initial du 2026-12-17 sur la 0.2.0 (commit `265452e`).
+Mis à jour le 2026-12-21 sur la branche `fix/0.2.1-rules-generation` (HEAD `09fdbec`). Audit initial du 2026-12-17 sur la 0.2.0 (commit `265452e`).
 
 ## Comment lire ce document
 
@@ -28,9 +28,10 @@ L'audit initial concluait qu'un agent pressé pouvait produire un jeu de règles
 | Génération des règles (G1 à G13) | 13 | 6 | 5 | 2 | 0 |
 | Gate de commit et CI (C1 à C15) | 15 | 7 | 3 | 1 | 4 |
 | Procédure du skill | 5 | 4 | 1 | 0 | 0 |
+| Nouveaux constats (N1 à N7) | 7 | 3 | 0 | 3 | 1 |
 | SKILL.md contre le skill d'origine | 10 | 10 | 0 | 0 | 0 |
 
-## Historique des corrections (19 commits, 159 tests)
+## Historique des corrections (28 commits, 174 tests)
 
 | Commit | Ce qu'il corrige |
 |---|---|
@@ -52,6 +53,13 @@ L'audit initial concluait qu'un agent pressé pouvait produire un jeu de règles
 | docs: README for a public release | README réécrit ; publication npm public préparée. |
 | feat(init): the skill next to the project | `init` copie le skill dans le projet (ignoré par Git) ; le skill lit `.rulesmith/local/cli`. |
 | fix: second end-to-end test | Octet BOM sur stdin (PowerShell 5.1) rendait le guard aveugle ; `--json` indique fichier et ligne ; alias `claude`. |
+| fix(audit): bulk omission is bounded | N1, G1 : raison propre à chaque omission, plafond de la moitié du template, exception approuvée par le propriétaire. |
+| feat(audit): a technology overlay the stack calls for is required | G5 : signal de stack, ligne `overlay:` dans le rapport, titre de l'overlay dans une règle. |
+| feat(audit): source tags are read | G6 : la ligne citée par `[deduced]` porte du code et un mot de la règle ; `[imposed: common sense]` refusé. |
+| feat(guard): read more shell forms and PowerShell | C10, C11, N3 : accolades, casse, `--config-env`, `GIT_CONFIG_*`, `find -exec`, `node -e`, cmdlets PowerShell. |
+| feat(ci): sync writes the verify workflow | C14 : workflow généré, `doctor` le vérifie, le guard le protège. |
+| fix(waiver): one story | G13, N2 : `waive`, `status`, `check`, `verify`, `doctor` disent la même chose. |
+| feat(status): the guest profile | G12 : `status` et `init` disent que les règles restent locales. |
 
 ## Cas OpenCode : des domaines « covered » sans aucun fichier de règles
 
@@ -117,15 +125,15 @@ Ce qui tient : `commit -a` et `commit <pathspec>` passent par la gate ; une sect
 
 ## Nouveaux constats (vérification du 2026-12-21)
 
-| ID | Gravité | Constat |
-|---|---|---|
-| N1 | Haute | **Omission en masse : CORRIGÉ le 2026-12-21.** Un script écrivait 7 fichiers d'une ligne, `omitted: x.md § <chaque section> — not needed here` pour tout le template, et `audit` répondait 15/15. Désormais `template-coverage` refuse une raison de moins de trois mots, la même raison sur plus de deux sections d'un fichier, et un fichier qui omet plus de la moitié des sections requises de son template, sauf entrée `exceptions.omissions` (fichier et raison) approuvée par le propriétaire et incluse dans le hash de l'approbation. Reste : un fichier peut garder ses sections avec une ligne creuse sous chaque titre ; seuls le relecteur et le propriétaire jugent le fond. |
-| N2 | CORRIGÉ | `waive` et `status`/`check` se contredisent (voir G13). | Corrigé le 2026-12-21, voir G13. |
-| N3 | CORRIGÉ | Les chemins d'état du guard sont sensibles à la casse | Corrigé le 2026-12-21 : les motifs de chemins protégés ignorent la casse, et `.RULESMITH/project/rules.lock` est bloqué. |
-| N4 | Moyenne | `.rulesmith/rules/` est écrivable par le guard et seul `rules.lock` l'ancre ; sans `--signers`, ce lock se forge. |
-| N5 | Basse | Le guard Claude Code laisse passer les éditions si la CLI plante (il refuse toujours un commit, un push et l'écriture d'un fichier de contrôle). Documenté. |
-| N6 | Basse | Le `postinstall` écrit dans le vrai `~/.claude` et `~/.config/opencode` même avec `--prefix`. Documenté. |
-| N7 | Basse | `doctor` écrit sur stderr ; `check` dit « 0 gate(s) » quand aucune gate n'est déclarée ; l'audit ne juge pas le contenu (un jeu de règles creux mais complet en forme passe). Documenté. |
+| ID | Statut | Gravité | Constat |
+|---|---|---|---|
+| N1 | CORRIGÉ | Haute | **Omission en masse : CORRIGÉ le 2026-12-21.** Un script écrivait 7 fichiers d'une ligne, `omitted: x.md § <chaque section> — not needed here` pour tout le template, et `audit` répondait 15/15. Désormais `template-coverage` refuse une raison de moins de trois mots, la même raison sur plus de deux sections d'un fichier, et un fichier qui omet plus de la moitié des sections requises de son template, sauf entrée `exceptions.omissions` (fichier et raison) approuvée par le propriétaire et incluse dans le hash de l'approbation. Reste : un fichier peut garder ses sections avec une ligne creuse sous chaque titre ; seuls le relecteur et le propriétaire jugent le fond. |
+| N2 | CORRIGÉ | Moyenne | `waive` et `status`/`check` se contredisent (voir G13) : corrigé le 2026-12-21, voir G13. |
+| N3 | CORRIGÉ | Moyenne | Les chemins d'état du guard sont sensibles à la casse : corrigé le 2026-12-21 : les motifs de chemins protégés ignorent la casse, et `.RULESMITH/project/rules.lock` est bloqué. |
+| N4 | OUVERT | Moyenne | `.rulesmith/rules/` est écrivable par le guard et seul `rules.lock` l'ancre ; sans `--signers`, ce lock se forge. |
+| N5 | LIMITE DOCUMENTÉE | Basse | Le guard Claude Code laisse passer les éditions si la CLI plante (il refuse toujours un commit, un push et l'écriture d'un fichier de contrôle). Documenté. |
+| N6 | LIMITE DOCUMENTÉE | Basse | Le `postinstall` écrit dans le vrai `~/.claude` et `~/.config/opencode` même avec `--prefix`. Documenté. |
+| N7 | LIMITE DOCUMENTÉE | Basse | `doctor` écrit sur stderr ; `check` dit « 0 gate(s) » quand aucune gate n'est déclarée ; l'audit ne juge pas le contenu (un jeu de règles creux mais complet en forme passe). Documenté. |
 
 Corrigés pendant la vérification : octet BOM (guard et `review submit` aveugles sous PowerShell 5.1), `verify --review ""` ignoré, `--tool claude`, message de domaine manquant, comptage « quatorze contrôles ».
 
@@ -177,9 +185,11 @@ Ajouts depuis : le skill lit les GENERATOR NOTES avant de remplir (une ligne `no
 
 1. **Documentation** : un template Diátaxis et MADR ; des overlays pour Python, Go et Rust.
 
+Ouverts, laissés tels quels : C3 et C4 (revue et waiver falsifiables sans `--signers`, dit dans le README), C13 (gates lexicales), C15 (pas de hook pre-push, relecteur avec `Bash`) et N4 (`.rulesmith/rules/` ancré par le seul `rules.lock`). Partiels, avec leur reste dans le tableau : G4, G6, G7, G10, G13, C7, C10, C12.
+
 ## Sources et méthode
 
 - Audit initial : rulesmith 0.2.0, commit `265452e`, 17 décembre 2026, six sous-agents (trois en attaque, trois en recherche web) et revérification des points clés dans le code.
-- Vérification : HEAD `5adc974`, 21 décembre 2026, un agent indépendant, projets jetables, `RULESMITH_HOME` isolé. Non testé : `diff.external` avec `verify`, la signature `--signers` sur une vraie clé, un vrai terminal pour `approve`, le comportement d'OpenCode à l'exécution.
-- Tests : 159 passent (`npm test`), plus deux passages de bout en bout sur le paquet installé.
+- Vérification : HEAD `5adc974`, 21 décembre 2026, un agent indépendant (les corrections G1, G5, G6, G12, G13, C10, C11, C14, N1 à N3, de `5e641fa` à `09fdbec`, sont vérifiées par des tests, pas rejouées par un agent indépendant), projets jetables, `RULESMITH_HOME` isolé. Non testé : `diff.external` avec `verify`, la signature `--signers` sur une vraie clé, un vrai terminal pour `approve`, le comportement d'OpenCode à l'exécution.
+- Tests : 174 passent (`npm test`), plus deux passages de bout en bout sur le paquet installé.
 - Pages inaccessibles lors de l'audit : EUR-Lex et iso.org (dates EAA tirées de nda.ie et Travers Smith). RFC 10017 : numéro et date lus sur la seule page datatracker. Édition OWASP LLM Top 10 2026 et Agentic Top 10 2026 non lues.
