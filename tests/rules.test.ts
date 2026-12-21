@@ -310,12 +310,16 @@ test('rule-statuses: a status needs its evidence; a recommendation outside its s
   const gates = read(d, '.rulesmith/rules/quality-gates.md');
   const withRule = (line: string) => put(d, '.rulesmith/rules/quality-gates.md', gates.replace('## Limits', `## Limits\n\n${line}\n`));
   assert.equal((await status(d, 'rule-statuses')).status, 'pass', 'untagged lines are allowed');
-  put(d, 'src/app.js', 'a\nb\nc\n');
+  put(d, 'src/app.js', 'import { run } from "./app.test.js";\n// tests live beside the code\nexport const app = 1;\n{\n');
   withRule('- Tests live beside the code. [deduced: src/app.js:2]');
   assert.equal((await status(d, 'rule-statuses')).status, 'pass', 'deduced with an existing line (witness)');
   for (const [name, line, why] of [
     ['deduced from a ghost file', '- Tests live beside the code. [deduced: src/ghost.js:2]', /deduced from src\/ghost.js:2/],
     ['deduced from a line that does not exist', '- Tests live beside the code. [deduced: src/app.js:99]', /no such line/],
+    ['deduced from a line holding only a brace', '- Tests live beside the code. [deduced: src/app.js:4]', /a line with nothing in it/],
+    ['deduced from a line unrelated to the rule', '- Money is stored in cents. [deduced: src/app.js:3]', /shares no word with the rule/],
+    ['imposed by common sense', '- Keep logs. [imposed: common sense]', /names no one/],
+    ['a numbered rule is read too', '1. Tests live beside the code. [deduced: src/ghost.js:2]', /deduced from src\/ghost.js:2/],
     ['deduced with no evidence', '- Tests live beside the code. [deduced]', /deduced from nothing/],
     ['decided with no recorded decision', '- Use tabs. [decided: D-042]', /not a recorded decision/],
     ['imposed with no source', '- Keep logs. [imposed]', /no source/],

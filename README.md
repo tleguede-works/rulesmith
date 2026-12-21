@@ -224,6 +224,8 @@ gives `items` (status, message, files, fix) and `audit_failures`.
 - The approval is a file: `rules.lock`, `rules-waiver.json` and `confirmed: true` in the config
   are all accepted when an agent with a terminal writes them by hand. The Claude Code guard
   refuses its writes to them, and `verify --signers` is what binds the approval to the owner.
+- A `[deduced: file:line]` tag is checked against the cited line (it holds code and shares a word with the rule) and an
+  `[imposed: …]` tag may not say "common sense". That catches careless citations, not a rule that fits the wrong line on purpose.
 - A technology overlay the stack calls for (React, Next.js, NestJS, Spring, Angular, Flutter, Expo, TypeScript) is required
   in the report, merged under a heading of the overlay, or refused there with a reason. Whether its content was adapted is not checked.
 - A rule file may omit at most half of its template's sections, each with its own reason; more needs

@@ -13,6 +13,11 @@ max-omitted-share: 0.5
 # An omission's reason is at least this many words, and no reason is written twice in one file beyond this count.
 omission-reason-min-words: 3
 omission-same-reason-max: 2
+# An `[imposed: <source>]` tag names who imposes the rule; these stand-ins name nobody.
+imposed-vague: [common sense, best practice, best practices, convention, conventions, standard practice, obvious, general knowledge, industry standard, standard, na, none, tbd, todo, team, we, me]
+# A `[deduced: file:line]` tag cites a line (and the two lines around it) that holds this many alphanumerics, and that shares a word of this length with the rule.
+deduced-line-min-chars: 4
+deduced-word-min-length: 4
 questions-per-round: 7
 core-domains: [architecture, workflow, git-workflow, quality-gates, code-review, coding-standards, security]
 optional-domains: [data-and-state, errors-and-loading-states, forms, ui-components, accessibility, testing, dependency-security, performance, i18n, design-system, external-system-contracts, error-codes, api-design, observability, database-migrations, messaging-and-jobs, delivery-and-infrastructure, personal-data, ai-features]

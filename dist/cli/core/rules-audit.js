@@ -592,6 +592,20 @@ function domainSignals(r) {
     }
     return { id: 'domain-signals', status: offenders.length ? 'fail' : 'pass', detail: offenders.length ? 'a domain was omitted against the evidence of the project' : 'no omitted domain contradicts the project', offenders };
 }
+/** A deduced rule cites a line that says something, near words the rule uses: a brace or a blank line proves nothing. */
+function citedLineProblems(r, where, evidence, rule, cited, n) {
+    const minChars = Number(r.facts['rules.deduced-line-min-chars'] ?? 4);
+    const minWord = Number(r.facts['rules.deduced-word-min-length'] ?? 4);
+    const line = cited[n - 1] ?? '';
+    if (line.replace(/[^A-Za-z0-9]/g, '').length < minChars)
+        return [`${where} cites ${evidence}, a line with nothing in it (${JSON.stringify(line.trim().slice(0, 20))}): cite the line that shows the rule`];
+    const words = (s) => normSection(s.replace(/([a-z])([A-Z])/g, '$1 $2')).split(' ').filter((w) => w.length >= minWord);
+    const window = normSection(cited.slice(Math.max(0, n - 3), n + 2).join(' ').replace(/([a-z])([A-Z])/g, '$1 $2'));
+    const ruleWords = words(rule);
+    if (ruleWords.length && !ruleWords.some((w) => window.includes(w) || window.includes(w.replace(/s$/, ''))))
+        return [`${where} cites ${evidence}, which shares no word with the rule it supports: cite the line that shows it`];
+    return [];
+}
 const STATUS_TAG = /\s\[(deduced|recommended|decided|imposed)(?::\s*([^\]]*?))?\]\s*$/;
 /**
  * Rule-level statuses: a rule line may end with [deduced: file:line], [decided: D-004], [imposed: source] or [recommended].
@@ -614,7 +628,7 @@ function ruleStatuses(r) {
                 inReco = reco !== '' && deaccent(line.replace(/^#+\s*/, '')).toLowerCase() === reco;
                 return;
             }
-            if (!/^[-*]\s/.test(line))
+            if (!/^([-*]|\d+[.)])\s/.test(line))
                 return;
             const m = line.match(STATUS_TAG);
             if (!m)
@@ -628,13 +642,21 @@ function ruleStatuses(r) {
                 const inProject = !!e && r.files.has(e[1]) && !e[1].startsWith('..');
                 if (!e || !inProject)
                     offenders.push(`${f}:${i + 1} is deduced from ${evidence || 'nothing'}: cite an existing file:line`);
-                else if (Number(e[2]) < 1 || Number(e[2]) > readText(path.join(r.root, e[1])).split('\n').length)
-                    offenders.push(`${f}:${i + 1} cites ${evidence}, which has no such line`);
+                else {
+                    const cited = readText(path.join(r.root, e[1])).split('\n');
+                    const n = Number(e[2]);
+                    if (n < 1 || n > cited.length)
+                        offenders.push(`${f}:${i + 1} cites ${evidence}, which has no such line`);
+                    else
+                        offenders.push(...citedLineProblems(r, `${f}:${i + 1}`, evidence, line.replace(STATUS_TAG, ''), cited, n));
+                }
             }
             if (status === 'decided' && !(/^D-\d{3,}$/.test(evidence) && fs.existsSync(path.join(decisionsDir(r.root), `${evidence}.md`))))
                 offenders.push(`${f}:${i + 1} is decided but ${evidence || 'no decision'} is not a recorded decision`);
             if (status === 'imposed' && !evidence.trim())
                 offenders.push(`${f}:${i + 1} is imposed with no source (standard, contract, law)`);
+            else if (status === 'imposed' && asList(r.facts['rules.imposed-vague']).includes(normSection(evidence)))
+                offenders.push(`${f}:${i + 1} is imposed by "${evidence}", which names no one: cite the standard, contract or law`);
         });
     }
     const tally = Object.entries(counts).map(([s, n]) => `${n} ${s}`).join(', ');

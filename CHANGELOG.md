@@ -2,6 +2,9 @@
 
 ## 0.2.1
 
+- Source tags are read, not only shaped: `rule-statuses` refuses a `[deduced: file:line]` whose line is empty or a lone
+  brace, or shares no word with the rule within two lines; an `[imposed: …]` that names no one ("common sense",
+  "best practice"); and it now reads numbered rules as well as bullets.
 - Technology overlays are required: where the project carries a stack signal (`src/facts/overlay-signals.yaml`),
   `template-coverage` needs `overlay: <name> — <how>` in the rules report and a heading of that overlay in a rule file,
   or `no overlay: <name> — <reason>`. A React runtime inside an Angular project needs no React overlay.

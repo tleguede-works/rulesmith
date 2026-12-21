@@ -125,7 +125,10 @@ For every selected template, `templates/<tier>/<name>.md` becomes
    §The Gates block.
 7. **End each rule that came from somewhere with its status**: `[deduced: src/file.js:12]`,
    `[decided: D-004]` (the decision file exists), `[imposed: <standard or contract>]`.
-   `[recommended]` is allowed only under the recommendations heading.
+   `[recommended]` is allowed only under the recommendations heading. The audit reads
+   the line a `deduced` tag cites: it holds code (not a brace or a blank line) and shares
+   a word with the rule, within two lines. `imposed` names who imposes it ("common
+   sense" and "best practice" name no one). Numbered rules carry tags like bullets.
 8. **Write `AGENTS.md`** from `templates/core/entry-file.md`, with an index table: one row
    per rule file, nothing else.
 9. **After writing each rule file, mark its domain:** `rulesmith domain <name> --status covered`.
