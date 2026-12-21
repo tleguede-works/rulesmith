@@ -1,6 +1,6 @@
 # Signals that make an optional domain apply. A domain marked not-applicable is refused by the audit when one of its signals is
 # present (check domain-signals). `dependencies` are whole-word names looked up in every manifest of the project; `extensions` are
-# file extensions present in the project. `performance` has no reliable signal: it can always be set not-applicable with a reason.
+# file extensions present in the project. `performance` follows the user-facing and server frameworks: a library or a script can set it not-applicable with a reason.
 ui-components:
   dependencies: [react, react-dom, vue, svelte, "@angular/core", next, nuxt, solid-js, preact, flutter, react-native, expo, "@mui/material", tailwindcss]
   extensions: [tsx, jsx, vue, svelte]
@@ -20,7 +20,7 @@ i18n:
   dependencies: [i18next, react-i18next, react-intl, vue-i18n, "@angular/localize", flutter_localizations, next-intl, gettext]
   extensions: []
 data-and-state:
-  dependencies: ["@reduxjs/toolkit", redux, zustand, mobx, pinia, vuex, prisma, typeorm, sequelize, mongoose, knex, drizzle-orm, sqlalchemy, gorm, diesel, riverpod, flutter_bloc]
+  dependencies: [pg, mysql, mysql2, psycopg, psycopg2, asyncpg, mongodb, better-sqlite3, sqlite3, ioredis, "@reduxjs/toolkit", redux, zustand, mobx, pinia, vuex, prisma, typeorm, sequelize, mongoose, knex, drizzle-orm, sqlalchemy, gorm, diesel, riverpod, flutter_bloc]
   extensions: []
 # A server framework means the project answers HTTP requests, so its errors have a wire format and codes (RFC 9457).
 error-codes:
@@ -36,7 +36,7 @@ observability:
   extensions: []
 # A migration tool or an ORM that owns a schema.
 database-migrations:
-  dependencies: [prisma, typeorm, sequelize, knex, drizzle-kit, drizzle-orm, alembic, flyway-core, liquibase-core, golang-migrate/migrate, diesel, sqlx, activerecord, "@mikro-orm/core"]
+  dependencies: [pg, mysql2, psycopg, psycopg2, asyncpg, mongodb, prisma, typeorm, sequelize, knex, drizzle-kit, drizzle-orm, alembic, flyway-core, liquibase-core, golang-migrate/migrate, diesel, sqlx, activerecord, "@mikro-orm/core"]
   extensions: [sql]
 # Work outside the request: a broker, a job queue or a scheduler.
 messaging-and-jobs:
@@ -61,3 +61,7 @@ documentation:
 external-system-contracts:
   dependencies: [axios, node-fetch, got, requests, httpx, reqwest, okhttp, retrofit, "@aws-sdk/client-s3", stripe, dio]
   extensions: []
+# A user interface or a server answers someone who waits: a page weight, a latency, a query cost.
+performance:
+  dependencies: [react, react-dom, vue, svelte, "@angular/core", next, nuxt, solid-js, preact, flutter, react-native, expo, express, fastify, koa, "@nestjs/core", hono, flask, django, fastapi, spring-boot-starter-web, spring-boot-starter-webflux]
+  extensions: [tsx, jsx, vue, svelte]

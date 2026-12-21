@@ -12,6 +12,8 @@ export function shimBody(name, profile) {
     const onMissing = profile === 'owned'
         ? `echo "rulesmith: the CLI was not found. Install @tleguede-works/rulesmith or run rulesmith init. Commit blocked." >&2\nexit 3`
         : `echo "rulesmith: warning: the CLI was not found; this check is skipped (guest profile)." >&2\nexit 0`;
+    if (name === 'pre-push')
+        return prePushBody(onMissing, profile);
     return [
         '#!/bin/sh',
         `# Rulesmith ${name} hook (${profile} profile). Regenerate with rulesmith hook install; do not edit.`,
@@ -28,6 +30,37 @@ export function shimBody(name, profile) {
         `  exec rulesmith ${invocation(name)}`,
         'fi',
         onMissing,
+        '',
+    ].join('\n');
+}
+/** pre-push: verify what is about to leave the machine, so a commit made with --no-verify is refused before CI sees it. */
+function prePushBody(onMissing, profile) {
+    return [
+        '#!/bin/sh',
+        `# Rulesmith pre-push hook (${profile} profile). Regenerate with rulesmith hook install; do not edit.`,
+        '# Limit: git push --no-verify skips this hook. The CI check (rulesmith verify) still runs on the pushed commits.',
+        'ROOT="$(git rev-parse --show-toplevel)"',
+        'CLI_FILE="$ROOT/.rulesmith/local/cli"',
+        'run() {',
+        '  if [ -f "$CLI_FILE" ]; then',
+        '    CLI="$(cat "$CLI_FILE")"',
+        '    if [ -f "$CLI" ]; then node "$CLI" "$@"; return $?; fi',
+        '  fi',
+        '  if command -v rulesmith >/dev/null 2>&1; then rulesmith "$@"; return $?; fi',
+        `  ${onMissing.split('\n').join('\n  ')}`,
+        '}',
+        'ZERO=0000000000000000000000000000000000000000',
+        'RC=0',
+        'while read -r lref lsha rref rsha; do',
+        '  [ "$lsha" = "$ZERO" ] && continue',
+        '  if [ "$rsha" = "$ZERO" ]; then',
+        '    base="$(git merge-base "$lsha" origin/HEAD 2>/dev/null || git merge-base "$lsha" origin/main 2>/dev/null || true)"',
+        '  else',
+        '    base="$rsha"',
+        '  fi',
+        '  if [ -n "$base" ]; then run verify --base "$base" || RC=1; else run verify || RC=1; fi',
+        'done',
+        'exit $RC',
         '',
     ].join('\n');
 }

@@ -150,6 +150,7 @@ export async function runRules(ctx: Ctx, sub: string, pos: string[], a: RulesArg
     if (!d || !all.includes(d)) throw new RulesmithError('E-USAGE-DOMAIN', d ? `unknown domain "${d}"` : 'a domain name is required', `use one of: ${all.join(', ')}`, EXIT.USAGE);
     if (!a.status || !statuses.includes(a.status)) throw new RulesmithError('E-USAGE-STATUS', `status must be one of: ${statuses.join(', ')}`, `rulesmith domain ${d} --status covered`, EXIT.USAGE);
     if (a.status === 'not-applicable' && core.includes(d)) throw new RulesmithError('E-DOMAIN-CORE', `${d} is a core domain: it applies to every project`, 'cover it', EXIT.USAGE);
+    if (a.status !== 'covered' && a.reason?.trim() && a.reason.trim().split(/\s+/).length < 3) throw new RulesmithError('E-USAGE-REASON', `--reason "${a.reason.trim()}" is too short: name the signal or the missing information in at least 3 words`, `rulesmith domain ${d} --status ${a.status} --reason "<why, in a sentence>"`, EXIT.USAGE);
     if (a.status !== 'covered' && !a.reason?.trim()) throw new RulesmithError('E-USAGE-REASON', `${a.status} needs --reason (the signal or the missing information)`, `rulesmith domain ${d} --status ${a.status} --reason "<why>"`, EXIT.USAGE);
     if (a.status === 'covered') {
       // `covered` records a fact, never an intention: the rule file is written first.

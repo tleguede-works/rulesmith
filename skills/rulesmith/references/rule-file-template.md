@@ -136,13 +136,14 @@ carry any number of gates.
 gates:
   - id: no-any
     rule: coding-standards.md §Types
-    on: "src/**/*.{ts,tsx}"
-    forbid: ': any'
+    on: "src/**/*.{ts,tsx,mts,cts}"
+    forbid: '(:|\bas|<)\s*any\b'
   - id: file-size
     rule: coding-standards.md §Size
     on: "src/**/*.ts"
     max-lines: 200
     severity: warn
+    reason: existing files over the limit are split over time
 ```
 ````
 
@@ -155,10 +156,13 @@ gates:
 | `no-files` | the staged file list | no path matches `on` |
 
 - `severity: blocking` (the default) fails the commit; `severity: warn` prints and
-  passes, unless `rulesmith check --strict` runs.
+  passes, unless `rulesmith check --strict` runs. A `warn` gate carries a `reason:` of at
+  least 3 words, and a rule set with no gate at all fails the audit.
 - `rule:` must name a section that exists in the rule set. The audit (`gates-resolve`)
   refuses a gate that points at nothing, a duplicate id, an invalid glob, or a regex that
   does not compile.
+- A gate reads the added lines one at a time (an import split over two lines is read as one). Write the glob for every
+  extension of the language (`{ts,tsx,mts,cts}`) and the regex for every form of the thing (`: any`, `as any`, `<any>`).
 - A gate is not a substitute for the sentence that states the rule: the sentence is what
   a human reads, the gate is what the commit runs.
 - Do not invent a gate for a rule that needs judgement. Those stay prose, and the

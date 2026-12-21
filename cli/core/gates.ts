@@ -15,6 +15,7 @@ export interface Gate {
   /** Glob of the files the gate governs. */
   on: string;
   severity: GateSeverity;
+  reason?: string;
   kind: GateKind;
   /** The regex text, the module name, or the line ceiling. */
   arg: string | number;
@@ -95,7 +96,8 @@ export function parseGates(files: Map<string, string>): ParsedGates {
             exclude.push({ path, ...(reason ? { reason } : {}) });
           }
         }
-        gates.push({ id, rule, on, severity, kind, arg: kind === 'max-lines' ? Number(arg) : String(arg), file, line: block.line, exclude });
+        const reason = typeof raw.reason === 'string' ? raw.reason.trim() : undefined;
+        gates.push({ id, rule, on, severity, ...(reason ? { reason } : {}), kind, arg: kind === 'max-lines' ? Number(arg) : String(arg), file, line: block.line, exclude });
       });
     }
   }

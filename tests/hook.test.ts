@@ -265,3 +265,19 @@ test('a reviewer output with two JSON verdicts is refused, and a crash names its
   assert.equal(reviewJsonIn('```json\n{"reviewer":"ci","findings":[]}\n```').input?.reviewer, 'ci');
   assert.equal(stderrCause('file:///x.mjs:1\nthrow new Error("ANTHROPIC_API_KEY is not set")\n^\n\nError: ANTHROPIC_API_KEY is not set\n    at file:///x.mjs:1:7\n\nNode.js v22.21.1\n'), ': Error: ANTHROPIC_API_KEY is not set');
 });
+
+import { shimBody } from '../cli/core/hooks.ts';
+import { exceptionsHash } from '../cli/core/config.ts';
+test('a pre-push shim verifies the pushed range and passes the CLI exit code through', () => {
+  const body = shimBody('pre-push', 'owned');
+  assert.match(body, /verify --base "\$base"/);
+  assert.match(body, /exit \$RC/);
+  assert.match(body, /Commit blocked/);
+  assert.match(shimBody('pre-push', 'guest'), /skipped \(guest profile\)/);
+});
+
+test('switching the profile changes the approval hash, and the owned default leaves it unchanged', () => {
+  const base = { profile: 'owned' } as never;
+  assert.notEqual(exceptionsHash(base), exceptionsHash({ profile: 'guest' } as never));
+  assert.equal(exceptionsHash(base), exceptionsHash({} as never));
+});

@@ -62,6 +62,8 @@ const mutations: [string, string, (d: string) => void][] = [
   ['budget', 'one rule file over its ceiling', (d) => edit(d, '.rulesmith/rules/security.md', (s) => s + 'A fact.\n'.repeat(501))],
   ['gates-resolve', 'a gate points at a section that does not exist', (d) => moreGates(d, gateYaml(['  - id: g1', '    rule: quality-gates.md §Ghost', '    on: "src/**/*.ts"', '    forbid: x']))],
   ['gates-resolve', 'a glob that misses every file of its extension', (d) => moreGates(d, gateYaml(['  - id: g5', '    rule: quality-gates.md §Limits', '    on: "scr/**/*.ts"', '    forbid: x']))],
+  ['gates-resolve', 'a gate section cited by one letter', (d) => moreGates(d, gateYaml(['  - id: g6', '    rule: quality-gates.md §L', '    on: "src/**/*.ts"', '    forbid: x']))],
+  ['gates-resolve', 'a warn gate with no reason', (d) => moreGates(d, gateYaml(['  - id: g7', '    rule: quality-gates.md §Limits', '    on: "src/**/*.ts"', '    forbid: x', '    severity: warn']))],
   ['gates-resolve', 'two gates share an id', (d) => moreGates(d, gateYaml(['  - id: no-any', '    rule: quality-gates.md §Limits', '    on: "src/**/*.ts"', '    forbid: x']))],
   ['gates-resolve', 'a forbid regex does not compile', (d) => moreGates(d, gateYaml(['  - id: g2', '    rule: quality-gates.md §Limits', '    on: "src/**/*.ts"', "    forbid: '['"]))],
   ['gates-resolve', 'a gate names two kinds', (d) => moreGates(d, gateYaml(['  - id: g3', '    rule: quality-gates.md §Limits', '    on: "src/**/*.ts"', '    forbid: x', '    max-lines: 10']))],
@@ -485,5 +487,32 @@ for (const [overlay, file, text] of [['python', 'pyproject.toml', '[project]\nna
     assert.ok(o.some((x: string) => new RegExp(`overlay ${overlay} applies \\(file `).test(x)), o.join('\n'));
     reportLine(d, `- no overlay: ${overlay} — this module is a script folder with no ${overlay} code`);
     assert.deepEqual(await overlayOffenders(d), []);
+  });
+}
+
+test('a one-word reason does not settle an optional domain', async () => {
+  const d = await witness();
+  const r = await cli(['domain', 'forms', '--status', 'not-applicable', '--reason', 'x'], d);
+  assert.equal(r.code, 2, r.out + r.err);
+  assert.match(r.err, /at least 3 words/);
+});
+
+test('a rule set with no gate at all fails gates-resolve', async () => {
+  const d = await witness();
+  edit(d, '.rulesmith/rules/quality-gates.md', (s) => s.replace(/```yaml\s*\ngates:[\s\S]*?```/, ''));
+  const a = await cli(['audit', '--json'], d);
+  const c = a.json.data.checks.find((x: { id: string }) => x.id === 'gates-resolve');
+  assert.equal(c.status, 'fail', JSON.stringify(c));
+  assert.match(c.offenders.join('\n'), /no gate is declared/);
+});
+
+for (const dep of ['pg', 'mysql2', 'mongodb']) {
+  test(`a database driver (${dep}) makes data-and-state apply`, async () => {
+    const d = await witness();
+    put(d, 'package.json', JSON.stringify({ name: 'p', scripts: { test: 'echo' }, dependencies: { [dep]: '^1.0.0' } }));
+    await cli(['domain', 'data-and-state', '--status', 'not-applicable', '--reason', 'no state in this project'], d);
+    const a = await cli(['audit', '--json'], d);
+    const c = a.json.data.checks.find((x: { id: string }) => x.id === 'domain-signals');
+    assert.equal(c.status, 'fail', JSON.stringify(c));
   });
 }

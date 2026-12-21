@@ -25,13 +25,13 @@ L'audit initial concluait qu'un agent pressé pouvait produire un jeu de règles
 | Périmètre | Constats | Corrigés | Partiels | Limite documentée | Ouverts |
 |---|---|---|---|---|---|
 | Cas OpenCode (cause racine) | 3 | 3 | 0 | 0 | 0 |
-| Génération des règles (G1 à G13) | 13 | 6 | 5 | 2 | 0 |
-| Gate de commit et CI (C1 à C15) | 15 | 7 | 3 | 1 | 4 |
+| Génération des règles (G1 à G13) | 13 | 8 | 3 | 2 | 0 |
+| Gate de commit et CI (C1 à C15) | 15 | 8 | 4 | 1 | 2 |
 | Procédure du skill | 5 | 4 | 1 | 0 | 0 |
 | Nouveaux constats (N1 à N7) | 7 | 3 | 0 | 3 | 1 |
 | SKILL.md contre le skill d'origine | 10 | 10 | 0 | 0 | 0 |
 
-## Historique des corrections (30 commits, 178 tests)
+## Historique des corrections (31 commits)
 
 | Commit | Ce qu'il corrige |
 |---|---|
@@ -62,6 +62,7 @@ L'audit initial concluait qu'un agent pressé pouvait produire un jeu de règles
 | feat(status): the guest profile | G12 : `status` et `init` disent que les règles restent locales. |
 | docs: refresh the audit at 09fdbec | Statuts, historique et comptes remis à jour. |
 | feat(rules): documentation domain, Python, Go and Rust overlays | Le dernier domaine senior de l'audit initial et les trois overlays manquants ; signaux de détection et overlay exigé. |
+| fix(gates): the remaining partial findings | G7, G10, C7, C13, C15 : sections et gates plus stricts, raison de domaine, signaux de base de données, profil dans le hash, hook pre-push. |
 
 ## Cas OpenCode : des domaines « covered » sans aucun fichier de règles
 
@@ -83,10 +84,10 @@ Bug connexe corrigé le 2026-12-18 : en init OpenCode seul, `doctor` ne se plaig
 | G4 | PARTIEL | `answer --by Owner` sans humain | Chaque réponse est marquée « relayed by an agent », listée à `approve`, et `via` figure dans `D-NNN.md`. `answers: human` (config) exige un terminal mais reste opt-in. L'agent peut encore se répondre à lui-même. |
 | G5 | CORRIGÉ | Les overlays techno ne sont jamais exigés | Corrigé le 2026-12-21. `src/facts/overlay-signals.yaml` lie chaque overlay à ses signaux (dépendance, fichier). Quand le projet porte le signal, `template-coverage` exige dans le rapport `overlay: <nom> — <où>` plus un titre de l'overlay dans un fichier de règles, ou `no overlay: <nom> — <raison>`. Un runtime React dans un projet Angular n'exige pas l'overlay React. Reste : le contenu adapté de l'overlay n'est pas jugé. Python, Go et Rust ont maintenant leur overlay (voir « Overlays techno »). |
 | G6 | PARTIEL | Étiquettes de source contrôlées en forme seulement | Corrigé le 2026-12-21 : `rule-statuses` refuse une ligne citée vide ou réduite à une accolade, une ligne qui ne partage aucun mot avec la règle à ±2 lignes, un `[imposed: common sense]` et lit les règles numérotées. Reste : une règle peut citer une ligne voisine qui partage un mot sans la justifier ; seul le relecteur le voit. |
-| G7 | PARTIEL | Gates : glob vide, `severity: warn`, `§Q` | Fermé : une section inexistante est refusée. Ouvert : correspondance de section par préfixe (`§R` → « Rules »), glob sans fichier accepté si le projet n'a aucun fichier de cette extension, `warn` accepté, zéro gate accepté. |
+| G7 | CORRIGÉ | Gates : glob vide, `severity: warn`, `§Q` | Fermé : une section inexistante est refusée. Corrigé le 2026-12-21 : un préfixe de section doit être un mot entier ou une racine d’au moins 6 lettres, zéro gate fait échouer `gates-resolve`, un gate `warn` exige `reason:` (3 mots), un glob dont l'extension n'existe pas dans un projet d'au moins 20 fichiers échoue. Reste : un glob vers une extension absente est accepté dans un petit projet qui n'a pas encore ses fichiers. |
 | G8 | CORRIGÉ | `{{…}}` entre backticks | `FAIL placeholders … security.md:7 {{npm run lint}}` |
 | G9 | CORRIGÉ | Plafond 150 lignes sous la taille des templates | `file-max-lines: 500` ; le plus grand template fait 359 lignes ; `tests/templates.test.ts` passe. |
-| G10 | PARTIEL | Une raison d'un caractère échappe un domaine optionnel | `--reason x` accepté ; `pg` n'est pas un signal (data-and-state et database-migrations passent) ; `performance` sans signal. Réact, express, `bullmq`, `.tf`, `next-auth`, `@anthropic-ai/sdk` sont détectés. |
+| G10 | CORRIGÉ | Une raison d'un caractère échappe un domaine optionnel | Corrigé le 2026-12-21 : `--reason` demande 3 mots, `pg`, `mysql2`, `mongodb` et les autres pilotes de base déclenchent data-and-state et database-migrations, `performance` suit les frameworks UI et serveur. Reste : un signal absent de la liste passe. Réact, express, `bullmq`, `.tf`, `next-auth`, `@anthropic-ai/sdk` sont détectés. |
 | G11 | CORRIGÉ | `baseline` écrase sans humain | « a baseline is already recorded », exit 4 ; `--update` sans TTY : exit 4. |
 | G12 | CORRIGÉ | Profil guest : `.rulesmith/` exclu de Git, règles jamais vérifiées en CI, `status` affiche « approved » | Corrigé le 2026-12-21 : `status` porte une section Guest et `ci_verifies_rules: false` (JSON), `init` dit que les règles restent sur la machine, le README le dit. Le profil reste un choix : il ne génère ni workflow ni fichier partagé. |
 | G13 | PARTIEL | `waive` promet « commits may proceed » mais `check` bloque quand même | Corrigé le 2026-12-21 : un projet waived saute l'audit et les gates dans `check` et `verify`, `waive` dit ce qu'il fait (« chaque commit exige encore une revue propre »), `status` répond `waived` (exit 0, waiver dans le JSON), `doctor` avertit au lieu d'échouer, `approve` met fin au waiver, un fichier mal formé n'est pas lu comme un waiver. Reste : un waiver bien formé écrit à la main est accepté (C4, `verify --signers`). |
@@ -113,15 +114,15 @@ La CI (`rulesmith verify`) est la seule barrière qui ne dépend pas de la machi
 | C4 | OUVERT | `rules-waiver.json` écrit à la main fait accepter toute modification | Le guard Claude Code bloque l'écriture ; rien ne l'empêche hors du guard. README « Limits ». |
 | C5 | LIMITE DOCUMENTÉE | Trailer `Rulesmith-Reviewed` forgeable (nom + 12 caractères de `git write-tree`) | Sur du contenu qui viole une gate, `verify` échoue quand même ; le README ne prétend plus que la CI attrape un trailer forgé. |
 | C6 | CORRIGÉ | `verify` ignore les merges | un merge qui apporte du contenu échoue sans trailer |
-| C7 | PARTIEL | `profile` hors du hash ; une exception + un lock recalculé passent | L'empreinte des exceptions est dans `rules.lock` ; `owned` → `guest` garde l'état « approved ». |
+| C7 | CORRIGÉ | `profile` hors du hash ; une exception + un lock recalculé passent | Corrigé le 2026-12-21 : l'empreinte des exceptions et le profil sont dans `rules.lock` ; `owned` → `guest` demande une nouvelle approbation. Une exception avec un lock recalculé à la main reste le cas C4. |
 | C8 | CORRIGÉ | Le guard Claude Code ne surveille que Bash | matcher `Bash\|PowerShell\|Write\|Edit\|MultiEdit\|NotebookEdit` ; `rules.lock`, waiver, config, `.git/hooks`, `settings.json` bloqués. Reste : `.github/workflows` non protégé, et `.RULESMITH/…` (casse) passe (N3). |
 | C9 | CORRIGÉ | Windows, CLI hors PATH : le wrapper sort en 1 et tout passe | le wrapper refuse (exit 0 + deny) ; le plugin OpenCode refuse un commit sur toute erreur de CLI. |
 | C10 | PARTIEL | Le parseur du guard laisse passer `{ git commit --no-verify; }`, `GIT.EXE`, `$K`, `--config-env`, `export GIT_CONFIG_*`, alias, `node -e`, `python -c`, `npm run`, `find -exec`, `rm .git//hooks/…` | Corrigé le 2026-12-21 : accolades et `if`, casse de la commande, `$VAR` portant un sous-commande, `--config-env`, `GIT_CONFIG_*`, alias `-c`, `find -exec`, `cmd /c`, `node -e` et `python -c` qui nomment un gate sauté ou un chemin protégé, doubles `/` et `/./`. Reste : un fichier de script, `npm run`, une variable qui contient toute la commande, un langage inconnu. README : le guard est une aide, la CI est la barrière. |
 | C11 | CORRIGÉ | PowerShell analysé comme du shell POSIX | Corrigé le 2026-12-21 : lecture PowerShell dédiée (backslash littéral, backtick d'échappement), cmdlets et alias d'écriture et de suppression, `iex`, `Start-Process`, `-Command`, `-EncodedCommand` décodé, appels .NET d'écriture. Test : 13 formes bloquées, 4 formes saines autorisées. |
 | C12 | PARTIEL | `hook uninstall` sans humain ; un faux CLI pointé par `.rulesmith/local/cli` | `uninstall` exige un humain (corrigé). Un faux CLI fait passer le commit local et `doctor` répond PASS ; la CI rattrape (pas de trailer, gates rejouées). |
-| C13 | OUVERT | Gates lexicales, ligne par ligne | `.mts`, `as any`, `Array<any>`, import sur deux lignes passent ; `glob.ts` inchangé. |
+| C13 | PARTIEL | Gates lexicales, ligne par ligne | Corrigé en partie le 2026-12-21 : un import coupé sur deux lignes est lu comme un seul, l'exemple de gate du skill lit `: any`, `as any`, `<any>` sur `{ts,tsx,mts,cts}`. Reste : les gates lisent les lignes ajoutées une par une, sans syntaxe ; une expression régulière mal écrite par le projet laisse passer. |
 | C14 | CORRIGÉ | Aucun workflow CI généré ni vérifié par `doctor` ; `.github/workflows` non protégé | Corrigé le 2026-12-21. `sync` et `init` écrivent `.github/workflows/rulesmith.yml` (clone complet, CLI épinglée, `verify --base origin/${{ github.base_ref }}`) sur un projet GitHub où rien ne lance `rulesmith verify`, sans jamais remplacer un fichier. `doctor` : PASS si un workflow ou une pipeline (GitLab, Azure, CircleCI, Jenkins, Bitbucket, Drone) le lance, WARN sur un checkout superficiel ou si rien ne le lance ; le profil guest est exempté. Le guard protège le workflow généré. Reste : un workflow de l'équipe qui n'est pas celui-ci reste modifiable par l'agent (revue de code humaine). |
-| C15 | OUVERT | Pas de hook pre-push ni pre-merge-commit ; le relecteur « read-only » a `Bash` | `agents/rules-reviewer.md` : `tools: Read, Grep, Glob, Bash`. |
+| C15 | PARTIEL | Pas de hook pre-push ni pre-merge-commit ; le relecteur « read-only » a `Bash` | Corrigé en partie le 2026-12-21 : un hook `pre-push` lance `verify` sur l'intervalle poussé (installé par `init` et `hook install`, vérifié par `doctor`). Reste : le relecteur garde `Bash`, dont il a besoin pour `rulesmith review`, et `git push --no-verify` saute le hook. |
 
 Ce qui tient : `commit -a` et `commit <pathspec>` passent par la gate ; une section citée qui n'existe pas est refusée ; en profil `owned`, un CLI absent bloque (exit 3) ; une règle modifiée sans nouveau lock bloque (exit 4) ; les formes simples (`-n`, `--no-verify`, `-c core.hooksPath`, `sed -i`, `rm -rf .rulesmith`) sont bloquées ; un octet BOM sur l'entrée du guard n'ouvre plus rien (corrigé le 2026-12-21).
 
@@ -187,7 +188,7 @@ Ajouts depuis : le skill lit les GENERATOR NOTES avant de remplir (une ligne `no
 
 Les priorités de l'audit initial sont toutes traitées. Reste à faire : des overlays pour .NET, Kotlin, Vue, Svelte et Express si un projet en a besoin (la ligne générique TypeScript absorbe les trois derniers), et les points ouverts ci-dessous.
 
-Ouverts, laissés tels quels : C3 et C4 (revue et waiver falsifiables sans `--signers`, dit dans le README), C13 (gates lexicales), C15 (pas de hook pre-push, relecteur avec `Bash`) et N4 (`.rulesmith/rules/` ancré par le seul `rules.lock`). Partiels, avec leur reste dans le tableau : G4, G6, G7, G10, G13, C7, C10, C12.
+Ouverts, laissés tels quels : C3 et C4 (revue et waiver falsifiables sans `--signers`, dit dans le README) et N4 (`.rulesmith/rules/` ancré par le seul `rules.lock`) ; ils demandent une signature, pas du code de plus. Partiels, avec leur reste dans le tableau : G4, G6, G13, C10, C12, C13, C15.
 
 ## Sources et méthode
 

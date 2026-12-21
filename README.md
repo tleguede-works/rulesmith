@@ -58,6 +58,7 @@ Rulesmith ships three things:
 |---|---|---|
 | 1. `.git/hooks/pre-commit` | on every commit, < 1 s, no model | `rulesmith check --staged`: the audit is green, the rule set is unchanged since approval, the `gates:` match the added lines, a clean review record exists for this exact tree |
 | 2. `agents/rules-reviewer.md` | read-only subagent | reads every changed file, cites `file.md §Section`, submits a verdict the CLI validates |
+| 2b. `.git/hooks/pre-push` | on every push | `rulesmith verify` over the pushed range: a commit made with `--no-verify` is refused before it leaves the machine (`git push --no-verify` skips this layer too) |
 | 3. CI | `rulesmith verify --base main` | re-runs the audit and the gates over the range, and refuses a commit whose hooks did not run |
 
 `rulesmith sync` (and `init`) write `.github/workflows/rulesmith.yml` on a GitHub project where nothing runs `rulesmith verify` yet:

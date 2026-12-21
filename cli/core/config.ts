@@ -79,7 +79,9 @@ const stable = (list: { path: string; gate?: string; reason?: string }[]): typeo
 export function exceptionsHash(c: Config): string {
   const omissions = omissionExceptions(c).sort((a, b) => a.file.localeCompare(b.file));
   // Absent when empty, so a lock approved before this key existed stays valid.
-  return sha256(JSON.stringify({ review: stable(reviewExceptions(c)), gates: stable(gateExceptions(c)), ...(omissions.length ? { omissions } : {}) }));
+  // The profile joins the hash only when it is not the owned default, so a lock approved before this key existed stays valid
+  // and a switch between owned and guest changes the standing.
+  return sha256(JSON.stringify({ review: stable(reviewExceptions(c)), gates: stable(gateExceptions(c)), ...(omissions.length ? { omissions } : {}), ...(c.profile && c.profile !== 'owned' ? { profile: c.profile } : {}) }));
 }
 
 /** True when a changed path is exempt from the reviewer's per-file read. */

@@ -108,7 +108,8 @@ export function sectionExists(r: RuleSet, ref: string): { ok: boolean; why?: str
   const hs = headings(r).get(base);
   if (!hs) return { ok: false, why: `${m[1]} is not part of the rule set` };
   const want = normSection(m[2]);
-  if (want && !hs.some((h) => h === want || h.startsWith(want) || want.startsWith(`${h} `))) return { ok: false, why: `${base} has no section "${m[2].trim()}"` };
+  // A prefix names a section when it is a whole leading word, or a stem of 6 letters or more (`§Primitive`): `§R` is not `§Rules`.
+  if (want && !hs.some((h) => h === want || (want.length >= 2 && h.startsWith(`${want} `)) || (want.length >= 6 && h.startsWith(want)) || want.startsWith(`${h} `))) return { ok: false, why: `${base} has no section "${m[2].trim()}"` };
   return { ok: true };
 }
 
@@ -570,7 +571,9 @@ function ruleStatuses(r: RuleSet): AuditCheck {
 /** A gate whose `rule:` names a section that does not exist is a gate nobody can trace back to a rule. */
 function gatesResolve(r: RuleSet): AuditCheck {
   const offenders = [...r.gateProblems];
+  if (r.gates.length === 0 && r.ruleFiles.size > 0) offenders.push('no gate is declared: no rule is enforced mechanically, so every rule depends on review alone; declare at least one gate in quality-gates.md');
   for (const g of r.gates) {
+    if (g.severity === 'warn' && (g.reason ?? '').trim().split(/\s+/).filter(Boolean).length < 3) offenders.push(`${g.file}:${g.line} gate "${g.id}" is severity: warn, which never blocks a commit: add "reason:" saying, in at least 3 words, why it only warns`);
     const res = sectionExists(r, g.rule);
     if (!res.ok) offenders.push(`${g.file}:${g.line} gate "${g.id}": ${res.why}`);
     // A glob that matches nothing while the project has files of its extension is a wrong path (`scr/**/*.ts`):
@@ -580,6 +583,7 @@ function gatesResolve(r: RuleSet): AuditCheck {
     if ([...r.files].some((f) => on.test(f))) continue;
     const exts = (g.on.match(/\.\{([\w,]+)\}$/)?.[1] ?? g.on.match(/\.(\w+)$/)?.[1] ?? '').split(',').filter(Boolean);
     const present = [...r.files].filter((f) => exts.some((e) => f.endsWith(`.${e}`)));
+    if (!present.length && exts.length && r.files.size >= 20) offenders.push(`${g.file}:${g.line} gate "${g.id}": on "${g.on}" matches no file, and the project has no *.${exts.join('/')} file at all: the gate governs nothing`);
     if (present.length) offenders.push(`${g.file}:${g.line} gate "${g.id}": on "${g.on}" matches no file, while the project has ${present.length} *.${exts.join('/')} file(s) (e.g. ${present[0]}): the path is wrong`);
   }
   return { id: 'gates-resolve', status: offenders.length ? 'fail' : 'pass', detail: offenders.length ? 'a gate points at nothing' : `${r.gates.length} gate(s) resolve to a rule section`, offenders };

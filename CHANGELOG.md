@@ -2,6 +2,12 @@
 
 ## 0.2.1
 
+- A `pre-push` hook runs `rulesmith verify` over the pushed range, installed by `init` and `hook install` and checked by `doctor`.
+- Gates: a section cited by a prefix must be a whole leading word or a stem of 6 letters or more (`§R` no longer reaches `§Rules`); a rule set with no gate fails
+  the audit; a `severity: warn` gate needs a `reason:` of 3 words; a gate on an extension the project does not have fails once the project has 20 files;
+  an import split over two lines is read as one. The template example gate now reads `: any`, `as any` and `<any>`, on `.mts` and `.cts` too.
+- `domain --reason` takes 3 words at least. `pg`, `mysql2`, `mongodb` and the other database drivers make `data-and-state` and `database-migrations` apply; `performance` follows the UI and server frameworks.
+- The profile (`owned` or `guest`) is part of the approval hash: switching it asks for a new approval.
 - A `documentation` domain (Diátaxis's four types, MADR decision records through `architecture.md`, generated reference,
   executable examples, a strict build and a link check) and three technology overlays: `python` (pyproject, uv lock, typing,
   async, security, ruff), `go` (modules, errors, concurrency, `slog`, `govulncheck`, golangci-lint v2) and `rust` (edition 2024,

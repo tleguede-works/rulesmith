@@ -118,5 +118,6 @@ async function confirmConfig(ctx: Ctx, root: string): Promise<Result> {
   writeConfig(root, c);
   writeShim(path.join(root, '.git', 'hooks'), 'pre-commit', c.profile);
   writeShim(path.join(root, '.git', 'hooks'), 'commit-msg', c.profile);
-  return { title: 'rulesmith init --confirm', result: 'Commands confirmed; the pre-commit and commit-msg hooks are installed.', next: 'run the rulesmith skill to produce the rule set', data: { confirmed: true }, exit: EXIT.OK };
+  writeShim(path.join(root, '.git', 'hooks'), 'pre-push', c.profile);
+  return { title: 'rulesmith init --confirm', result: 'Commands confirmed; the pre-commit, commit-msg and pre-push hooks are installed.', next: 'run the rulesmith skill to produce the rule set', data: { confirmed: true }, exit: EXIT.OK };
 }

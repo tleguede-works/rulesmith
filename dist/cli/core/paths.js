@@ -11,5 +11,5 @@ export const cliPathFile = (root) => path.join(localDir(root), 'cli');
 /** Project-relative, POSIX. */
 export const RULES_DIR = '.rulesmith/rules';
 export const ENTRY_FILE = 'AGENTS.md';
-export const HOOKS = ['pre-commit', 'commit-msg'];
+export const HOOKS = ['pre-commit', 'commit-msg', 'pre-push'];
 export const toPosix = (p) => p.split(path.sep).join('/');

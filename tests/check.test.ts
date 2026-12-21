@@ -75,7 +75,7 @@ test('a rule file changed after approval blocks the gate with exit 4', async () 
 
 test('a warn gate prints and passes; --strict fails it', async () => {
   const d = await gated();
-  edit(d, '.rulesmith/rules/quality-gates.md', (s) => s.replace('    forbid: \': any\'', '    forbid: \': any\'\n    severity: warn'));
+  edit(d, '.rulesmith/rules/quality-gates.md', (s) => s.replace('    forbid: \': any\'', '    forbid: \': any\'\n    severity: warn\n    reason: legacy code migrates over time'));
   // the rule set changed: re-approve so the gate can run
   assert.equal((await cli(APPROVE, d, yes)).code, 0);
   const { execFileSync } = await import('node:child_process');
@@ -131,4 +131,12 @@ test('check --range with no base reads the whole history: the empty tree comes f
   const r = await cli(['check', '--range'], d);
   assert.equal(r.code, 1, r.out + r.err);
   assert.match(r.err, /no-any/);
+});
+
+import { importsModule, runGates } from '../cli/core/check.ts';
+test('an import split over two lines is read as one', () => {
+  const gate = { id: 'g', rule: 'x.md §y', on: 'src/**/*.ts', severity: 'blocking', kind: 'forbid-import', arg: 'lodash', file: 'x.md', line: 1, exclude: [] } as never;
+  const diff = { scope: 'staged', files: [{ path: 'src/a.ts', status: 'A' }], added: new Map([['src/a.ts', [{ line: 1, text: 'import {' }, { line: 2, text: '  a } from' }, { line: 3, text: "  'lodash';" }]]]) } as never;
+  assert.equal(importsModule("  'lodash';", 'lodash'), false);
+  assert.equal(runGates([gate], diff, '.').violations.length, 1);
 });
