@@ -9,6 +9,8 @@ import { loadRuleSet } from '../core/rules-audit.ts';
 import { readText } from '../core/fsx.ts';
 import { filesFor, mergeClaudeSettings, wireClaude, wireOpenCode, opencodeWiringProblems, claudeWiringProblems, claudeSettingsProblems, TOOLS, UNWIRED, type Tool } from '../../src/adapters/index.ts';
 import { projectRoot, recordCliPath } from './common.ts';
+import { installSkill, projectSkillDir } from './setup.ts';
+import { toPosix } from '../core/paths.ts';
 
 /** `rulesmith sync [--check]`: regenerate the tool files; `--check` fails on drift. */
 export function runSync(ctx: Ctx, args: { tool?: string; check?: boolean }): Result {
@@ -43,7 +45,9 @@ export function runSync(ctx: Ctx, args: { tool?: string; check?: boolean }): Res
     fs.writeFileSync(p, w.content, 'utf8');
   }
   recordCliPath(root, ctx.cliPath);
-  const notes: string[] = [`${writes.length} generated file(s) written`, 'CLI path recorded (.rulesmith/local/cli)'];
+  // The skill next to the project, so the agent finds it, and through .rulesmith/local/cli the CLI, without searching.
+  const skills = targets.map((t) => { installSkill(ctx.kitRoot, projectSkillDir(root, t), true); return toPosix(path.relative(root, projectSkillDir(root, t))); });
+  const notes: string[] = [`${writes.length} generated file(s) written`, 'CLI path recorded (.rulesmith/local/cli)', `rulesmith skill copied to ${skills.join(', ')} (ignored by Git)`];
   if (targets.includes('opencode')) notes.push(wireOpenCode(root));
   if (targets.includes('claude-code')) {
     notes.push(wireClaude(root, [...rs.ruleFiles.keys()]));
@@ -51,7 +55,7 @@ export function runSync(ctx: Ctx, args: { tool?: string; check?: boolean }): Res
     notes.push(merged === 'invalid' ? `${UNWIRED} .claude/settings.json is not valid JSON: the guard hook is not installed; fix the file, then rulesmith sync.` : `.claude/settings.json: guard ${merged}`);
   }
   return {
-    title: 'rulesmith sync', steps: [...writes.map((w) => `${w.path}`), ...notes.filter((n) => n.startsWith(UNWIRED)).map((n) => `WARN  ${n.slice(UNWIRED.length).trim()}`)], result: notes.join(' '),
-    next: 'rulesmith audit', data: { tool, files: writes.map((w) => w.path), unwired: notes.filter((n) => n.startsWith(UNWIRED)).map((n) => n.slice(UNWIRED.length).trim()) }, exit: EXIT.OK,
+    title: 'rulesmith sync', steps: [...writes.map((w) => `${w.path}`), ...skills.map((s) => `${s}/ (the skill, ignored by Git)`), ...notes.filter((n) => n.startsWith(UNWIRED)).map((n) => `WARN  ${n.slice(UNWIRED.length).trim()}`)], result: notes.join(' '),
+    next: 'rulesmith audit', data: { tool, files: writes.map((w) => w.path), skills, unwired: notes.filter((n) => n.startsWith(UNWIRED)).map((n) => n.slice(UNWIRED.length).trim()) }, exit: EXIT.OK,
   };
 }

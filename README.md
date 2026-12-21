@@ -130,7 +130,10 @@ rulesmith setup           # done by the global install; run it again after an up
 `rulesmith setup` copies the rulesmith skill to `~/.config/opencode/skills/rulesmith` and
 `~/.claude/skills/rulesmith`, where both tools find it in every project: an agent asked to
 "set up rulesmith" in an empty folder loads it instead of searching the npm install. A global
-install runs it for you (set `RULESMITH_SKIP_SETUP=1` to skip); `rulesmith doctor` warns
+install runs it for you (set `RULESMITH_SKIP_SETUP=1` to skip). Inside a project, `init` and
+`sync` also copy the skill to `.opencode/skills/rulesmith` or `.claude/skills/rulesmith`,
+ignored by Git, and record the CLI's path in `.rulesmith/local/cli`: the agent finds both
+there even when `rulesmith` is not on PATH; `rulesmith doctor` warns
 when the copy is missing or differs from the CLI's.
 
 GitHub Packages requires a token even for a public package. If you would rather not use one,

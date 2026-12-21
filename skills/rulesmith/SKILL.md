@@ -32,8 +32,12 @@ Rule files are written in the project language (`language` in `.rulesmith/config
 
 ## Procedure
 
-If `rulesmith` is not on PATH, stop and ask the owner to install it (`npm i -g @tleguede-works/rulesmith`,
-which also runs `rulesmith setup`); never search the npm install directory for the kit.
+**Finding the CLI.** Use `rulesmith` when it is on PATH. Otherwise read
+`.rulesmith/local/cli` at the project root: it holds the absolute path of the CLI that
+`init` and `sync` ran from, and every command below runs as `node "<that path>" <command>`.
+If neither exists, stop and ask the owner to install it (`npm i -g @tleguede-works/rulesmith`,
+which also runs `rulesmith setup`). Never search the npm install directory for the CLI or
+the kit: this skill's own folder holds the templates and references.
 Run `rulesmith status --json` first and follow `next`. An owner step (`init --confirm`,
 a question, the approval) runs in parallel with the drafting: never stop the procedure to
 wait for it. The rule set is not done until every file under `.rulesmith/rules/` exists.

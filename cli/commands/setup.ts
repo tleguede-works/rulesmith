@@ -15,6 +15,31 @@ export function skillHome(env: NodeJS.ProcessEnv, tool: 'opencode' | 'claude-cod
   return path.join(config, 'opencode', 'skills', SKILL);
 }
 
+/** Where each tool discovers a skill for one project. */
+export function projectSkillDir(root: string, tool: 'opencode' | 'claude-code'): string {
+  return path.join(root, tool === 'claude-code' ? '.claude' : '.opencode', 'skills', SKILL);
+}
+
+/**
+ * The project's copy ignores itself: it follows the CLI installed on each machine, so committing it would make two
+ * versions of the CLI fight over 50 files. Each developer gets it from rulesmith init or sync.
+ */
+const SELF_IGNORE = '.gitignore';
+const SELF_IGNORE_TEXT = '# Written by rulesmith sync from the CLI installed on this machine.\n*\n';
+
+/** Replace dir with the kit's skill. `selfIgnore` adds a .gitignore that keeps the copy out of Git. */
+export function installSkill(kitRoot: string, dir: string, selfIgnore = false): number {
+  const files = kitSkill(kitRoot);
+  fs.rmSync(dir, { recursive: true, force: true });
+  for (const [rel, bytes] of files) {
+    const p = path.join(dir, rel);
+    fs.mkdirSync(path.dirname(p), { recursive: true });
+    fs.writeFileSync(p, bytes);
+  }
+  if (selfIgnore) fs.writeFileSync(path.join(dir, SELF_IGNORE), SELF_IGNORE_TEXT);
+  return files.size;
+}
+
 /** Every file of the kit's skill, relative to its directory, with its bytes. */
 function kitSkill(kitRoot: string): Map<string, Buffer> {
   const dir = path.join(kitRoot, 'skills', SKILL);
@@ -44,7 +69,7 @@ export function skillDrift(kitRoot: string, target: string): string[] {
     for (const e of fs.readdirSync(d, { withFileTypes: true })) {
       const p = path.join(d, e.name);
       if (e.isDirectory()) walk(p);
-      else { const rel = path.relative(target, p).split(path.sep).join('/'); if (!kit.has(rel)) drift.push(`${rel} (not in the kit)`); }
+      else { const rel = path.relative(target, p).split(path.sep).join('/'); if (!kit.has(rel) && rel !== SELF_IGNORE) drift.push(`${rel} (not in the kit)`); }
     }
   };
   walk(target);
@@ -78,14 +103,7 @@ export function runSetup(ctx: Ctx, args: { tool?: string; check?: boolean }): Re
   }
 
   const files = kitSkill(ctx.kitRoot);
-  for (const { dir } of targets) {
-    fs.rmSync(dir, { recursive: true, force: true });
-    for (const [rel, bytes] of files) {
-      const p = path.join(dir, rel);
-      fs.mkdirSync(path.dirname(p), { recursive: true });
-      fs.writeFileSync(p, bytes);
-    }
-  }
+  for (const { dir } of targets) installSkill(ctx.kitRoot, dir);
   return {
     title: 'rulesmith setup', steps: targets.map(({ tool: t, dir }) => `${t}: ${dir}`),
     result: `the rulesmith skill (${files.size} files) is installed for ${targets.map((t) => t.tool).join(' and ')}`,

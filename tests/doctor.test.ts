@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
+import { spawnSync } from 'node:child_process';
 import { cli, cliEnv, yes, edit, makeProject } from './helpers.ts';
 import { witness, ready } from './rules-fixture.ts';
 
@@ -91,4 +92,23 @@ test('setup --check reports a file the kit does not ship', async () => {
   const r = await cliEnv(['setup', '--check', '--tool', 'opencode'], d, { RULESMITH_HOME: home });
   assert.equal(r.code, 1);
   assert.match(r.out + r.err, /references\/extra\.md \(not in the kit\)/);
+});
+
+test('init copies the skill into the project, out of Git; doctor checks it; sync --check does not need it', async () => {
+  const d = makeProject();
+  assert.equal((await cli(['init', '--tool', 'both', '--no-input'], d)).code, 0);
+  for (const dir of ['.opencode/skills/rulesmith', '.claude/skills/rulesmith']) {
+    assert.ok(fs.existsSync(path.join(d, dir, 'SKILL.md')), dir);
+    const ignored = spawnSync('git', ['check-ignore', '-q', `${dir}/SKILL.md`], { cwd: d });
+    assert.equal(ignored.status, 0, `${dir} is ignored by Git`);
+  }
+  let doc = await cli(['doctor'], d);
+  assert.match(doc.out + doc.err, /PASS  the project's copy of the rulesmith skill is current \(\.opencode\/skills\/rulesmith\)/);
+  fs.appendFileSync(path.join(d, '.claude', 'skills', 'rulesmith', 'SKILL.md'), '\nedited\n');
+  doc = await cli(['doctor'], d);
+  assert.match(doc.out + doc.err, /WARN  the project's copy of the rulesmith skill \(\.claude\/skills\/rulesmith\) is different/);
+  // A fresh clone has no copy (it is ignored): the CI's sync --check must still pass.
+  fs.rmSync(path.join(d, '.opencode', 'skills'), { recursive: true });
+  fs.rmSync(path.join(d, '.claude', 'skills'), { recursive: true });
+  assert.equal((await cli(['sync', '--check'], d)).code, 0);
 });

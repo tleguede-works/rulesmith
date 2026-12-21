@@ -12,7 +12,7 @@ import { configPath, statePath, cliPathFile } from "../core/paths.js";
 import { readText } from "../core/fsx.js";
 import { projectRoot } from "./common.js";
 import { runSync } from "./sync.js";
-import { skillDrift, skillHome } from "./setup.js";
+import { skillDrift, skillHome, projectSkillDir } from "./setup.js";
 const MIN_NODE = { major: 22, minor: 6 };
 const AGENT = {
     opencode: '.opencode/agents/rules-reviewer.md',
@@ -116,6 +116,16 @@ export function runDoctor(ctx, args = {}) {
                 pass(`the rulesmith skill is installed for ${t}`);
             else
                 warn(`the rulesmith skill for ${t} is ${d[0] === 'not installed' ? 'not installed' : 'different from the copy this CLI ships'} (${skillHome(ctx.env, t)}): run rulesmith setup --tool ${t}`);
+            if (!fs.existsSync(configPath(root)))
+                continue;
+            // The project's own copy, which the tool prefers inside this project.
+            const local = projectSkillDir(root, t);
+            const rel = path.relative(root, local).split(path.sep).join('/');
+            const l = skillDrift(ctx.kitRoot, local);
+            if (!l.length)
+                pass(`the project's copy of the rulesmith skill is current (${rel})`);
+            else
+                warn(`the project's copy of the rulesmith skill (${rel}) is ${l[0] === 'not installed' ? 'missing' : 'different from the copy this CLI ships'}: run rulesmith sync`);
         }
     }
     catch { /* the config error is already reported above */ }

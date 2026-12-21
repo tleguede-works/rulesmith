@@ -85,6 +85,9 @@ export async function runInit(ctx, args) {
         const synced = runSync(ctx, { tool });
         const data = synced.data;
         steps.push(`${tool} files: ${data.files.join(', ')}`);
+        const skills = synced.data.skills ?? [];
+        if (skills.length)
+            steps.push(`the rulesmith skill: ${skills.join(', ')} (a local copy, ignored by Git)`);
         warnings.push(...(data.unwired ?? []));
     }
     steps.push(...warnings.map((w) => `WARN  ${w}`));
