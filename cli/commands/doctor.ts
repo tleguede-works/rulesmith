@@ -111,7 +111,8 @@ export function runDoctor(ctx: Ctx, args: DoctorArgs = {}): Result {
     if (fs.existsSync(configPath(root)) && readConfig(root).profile !== 'guest') {
       const ci = ciStatus(root);
       if (ci.shallow.length) warn(`${ci.shallow[0]} runs rulesmith verify on a shallow checkout, which has no commit range to read: set fetch-depth: 0 on actions/checkout`);
-      else if (ci.verifying.length) pass(`CI runs rulesmith verify (${ci.verifying[0]})`);
+      else if (ci.verifying.length && !ci.signed.length) warn(`CI runs rulesmith verify (${ci.verifying[0]}) without --signers: the approval, a waiver and a review record can be written by hand and pass. Add \`--signers .github/allowed_signers\` (or \`--signers gpg\`) to bind the approval to the owner's signed commit`);
+      else if (ci.verifying.length) pass(`CI runs rulesmith verify with --signers (${ci.signed[0]})`);
       else warn(ci.github
         ? `no CI workflow runs rulesmith verify, so a commit made with --no-verify, or in a clone without the hooks, is never checked: run rulesmith sync (writes ${WORKFLOW_PATH})`
         : 'no CI pipeline runs rulesmith verify, so a commit made with --no-verify, or in a clone without the hooks, is never checked: add `rulesmith verify --base origin/main` to the pipeline');

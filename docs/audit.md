@@ -110,8 +110,8 @@ La CI (`rulesmith verify`) est la seule barrière qui ne dépend pas de la machi
 |---|---|---|---|
 | C1 | CORRIGÉ | `verify --base <absente>` sort en 0 | `E-BASE-UNKNOWN`, exit 3, y compris en clone `--depth 1` |
 | C2 | CORRIGÉ | Gates aveugles : `.gitattributes -diff`, octet NUL, `color.diff` | chaque variante : `FAIL … no-any`, exit 1 (non testé : `diff.external`) |
-| C3 | OUVERT | Revue falsifiable : l'agent soumet un verdict « clean » et `areas_read` arbitraire | `review-store.ts` inchangé. Réponse : `verify --review` refait la revue en CI (opt-in, un modèle par exécution). |
-| C4 | OUVERT | `rules-waiver.json` écrit à la main fait accepter toute modification | Le guard Claude Code bloque l'écriture ; rien ne l'empêche hors du guard. README « Limits ». |
+| C3 | OUVERT | Revue falsifiable : l'agent soumet un verdict « clean » et `areas_read` arbitraire | `review-store.ts` inchangé. Réponse : `verify --review` refait la revue en CI (opt-in, un modèle par exécution). Depuis le 2026-12-21, `doctor` avertit quand la CI lance `verify` sans `--signers`. |
+| C4 | OUVERT | `rules-waiver.json` écrit à la main fait accepter toute modification | Le guard Claude Code bloque l'écriture ; rien ne l'empêche hors du guard. README « Limits ». Depuis le 2026-12-21, `doctor` avertit quand la CI lance `verify` sans `--signers`. |
 | C5 | LIMITE DOCUMENTÉE | Trailer `Rulesmith-Reviewed` forgeable (nom + 12 caractères de `git write-tree`) | Sur du contenu qui viole une gate, `verify` échoue quand même ; le README ne prétend plus que la CI attrape un trailer forgé. |
 | C6 | CORRIGÉ | `verify` ignore les merges | un merge qui apporte du contenu échoue sans trailer |
 | C7 | CORRIGÉ | `profile` hors du hash ; une exception + un lock recalculé passent | Corrigé le 2026-12-21 : l'empreinte des exceptions et le profil sont dans `rules.lock` ; `owned` → `guest` demande une nouvelle approbation. Une exception avec un lock recalculé à la main reste le cas C4. |

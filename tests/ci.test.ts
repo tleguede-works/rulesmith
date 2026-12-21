@@ -33,7 +33,14 @@ test('doctor passes when CI runs verify, and warns on a shallow checkout or when
   assert.match(w[0].message, /run rulesmith sync \(writes \.github\/workflows\/rulesmith\.yml\)/);
   await cli(['sync'], d);
   w = ciItems(await cli(['doctor', '--json'], d));
+  assert.equal(w[0].status, 'warn');
+  assert.match(w[0].message, /without --signers/);
+  const yml0 = fs.readFileSync(path.join(d, WORKFLOW), 'utf8');
+  fs.writeFileSync(path.join(d, WORKFLOW), yml0.replace(/verify --base/, 'verify --signers .github/allowed_signers --base'));
+  w = ciItems(await cli(['doctor', '--json'], d));
   assert.equal(w[0].status, 'pass');
+  assert.match(w[0].message, /with --signers/);
+  fs.writeFileSync(path.join(d, WORKFLOW), yml0);
   fs.writeFileSync(path.join(d, WORKFLOW), fs.readFileSync(path.join(d, WORKFLOW), 'utf8').replace(/ {8}with:\n {10}fetch-depth: 0\n/, ''));
   w = ciItems(await cli(['doctor', '--json'], d));
   assert.equal(w[0].status, 'warn');
@@ -46,7 +53,7 @@ test('a project that already runs verify in another pipeline gets no new workflo
   const r = await cli(['sync', '--json'], d);
   assert.equal(r.json.data.ci.written, false);
   assert.ok(!fs.existsSync(path.join(d, WORKFLOW)));
-  assert.equal(ciItems(await cli(['doctor', '--json'], d))[0].status, 'pass');
+  assert.match(ciItems(await cli(['doctor', '--json'], d))[0].message, /without --signers/);
 });
 
 test('the guard refuses a write to the verify workflow', async () => {

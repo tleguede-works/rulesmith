@@ -2,6 +2,7 @@
 
 ## 0.2.1
 
+- `doctor` warns when CI runs `rulesmith verify` without `--signers`: the approval, a waiver and a review record can then be written by hand and pass.
 - A `pre-push` hook runs `rulesmith verify` over the pushed range, installed by `init` and `hook install` and checked by `doctor`.
 - Gates: a section cited by a prefix must be a whole leading word or a stem of 6 letters or more (`§R` no longer reaches `§Rules`); a rule set with no gate fails
   the audit; a `severity: warn` gate needs a `reason:` of 3 words; a gate on an extension the project does not have fails once the project has 20 files;

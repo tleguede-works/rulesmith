@@ -36,6 +36,8 @@ export function workflowContent(version: string): string {
 export interface CiStatus {
   /** Workflow or pipeline files that run `rulesmith verify`. */
   verifying: string[];
+  /** Of those, the ones that pass `--signers`, which binds the approval to the owner's signed commit. */
+  signed: string[];
   /** Of those, GitHub workflows whose checkout is shallow: the commit range is missing, so verify cannot read it. */
   shallow: string[];
   /** Whether the project hosts its code on GitHub (a .github folder, or an origin remote on github.com). */
@@ -45,7 +47,7 @@ export interface CiStatus {
 const RUNS_VERIFY = /\brulesmith(?:@[\w.-]+)?\s+verify\b/;
 
 export function ciStatus(root: string): CiStatus {
-  const verifying: string[] = [], shallow: string[] = [];
+  const verifying: string[] = [], shallow: string[] = [], signed: string[] = [];
   const dir = path.join(root, '.github', 'workflows');
   const files = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => /\.ya?ml$/.test(f)).map((f) => path.posix.join('.github/workflows', f)) : [];
   for (const f of [...files, ...OTHER_CI]) {
@@ -54,10 +56,11 @@ export function ciStatus(root: string): CiStatus {
     const text = fs.readFileSync(p, 'utf8');
     if (!RUNS_VERIFY.test(text)) continue;
     verifying.push(f);
+    if (/--signers\b/.test(text.split("\n").filter((l) => !/^\s*#/.test(l)).join("\n"))) signed.push(f);
     if (files.includes(f) && /actions\/checkout/.test(text) && !/fetch-depth:\s*0\b/.test(text)) shallow.push(f);
   }
   const remote = git(root, ['config', '--get', 'remote.origin.url'], { allowFail: true }) ?? '';
-  return { verifying, shallow, github: fs.existsSync(path.join(root, '.github')) || /github\.com/i.test(remote) };
+  return { verifying, shallow, signed, github: fs.existsSync(path.join(root, '.github')) || /github\.com/i.test(remote) };
 }
 
 /** Write the workflow when the project is on GitHub and nothing runs the verification yet; never replaces a file. */
