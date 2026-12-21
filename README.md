@@ -234,6 +234,10 @@ gives `items` (status, message, files, fix) and `audit_failures`.
   and cite real sections, not that their content is true. The reviewer and the owner judge that.
 - The Claude Code guard fails open on edits when the CLI cannot run: it still refuses a commit,
   a push and a write to a control file. The Git hooks and the CI do not depend on it.
+- The guard reads shell and PowerShell command lines (compound commands, `git.exe`, `--config-env`, `GIT_CONFIG_*`,
+  PowerShell cmdlets and backslash paths, `iex`, `-EncodedCommand`, `find -exec`, code given to `node -e` or `python -c`).
+  It is not a shell: a script file, `npm run`, a variable that holds a whole command or a language it does not know
+  still get through. `verify` in CI is the barrier; the guard is an aid.
 - A rule with no command, threshold or ban is prose. The audit cuts prose first; the
   `gates:` block is what makes a rule executable.
 

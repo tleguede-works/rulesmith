@@ -18,8 +18,10 @@ export function findProject(dir) {
         d = up;
     }
 }
-const norm = (p) => p.replace(/\\/g, '/').replace(/^\.\//, '');
+// Doubled slashes and "/./" name the same file (`.git//hooks`), and the file systems the guard runs on ignore case.
+const norm = (p) => p.replace(/\\/g, '/').replace(/\/(\.?\/)+/g, '/').replace(/^\.\//, '');
 const isStatePath = (p, res) => { const n = norm(p); return res.some((r) => r.test(n) || r.test(`${n}/`)); };
+const HOOKS_PATH_CONFIG = /GIT_CONFIG\w*[^\n]*hookspath/i;
 /** Short option clusters: does the cluster contain `flag` before a letter that takes a value? */
 const clusterHas = (arg, flag, takesValue) => {
     if (!/^-[A-Za-z]+/.test(arg) || arg.startsWith('--'))
@@ -40,11 +42,20 @@ function gitRules(args, f) {
         if (a === '-c' && args[i + 1]) {
             if (/core\.hookspath/i.test(args[i + 1]))
                 return block('hooks-override', 'git -c core.hooksPath switches the hooks off for one command');
+            if (/no-verify/i.test(args[i + 1]))
+                return block('no-verify', 'git -c must not define an alias or option that skips the rules gate');
             i += 2;
             continue;
         }
         if (a.startsWith('-c') && a.length > 2 && /core\.hookspath/i.test(a))
             return block('hooks-override', 'git -c core.hooksPath switches the hooks off for one command');
+        if (/^--config-env(=|$)/.test(a)) {
+            const v = a.includes('=') ? a : `${a} ${args[i + 1] ?? ''}`;
+            if (/core\.hookspath/i.test(v))
+                return block('hooks-override', 'git --config-env core.hooksPath switches the hooks off for one command');
+            i += a.includes('=') ? 1 : 2;
+            continue;
+        }
         if (['-C', '--git-dir', '--work-tree', '--namespace', '--exec-path', '--super-prefix'].includes(a)) {
             i += 2;
             continue;
@@ -76,27 +87,77 @@ function gitRules(args, f) {
     }
     return allow;
 }
-function simpleRules(s, f, res) {
+/** Words that open or continue a compound command: the command that matters follows them. */
+const RESERVED = new Set(['{', '}', '!', 'if', 'then', 'elif', 'else', 'do', 'while', 'until', 'function', 'coproc']);
+const decodeUtf16 = (b64) => { try {
+    return Buffer.from(b64, 'base64').toString('utf16le');
+}
+catch {
+    return '';
+} };
+function simpleRules(s, f, res, ps = false) {
     const wrappers = new Set(list(f['guard.wrappers'])), shells = new Set(list(f['guard.shells'])), anyArg = list(f['guard.verbs-any-argument']), lastArg = list(f['guard.verbs-last-argument']), editors = list(f['guard.in-place-editors']), removers = list(f['guard.verbs-remove']);
     let w = [...s.words];
-    while (w.length && (/^[A-Za-z_][A-Za-z0-9_]*=/.test(w[0]) || wrappers.has(path.posix.basename(norm(w[0]))) || (w[0].startsWith('-') && w.length > 1))) {
+    while (w.length && (/^[A-Za-z_][A-Za-z0-9_]*=/.test(w[0]) || RESERVED.has(w[0]) || wrappers.has(path.posix.basename(norm(w[0])).toLowerCase()) || (w[0].startsWith('-') && w.length > 1))) {
         if (/^GIT_CONFIG/.test(w[0]) && /hookspath/i.test(w[0]))
             return block('hooks-override', 'GIT_CONFIG variables must not change core.hooksPath');
         w = w.slice(1);
     }
     if (!w.length)
         return allow;
-    const cmd = path.posix.basename(norm(w[0])).replace(/\.exe$/i, '');
+    const cmd = path.posix.basename(norm(w[0])).replace(/\.exe$/i, '').toLowerCase();
     const args = w.slice(1);
+    const noVerifyShapes = list(f['guard.no-verify-subcommands']);
+    // A command named by a variable cannot be read: refuse it only where it carries a verb that skips the gate.
+    if (/[$%]/.test(w[0]) && args.some((a) => noVerifyShapes.includes(a) || /no-verify|hookspath/i.test(a)))
+        return block('unresolved-command', `${w[0]} is a command the guard cannot read, and it is given ${args.find((a) => noVerifyShapes.includes(a)) ?? 'a hooks option'}`);
     if (shells.has(cmd)) {
         const k = args.findIndex((a) => /^-[a-z]*c$/.test(a));
         if (k >= 0 && args[k + 1])
             return decideShell(args[k + 1], f, res);
     }
-    if (cmd === 'eval')
-        return decideShell(args.join(' '), f, res);
+    if (['pwsh', 'powershell'].includes(cmd)) {
+        const k = args.findIndex((a) => /^-(c|command|encodedcommand|ec|e)$/i.test(a));
+        if (k >= 0 && args[k + 1])
+            return decideShell(/^-e/i.test(args[k]) ? decodeUtf16(args[k + 1]) : args.slice(k + 1).join(' '), f, res, true);
+    }
+    if (cmd === 'cmd') {
+        const k = args.findIndex((a) => /^\/[ck]$/i.test(a));
+        if (k >= 0)
+            return decideShell(args.slice(k + 1).join(' '), f, res);
+    }
+    if (cmd === 'eval' || cmd === 'iex' || cmd === 'invoke-expression')
+        return decideShell(args.join(' '), f, res, ps);
+    if (cmd === 'start-process' || cmd === 'saps' || cmd === 'start') {
+        const words = args.filter((a) => !/^-[a-z]+$/i.test(a)).flatMap((a) => a.split(','));
+        if (words.length)
+            return simpleRules({ words, redirects: [], nested: [] }, f, res, ps);
+    }
+    if (cmd === 'find' || cmd === 'fd') {
+        const k = args.findIndex((a) => /^-(exec|execdir|ok|okdir)$/.test(a) || a === '-x' || a === '--exec');
+        if (k >= 0) {
+            const tail = args.slice(k + 1);
+            const e = tail.findIndex((a) => a === ';' || a === '+');
+            return simpleRules({ words: e < 0 ? tail : tail.slice(0, e), redirects: [], nested: [] }, f, res, ps);
+        }
+    }
+    // An interpreter running code from its command line: the code is not read, but a protected path or a skipped gate named in it is.
+    if (['node', 'nodejs', 'deno', 'bun', 'python', 'python3', 'py', 'ruby', 'perl', 'php', 'lua'].includes(cmd) && args.some((a) => /^-(e|c|r|p|-eval|-print)$/.test(a) || /^-[a-z]*e$/.test(a))) {
+        const code = args.join(' ');
+        if (/--no-verify|core\.hookspath/i.test(code))
+            return block('inline-code', `${cmd} runs code that names a skipped gate or core.hooksPath`);
+        if (isStatePath(code.replace(/['"]/g, ' ').split(/\s+/).find((x) => isStatePath(x, res)) ?? '', res))
+            return block('inline-code', `${cmd} runs code that names a file only the rulesmith CLI may write`);
+    }
     if (cmd === 'git')
         return gitRules(args, f);
+    const psAny = ps ? list(f['guard.ps-verbs-any-argument']) : [], psLast = ps ? list(f['guard.ps-verbs-last-argument']) : [], psRemove = ps ? list(f['guard.ps-verbs-remove']) : [];
+    if (ps && psRemove.includes(cmd) && args.some((a) => /(^|\/)\.(rulesmith|git|opencode|claude)\/?$/.test(norm(a))))
+        return block('state-write', `${cmd} would remove the folder that holds the controls`);
+    if (psAny.includes(cmd) && args.some((x) => isStatePath(x, res)))
+        return block('state-write', `${cmd} changes a file only the rulesmith CLI may write`);
+    if (psLast.includes(cmd) && args.some((x) => isStatePath(x, res)))
+        return block('state-write', `${cmd} writes a file only the rulesmith CLI may write`);
     const touches = (xs) => xs.some((x) => isStatePath(x, res));
     const dirRoot = /(^|\/)\.(rulesmith|git|opencode|claude)\/?$/;
     if (removers.includes(cmd) && args.some((a) => dirRoot.test(norm(a))))
@@ -111,9 +172,14 @@ function simpleRules(s, f, res) {
         return block('state-write', `${cmd} -i edits a file only the rulesmith CLI may write`);
     return allow;
 }
-function decideShell(command, f, res) {
-    for (const s of allCommands(command)) {
-        const d = simpleRules(s, f, res);
+function decideShell(command, f, res, ps = false) {
+    if (HOOKS_PATH_CONFIG.test(command))
+        return block('hooks-override', 'GIT_CONFIG variables must not change core.hooksPath');
+    // A .NET call from PowerShell writes without a cmdlet to read: refuse one that names a protected path.
+    if (ps && /\]::\w*(write|delete|move|copy|create|open|append|replace|set)/i.test(command) && command.split(/['"\s,()]+/).some((x) => isStatePath(x, res)))
+        return block('state-write', 'a .NET call writes a file only the rulesmith CLI may write');
+    for (const s of allCommands(command, 0, ps)) {
+        const d = simpleRules(s, f, res, ps);
         if (d.decision === 'block')
             return d;
         if (s.redirects.some((r) => isStatePath(r, res)))
@@ -140,10 +206,10 @@ export function decide(ev, f) {
     const tool = String(ev.tool ?? '').toLowerCase();
     if (list(f['guard.read-only-tools']).includes(tool))
         return allow;
-    const res = list(f['guard.state-paths']).map(rx);
+    const res = list(f['guard.state-paths']).map(rx).map((r) => new RegExp(r.source, 'i'));
     const args = ev.args ?? {};
     if (typeof args.command === 'string')
-        return decideShell(args.command, f, res);
+        return decideShell(args.command, f, res, ['powershell', 'pwsh'].includes(tool));
     const found = [];
     strings(args, '', found);
     for (const { key, value } of found) {

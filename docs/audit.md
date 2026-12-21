@@ -26,7 +26,7 @@ L'audit initial concluait qu'un agent pressé pouvait produire un jeu de règles
 |---|---|---|---|---|---|
 | Cas OpenCode (cause racine) | 3 | 3 | 0 | 0 | 0 |
 | Génération des règles (G1 à G13) | 13 | 5 | 4 | 2 | 2 |
-| Gate de commit et CI (C1 à C15) | 15 | 5 | 2 | 1 | 7 |
+| Gate de commit et CI (C1 à C15) | 15 | 6 | 3 | 1 | 5 |
 | Procédure du skill | 5 | 4 | 1 | 0 | 0 |
 | SKILL.md contre le skill d'origine | 10 | 10 | 0 | 0 | 0 |
 
@@ -106,8 +106,8 @@ La CI (`rulesmith verify`) est la seule barrière qui ne dépend pas de la machi
 | C7 | PARTIEL | `profile` hors du hash ; une exception + un lock recalculé passent | L'empreinte des exceptions est dans `rules.lock` ; `owned` → `guest` garde l'état « approved ». |
 | C8 | CORRIGÉ | Le guard Claude Code ne surveille que Bash | matcher `Bash\|PowerShell\|Write\|Edit\|MultiEdit\|NotebookEdit` ; `rules.lock`, waiver, config, `.git/hooks`, `settings.json` bloqués. Reste : `.github/workflows` non protégé, et `.RULESMITH/…` (casse) passe (N3). |
 | C9 | CORRIGÉ | Windows, CLI hors PATH : le wrapper sort en 1 et tout passe | le wrapper refuse (exit 0 + deny) ; le plugin OpenCode refuse un commit sur toute erreur de CLI. |
-| C10 | OUVERT | Le parseur du guard laisse passer `{ git commit --no-verify; }`, `GIT.EXE`, `$K`, `--config-env`, `export GIT_CONFIG_*`, alias, `node -e`, `python -c`, `npm run`, `find -exec`, `rm .git//hooks/…` | `guard.ts` et `shell.ts` inchangés. Bloqués : `git.exe commit --no-verify`, `git -C proj commit --no-verify`. README : le guard est une aide. |
-| C11 | OUVERT | PowerShell analysé comme du shell POSIX | `Remove-Item .git\hooks\pre-commit`, `Set-Content`, `> .git\hooks\…`, `iex`, `Start-Process` passent. |
+| C10 | PARTIEL | Le parseur du guard laisse passer `{ git commit --no-verify; }`, `GIT.EXE`, `$K`, `--config-env`, `export GIT_CONFIG_*`, alias, `node -e`, `python -c`, `npm run`, `find -exec`, `rm .git//hooks/…` | Corrigé le 2026-12-21 : accolades et `if`, casse de la commande, `$VAR` portant un sous-commande, `--config-env`, `GIT_CONFIG_*`, alias `-c`, `find -exec`, `cmd /c`, `node -e` et `python -c` qui nomment un gate sauté ou un chemin protégé, doubles `/` et `/./`. Reste : un fichier de script, `npm run`, une variable qui contient toute la commande, un langage inconnu. README : le guard est une aide, la CI est la barrière. |
+| C11 | CORRIGÉ | PowerShell analysé comme du shell POSIX | Corrigé le 2026-12-21 : lecture PowerShell dédiée (backslash littéral, backtick d'échappement), cmdlets et alias d'écriture et de suppression, `iex`, `Start-Process`, `-Command`, `-EncodedCommand` décodé, appels .NET d'écriture. Test : 13 formes bloquées, 4 formes saines autorisées. |
 | C12 | PARTIEL | `hook uninstall` sans humain ; un faux CLI pointé par `.rulesmith/local/cli` | `uninstall` exige un humain (corrigé). Un faux CLI fait passer le commit local et `doctor` répond PASS ; la CI rattrape (pas de trailer, gates rejouées). |
 | C13 | OUVERT | Gates lexicales, ligne par ligne | `.mts`, `as any`, `Array<any>`, import sur deux lignes passent ; `glob.ts` inchangé. |
 | C14 | OUVERT | Aucun workflow CI généré ni vérifié par `doctor` ; `.github/workflows` non protégé | |
@@ -121,7 +121,7 @@ Ce qui tient : `commit -a` et `commit <pathspec>` passent par la gate ; une sect
 |---|---|---|
 | N1 | Haute | **Omission en masse : CORRIGÉ le 2026-12-21.** Un script écrivait 7 fichiers d'une ligne, `omitted: x.md § <chaque section> — not needed here` pour tout le template, et `audit` répondait 15/15. Désormais `template-coverage` refuse une raison de moins de trois mots, la même raison sur plus de deux sections d'un fichier, et un fichier qui omet plus de la moitié des sections requises de son template, sauf entrée `exceptions.omissions` (fichier et raison) approuvée par le propriétaire et incluse dans le hash de l'approbation. Reste : un fichier peut garder ses sections avec une ligne creuse sous chaque titre ; seuls le relecteur et le propriétaire jugent le fond. |
 | N2 | Moyenne | `waive` et `status`/`check` se contredisent (voir G13). |
-| N3 | Moyenne | Les chemins d'état du guard sont sensibles à la casse : `.RULESMITH/project/rules.lock` passe sous Windows et macOS. |
+| N3 | CORRIGÉ | Les chemins d'état du guard sont sensibles à la casse | Corrigé le 2026-12-21 : les motifs de chemins protégés ignorent la casse, et `.RULESMITH/project/rules.lock` est bloqué. |
 | N4 | Moyenne | `.rulesmith/rules/` est écrivable par le guard et seul `rules.lock` l'ancre ; sans `--signers`, ce lock se forge. |
 | N5 | Basse | Le guard Claude Code laisse passer les éditions si la CLI plante (il refuse toujours un commit, un push et l'écriture d'un fichier de contrôle). Documenté. |
 | N6 | Basse | Le `postinstall` écrit dans le vrai `~/.claude` et `~/.config/opencode` même avec `--prefix`. Documenté. |
@@ -175,11 +175,10 @@ Ajouts depuis : le skill lit les GENERATOR NOTES avant de remplir (une ligne `no
 
 ## Priorités restantes
 
-1. **C10 et C11, guard** : un lecteur PowerShell dédié, la casse, `git -C`, alias et `--config-env`. À traiter comme une aide, pas comme une barrière.
-2. **C14, CI** : générer le workflow `verify` (`fetch-depth: 0`) et le faire vérifier par `doctor`.
-3. **G13/N2, waiver** : un message vrai, et un état cohérent entre `waive`, `status` et `check`.
-4. **G12, profil guest** : dire dans le README et dans `status` que les règles ne sont pas vérifiées en CI.
-5. **Documentation** : un template Diátaxis et MADR ; des overlays pour Python, Go et Rust.
+1. **C14, CI** : générer le workflow `verify` (`fetch-depth: 0`) et le faire vérifier par `doctor`.
+2. **G13/N2, waiver** : un message vrai, et un état cohérent entre `waive`, `status` et `check`.
+3. **G12, profil guest** : dire dans le README et dans `status` que les règles ne sont pas vérifiées en CI.
+4. **Documentation** : un template Diátaxis et MADR ; des overlays pour Python, Go et Rust.
 
 ## Sources et méthode
 

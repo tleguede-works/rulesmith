@@ -2,6 +2,10 @@
 
 ## 0.2.1
 
+- The agent guard reads more: `{ …; }` and `if` bodies, `GIT.EXE` and any letter case in a command or a protected path,
+  doubled slashes, `$VAR commit --no-verify`, `--config-env`, `GIT_CONFIG_*`, a `-c` alias that skips the gate,
+  `find -exec`, `cmd /c`, `node -e`/`python -c` that name a skipped gate or a protected path, and PowerShell
+  (cmdlets and aliases, backslash paths, `iex`, `Start-Process`, `-Command`, `-EncodedCommand`, .NET file calls).
 - Source tags are read, not only shaped: `rule-statuses` refuses a `[deduced: file:line]` whose line is empty or a lone
   brace, or shares no word with the rule within two lines; an `[imposed: …]` that names no one ("common sense",
   "best practice"); and it now reads numbered rules as well as bullets.

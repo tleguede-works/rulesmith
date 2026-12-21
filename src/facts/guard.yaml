@@ -34,6 +34,10 @@ state-paths:
 verbs-any-argument: [rm, mv, unlink, shred, truncate, chmod, chown, touch, tee, ed]
 verbs-last-argument: [cp, ln, install, rsync]
 in-place-editors: [sed, perl]
+# The same for PowerShell (and cmd), where the cmdlets and their aliases write and remove. Read in lower case.
+ps-verbs-any-argument: [remove-item, ri, del, erase, rd, rmdir, rm, set-content, sc, add-content, ac, clear-content, clc, out-file, new-item, ni, rename-item, rni, move-item, mi, move, ren, rename, set-itemproperty, sp, clear-item, cli, tee-object, tee, export-csv, export-clixml, expand-archive, set-acl]
+ps-verbs-last-argument: [copy-item, cpi, copy, cp, xcopy, robocopy, mklink, new-symboliclink]
+ps-verbs-remove: [remove-item, ri, del, erase, rd, rmdir, rm, move-item, mi, move]
 # Verbs that would remove the folder holding the controls.
 verbs-remove: [rm, mv, unlink, shred]
 # Git subcommands that accept --no-verify (or -n for commit).
