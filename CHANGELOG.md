@@ -2,6 +2,9 @@
 
 ## 0.2.1
 
+- CI is generated and checked: `sync` and `init` write `.github/workflows/rulesmith.yml` (full clone, pinned CLI, `verify --base`)
+  on a GitHub project where nothing runs `rulesmith verify`, without replacing a file. `doctor` passes when a workflow or
+  pipeline runs it, warns on a shallow checkout or when none does, and the guard protects the generated workflow.
 - The agent guard reads more: `{ …; }` and `if` bodies, `GIT.EXE` and any letter case in a command or a protected path,
   doubled slashes, `$VAR commit --no-verify`, `--config-env`, `GIT_CONFIG_*`, a `-c` alias that skips the gate,
   `find -exec`, `cmd /c`, `node -e`/`python -c` that name a skipped gate or a protected path, and PowerShell

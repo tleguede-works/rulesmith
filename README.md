@@ -60,6 +60,11 @@ Rulesmith ships three things:
 | 2. `agents/rules-reviewer.md` | read-only subagent | reads every changed file, cites `file.md §Section`, submits a verdict the CLI validates |
 | 3. CI | `rulesmith verify --base main` | re-runs the audit and the gates over the range, and refuses a commit whose hooks did not run |
 
+`rulesmith sync` (and `init`) write `.github/workflows/rulesmith.yml` on a GitHub project where nothing runs `rulesmith verify` yet:
+a full clone (`fetch-depth: 0`), Node 22, the pinned CLI. It never replaces a file. `doctor` warns when no workflow or pipeline
+runs `verify`, or when its checkout is shallow, and the guard refuses a write to the generated file. A guest profile touches
+no shared file, so it gets no workflow and no warning.
+
 Layer 1 is deterministic. Layer 2 is the only part that needs a model. Layer 3 catches
 `--no-verify`, a deleted hook, and a clone that never installed them, as long as nobody writes
 the trailer by hand: a trailer is text, and an agent with a terminal can type one with the right

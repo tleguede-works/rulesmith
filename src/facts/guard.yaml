@@ -23,6 +23,7 @@ state-paths:
   - '(^|/)\.rulesmith/hooks/'
   - '(^|/)\.git/hooks/'
   - '(^|/)\.git/config$'
+  - '(^|/)\.github/workflows/rulesmith\.ya?ml$'
   - '(^|/)\.opencode/agents/'
   - '(^|/)\.opencode/commands/'
   - '(^|/)\.opencode/plugins/rulesmith-guard\.js$'

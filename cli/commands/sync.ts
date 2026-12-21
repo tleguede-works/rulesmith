@@ -8,7 +8,8 @@ import { readRulesState } from '../core/rules-state.ts';
 import { loadRuleSet } from '../core/rules-audit.ts';
 import { readText } from '../core/fsx.ts';
 import { filesFor, mergeClaudeSettings, wireClaude, wireOpenCode, opencodeWiringProblems, claudeWiringProblems, claudeSettingsProblems, TOOLS, UNWIRED, type Tool } from '../../src/adapters/index.ts';
-import { projectRoot, recordCliPath } from './common.ts';
+import { projectRoot, recordCliPath, kitVersion } from './common.ts';
+import { ensureWorkflow } from '../core/ci.ts';
 import { installSkill, projectSkillDir } from './setup.ts';
 import { toPosix } from '../core/paths.ts';
 
@@ -50,6 +51,8 @@ export function runSync(ctx: Ctx, args: { tool?: string; check?: boolean }): Res
   recordCliPath(root, ctx.cliPath);
   // The skill next to the project, so the agent finds it, and through .rulesmith/local/cli the CLI, without searching.
   const skills = targets.map((t) => { installSkill(ctx.kitRoot, projectSkillDir(root, t), true); return toPosix(path.relative(root, projectSkillDir(root, t))); });
+  // The CI layer: a project on GitHub with no workflow that runs rulesmith verify gets one. A guest touches no shared file.
+  const ci = cfg.profile === 'guest' ? null : ensureWorkflow(root, kitVersion(ctx.kitRoot));
   const notes: string[] = [(changed.length ? `${changed.length} of ${writes.length} generated file(s) written` : `${writes.length} generated file(s) already current`), 'CLI path recorded (.rulesmith/local/cli)', `rulesmith skill copied to ${skills.join(', ')} (ignored by Git)`];
   if (targets.includes('opencode')) notes.push(wireOpenCode(root));
   if (targets.includes('claude-code')) {
@@ -57,8 +60,9 @@ export function runSync(ctx: Ctx, args: { tool?: string; check?: boolean }): Res
     const merged = mergeClaudeSettings(path.join(root, '.claude', 'settings.json'));
     notes.push(merged === 'invalid' ? `${UNWIRED} .claude/settings.json is not valid JSON: the guard hook is not installed; fix the file, then rulesmith sync.` : `.claude/settings.json: guard ${merged}`);
   }
+  if (ci) notes.push(ci.note);
   return {
-    title: 'rulesmith sync', steps: [...writes.map((w) => `${w.path}`), ...skills.map((s) => `${s}/ (the skill, ignored by Git)`), ...notes.filter((n) => n.startsWith(UNWIRED)).map((n) => `WARN  ${n.slice(UNWIRED.length).trim()}`)], result: notes.join(' '),
-    next: 'rulesmith audit', data: { tool, files: writes.map((w) => w.path), skills, unwired: notes.filter((n) => n.startsWith(UNWIRED)).map((n) => n.slice(UNWIRED.length).trim()) }, exit: EXIT.OK,
+    title: 'rulesmith sync', steps: [...writes.map((w) => `${w.path}`), ...(ci?.written ? [ci.path] : []), ...skills.map((s) => `${s}/ (the skill, ignored by Git)`), ...notes.filter((n) => n.startsWith(UNWIRED)).map((n) => `WARN  ${n.slice(UNWIRED.length).trim()}`)], result: notes.join(' '),
+    next: 'rulesmith audit', data: { tool, files: writes.map((w) => w.path), skills, ci: ci ? { path: ci.path, written: ci.written } : null, unwired: notes.filter((n) => n.startsWith(UNWIRED)).map((n) => n.slice(UNWIRED.length).trim()) }, exit: EXIT.OK,
   };
 }

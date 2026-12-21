@@ -13,6 +13,7 @@ import { readText } from "../core/fsx.js";
 import { checkData } from "../core/rules-audit.js";
 import { projectRoot } from "./common.js";
 import { runSync } from "./sync.js";
+import { ciStatus, WORKFLOW_PATH } from "../core/ci.js";
 import { skillDrift, skillHome, projectSkillDir } from "./setup.js";
 const MIN_NODE = { major: 22, minor: 6 };
 const AGENT = {
@@ -110,6 +111,21 @@ export function runDoctor(ctx, args = {}) {
     catch (e) {
         fail(e.message);
     }
+    // Layer 3 is the one an agent cannot switch off, and only where something runs it. A guest touches no shared file, so no CI is asked of it.
+    try {
+        if (fs.existsSync(configPath(root)) && readConfig(root).profile !== 'guest') {
+            const ci = ciStatus(root);
+            if (ci.shallow.length)
+                warn(`${ci.shallow[0]} runs rulesmith verify on a shallow checkout, which has no commit range to read: set fetch-depth: 0 on actions/checkout`);
+            else if (ci.verifying.length)
+                pass(`CI runs rulesmith verify (${ci.verifying[0]})`);
+            else
+                warn(ci.github
+                    ? `no CI workflow runs rulesmith verify, so a commit made with --no-verify, or in a clone without the hooks, is never checked: run rulesmith sync (writes ${WORKFLOW_PATH})`
+                    : 'no CI pipeline runs rulesmith verify, so a commit made with --no-verify, or in a clone without the hooks, is never checked: add `rulesmith verify --base origin/main` to the pipeline');
+        }
+    }
+    catch { /* the config error is already reported above */ }
     // The skill an agent loads to write the rules: installed once per user, current with this CLI.
     try {
         const cfgTool = fs.existsSync(configPath(root)) ? (readConfig(root).tool ?? 'opencode') : 'opencode';

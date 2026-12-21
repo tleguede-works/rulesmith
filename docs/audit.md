@@ -26,7 +26,7 @@ L'audit initial concluait qu'un agent pressé pouvait produire un jeu de règles
 |---|---|---|---|---|---|
 | Cas OpenCode (cause racine) | 3 | 3 | 0 | 0 | 0 |
 | Génération des règles (G1 à G13) | 13 | 5 | 4 | 2 | 2 |
-| Gate de commit et CI (C1 à C15) | 15 | 6 | 3 | 1 | 5 |
+| Gate de commit et CI (C1 à C15) | 15 | 7 | 3 | 1 | 4 |
 | Procédure du skill | 5 | 4 | 1 | 0 | 0 |
 | SKILL.md contre le skill d'origine | 10 | 10 | 0 | 0 | 0 |
 
@@ -110,7 +110,7 @@ La CI (`rulesmith verify`) est la seule barrière qui ne dépend pas de la machi
 | C11 | CORRIGÉ | PowerShell analysé comme du shell POSIX | Corrigé le 2026-12-21 : lecture PowerShell dédiée (backslash littéral, backtick d'échappement), cmdlets et alias d'écriture et de suppression, `iex`, `Start-Process`, `-Command`, `-EncodedCommand` décodé, appels .NET d'écriture. Test : 13 formes bloquées, 4 formes saines autorisées. |
 | C12 | PARTIEL | `hook uninstall` sans humain ; un faux CLI pointé par `.rulesmith/local/cli` | `uninstall` exige un humain (corrigé). Un faux CLI fait passer le commit local et `doctor` répond PASS ; la CI rattrape (pas de trailer, gates rejouées). |
 | C13 | OUVERT | Gates lexicales, ligne par ligne | `.mts`, `as any`, `Array<any>`, import sur deux lignes passent ; `glob.ts` inchangé. |
-| C14 | OUVERT | Aucun workflow CI généré ni vérifié par `doctor` ; `.github/workflows` non protégé | |
+| C14 | CORRIGÉ | Aucun workflow CI généré ni vérifié par `doctor` ; `.github/workflows` non protégé | Corrigé le 2026-12-21. `sync` et `init` écrivent `.github/workflows/rulesmith.yml` (clone complet, CLI épinglée, `verify --base origin/${{ github.base_ref }}`) sur un projet GitHub où rien ne lance `rulesmith verify`, sans jamais remplacer un fichier. `doctor` : PASS si un workflow ou une pipeline (GitLab, Azure, CircleCI, Jenkins, Bitbucket, Drone) le lance, WARN sur un checkout superficiel ou si rien ne le lance ; le profil guest est exempté. Le guard protège le workflow généré. Reste : un workflow de l'équipe qui n'est pas celui-ci reste modifiable par l'agent (revue de code humaine). |
 | C15 | OUVERT | Pas de hook pre-push ni pre-merge-commit ; le relecteur « read-only » a `Bash` | `agents/rules-reviewer.md` : `tools: Read, Grep, Glob, Bash`. |
 
 Ce qui tient : `commit -a` et `commit <pathspec>` passent par la gate ; une section citée qui n'existe pas est refusée ; en profil `owned`, un CLI absent bloque (exit 3) ; une règle modifiée sans nouveau lock bloque (exit 4) ; les formes simples (`-n`, `--no-verify`, `-c core.hooksPath`, `sed -i`, `rm -rf .rulesmith`) sont bloquées ; un octet BOM sur l'entrée du guard n'ouvre plus rien (corrigé le 2026-12-21).
@@ -175,10 +175,9 @@ Ajouts depuis : le skill lit les GENERATOR NOTES avant de remplir (une ligne `no
 
 ## Priorités restantes
 
-1. **C14, CI** : générer le workflow `verify` (`fetch-depth: 0`) et le faire vérifier par `doctor`.
-2. **G13/N2, waiver** : un message vrai, et un état cohérent entre `waive`, `status` et `check`.
-3. **G12, profil guest** : dire dans le README et dans `status` que les règles ne sont pas vérifiées en CI.
-4. **Documentation** : un template Diátaxis et MADR ; des overlays pour Python, Go et Rust.
+1. **G13/N2, waiver** : un message vrai, et un état cohérent entre `waive`, `status` et `check`.
+2. **G12, profil guest** : dire dans le README et dans `status` que les règles ne sont pas vérifiées en CI.
+3. **Documentation** : un template Diátaxis et MADR ; des overlays pour Python, Go et Rust.
 
 ## Sources et méthode
 
