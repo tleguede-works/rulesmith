@@ -461,6 +461,52 @@ function omissionProblems(file, base, requiredCount, lines, r) {
         out.push(`exceptions.omissions "${allowed.file}" needs a reason`);
     return out;
 }
+const wordIn = (hay, name) => new RegExp(`(^|[^\\w@/-])${escapeRe(name.toLowerCase())}($|[^\\w-])`).test(hay);
+/**
+ * A technology overlay is required where the project carries its signal (stack-detection.md): the report says it was merged
+ * (`overlay: react — …`) and a heading of that overlay stands in a rule file, or says why it does not apply
+ * (`no overlay: react — …`). A stack with no overlay in the kit is not covered here: R11 applies to it.
+ */
+function overlayProblems(r, dir, english) {
+    const out = [];
+    const manifest = r.manifestText.toLowerCase();
+    const minWords = Number(r.facts['rules.omission-reason-min-words'] ?? 3);
+    const lines = [...r.report.matchAll(/^\s*[-*]?\s*(no overlay|overlay):\s*`?([\w-]+?)(?:\.md)?`?\s*[—–-]+\s*(.+)$/gmi)].map((m) => ({ none: /^no/i.test(m[1]), name: m[2].toLowerCase(), reason: m[3].trim() }));
+    const heads = new Set([...r.ruleFiles.values()].flatMap((t) => t.replace(/<!--[\s\S]*?-->/g, '').split('\n').filter((l) => /^#{2,5}\s/.test(l)).map(headingKey)));
+    const hasAngular = Object.entries(r.facts).some(([k, v]) => k === 'overlay-signals.angular' && [...asList(v.files), ...asList(v.dependencies)].some((s) => wordIn(manifest, s) || [...r.files].some((f) => globToRegExp(s).test(f))));
+    for (const [key, spec] of Object.entries(r.facts)) {
+        if (!key.startsWith('overlay-signals.'))
+            continue;
+        const name = key.slice('overlay-signals.'.length);
+        const tpl = path.join(dir, 'tech', `${name}.md`);
+        if (!fs.existsSync(tpl))
+            continue;
+        const s = spec;
+        const found = [
+            ...asList(s.dependencies).filter((d) => wordIn(manifest, d)).map((d) => `dependency ${d}`),
+            ...asList(s.files).filter((g) => [...r.files].some((f) => globToRegExp(g).test(f))).map((g) => `file ${g}`),
+        ];
+        // A React runtime inside an Angular project is not React's component model (stack-detection.md).
+        if (!found.length || (name === 'react' && hasAngular))
+            continue;
+        const line = lines.find((l) => l.name === name);
+        const signal = [...new Set(found)].slice(0, 2).join(', ');
+        if (!line) {
+            out.push(`overlay ${name} applies (${signal}) and the report has neither "overlay: ${name} — <how it was merged>" nor "no overlay: ${name} — <reason>"`);
+            continue;
+        }
+        if (line.reason.split(/\s+/).filter(Boolean).length < minWords) {
+            out.push(`the report line for overlay ${name} has a reason of fewer than ${minWords} words`);
+            continue;
+        }
+        if (line.none || !english)
+            continue;
+        const titles = templateSections(readText(tpl)).filter((x) => !x.conditional);
+        if (titles.length && !titles.some((x) => [...heads].some((h) => headingMatcher(x.title).test(h))))
+            out.push(`the report says overlay ${name} was merged, but none of its sections (${titles.slice(0, 3).map((x) => '§' + x.title).join(', ')}) is a heading of any rule file`);
+    }
+    return out;
+}
 /**
  * A rule file copied from a template keeps the template's sections. The template is the source (SKILL.md R3): a filled
  * file that dropped a section lost rules, and a section left with a heading and nothing under it reads as covered.
@@ -513,9 +559,10 @@ function templateCoverage(r) {
                 offenders.push(`${f} has ${sections.length} section(s); its template has ${due} that are neither conditional nor recorded as omitted in ${REPORT_FILE}`);
         }
     }
+    offenders.push(...overlayProblems(r, dir, english));
     return {
         id, status: offenders.length ? 'fail' : 'pass',
-        detail: offenders.length ? 'a filled template lost sections: the template is the source' : `${compared} rule file(s) compared with their template${skipped ? `; ${skipped} section(s) omitted with a reason in the report` : ''}`,
+        detail: offenders.length ? 'a filled template lost sections, or a technology overlay the project needs was not applied: the template is the source' : `${compared} rule file(s) compared with their template${skipped ? `; ${skipped} section(s) omitted with a reason in the report` : ''}`,
         offenders: offenders.slice(0, 20),
     };
 }

@@ -115,7 +115,11 @@ For every selected template, `templates/<tier>/<name>.md` becomes
    that template: keep the sections, or ask the owner to approve it under
    `exceptions.omissions` (a file and a reason, part of the approved rule set).
 5. **Merge the overlay into its host file** at the section the overlay names; an overlay
-   adds rules, it does not replace the host's.
+   adds rules, it does not replace the host's. Record `overlay: <name> — <where it was
+   merged>` in the report. `template-coverage` requires that line for every overlay whose
+   signal the project carries (`src/facts/overlay-signals.yaml`, the table in
+   `stack-detection.md`), and a heading of that overlay in a rule file. An overlay that
+   does not apply to a module is recorded as `no overlay: <name> — <reason>`.
 6. **Give every ban, threshold and required import a `gates:` entry** in the file that
    states it (R6), with the syntax in [rule file template](references/rule-file-template.md)
    §The Gates block.
@@ -189,7 +193,7 @@ you have not checked.
 
 - `AGENTS.md` at the project root: commands, Definition of done, priorities, escalation, rule-file index. Nothing names the tool outside its managed block.
 - `.rulesmith/rules/<domain>.md` for every domain marked covered: the filled template, with a `gates:` block wherever the file states a ban, a threshold or a required import.
-- `.rulesmith/project/rules-report.md`: the template selection with the signal behind each choice, the row that excluded each omitted template, the provenance of every adapted section, one `notes:` line per template saying what its generator notes changed, one `omitted:` line per template section left out, and the kit limits found (R3, R9, R10).
+- `.rulesmith/project/rules-report.md`: the template selection with the signal behind each choice, the row that excluded each omitted template, the provenance of every adapted section, one `notes:` line per template saying what its generator notes changed, one `omitted:` line per template section left out, one `overlay: <name> — <how it was merged>` or `no overlay: <name> — <reason>` line per technology overlay the stack calls for, and the kit limits found (R3, R9, R10).
 
 ## Out of scope
 

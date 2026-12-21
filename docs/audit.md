@@ -25,7 +25,7 @@ L'audit initial concluait qu'un agent pressé pouvait produire un jeu de règles
 | Périmètre | Constats | Corrigés | Partiels | Limite documentée | Ouverts |
 |---|---|---|---|---|---|
 | Cas OpenCode (cause racine) | 3 | 3 | 0 | 0 | 0 |
-| Génération des règles (G1 à G13) | 13 | 4 | 3 | 2 | 4 |
+| Génération des règles (G1 à G13) | 13 | 5 | 3 | 2 | 3 |
 | Gate de commit et CI (C1 à C15) | 15 | 5 | 2 | 1 | 7 |
 | Procédure du skill | 5 | 4 | 1 | 0 | 0 |
 | SKILL.md contre le skill d'origine | 10 | 10 | 0 | 0 | 0 |
@@ -71,7 +71,7 @@ Bug connexe corrigé le 2026-12-18 : en init OpenCode seul, `doctor` ne se plaig
 | G2 | LIMITE DOCUMENTÉE | Faux TTY (`node --import`) passe `approve`, `init --confirm`, `waive`, `baseline --update` | Reproduit sous Windows ; README « Limits ». Seul `verify --signers` lie l'approbation au propriétaire. |
 | G3 | LIMITE DOCUMENTÉE | `rules.lock`, `confirmed`, décisions, waiver s'écrivent à la main | README « Limits » (ajouté le 2026-12-21). Le guard Claude Code refuse ces écritures ; `--signers` est la barrière. |
 | G4 | PARTIEL | `answer --by Owner` sans humain | Chaque réponse est marquée « relayed by an agent », listée à `approve`, et `via` figure dans `D-NNN.md`. `answers: human` (config) exige un terminal mais reste opt-in. L'agent peut encore se répondre à lui-même. |
-| G5 | OUVERT | Les overlays techno ne sont jamais exigés | Aucun domaine tech dans `rules.yaml` ; un projet React sans overlay passe. |
+| G5 | CORRIGÉ | Les overlays techno ne sont jamais exigés | Corrigé le 2026-12-21. `src/facts/overlay-signals.yaml` lie chaque overlay à ses signaux (dépendance, fichier). Quand le projet porte le signal, `template-coverage` exige dans le rapport `overlay: <nom> — <où>` plus un titre de l'overlay dans un fichier de règles, ou `no overlay: <nom> — <raison>`. Un runtime React dans un projet Angular n'exige pas l'overlay React. Reste : le contenu adapté de l'overlay n'est pas jugé, et Python, Go et Rust n'ont pas d'overlay. |
 | G6 | OUVERT | Étiquettes de source contrôlées en forme seulement | `[deduced: package.json:1]` (ligne `{`) et `[imposed: common sense]` passent ; une liste numérotée n'est pas lue. |
 | G7 | PARTIEL | Gates : glob vide, `severity: warn`, `§Q` | Fermé : une section inexistante est refusée. Ouvert : correspondance de section par préfixe (`§R` → « Rules »), glob sans fichier accepté si le projet n'a aucun fichier de cette extension, `warn` accepté, zéro gate accepté. |
 | G8 | CORRIGÉ | `{{…}}` entre backticks | `FAIL placeholders … security.md:7 {{npm run lint}}` |
@@ -175,13 +175,12 @@ Ajouts depuis : le skill lit les GENERATOR NOTES avant de remplir (une ligne `no
 
 ## Priorités restantes
 
-1. **G5, overlays techno** : exiger l'overlay quand le signal de stack existe.
-2. **G6, étiquettes de source** : retrouver l'extrait cité à la ligne indiquée.
-3. **C10 et C11, guard** : un lecteur PowerShell dédié, la casse, `git -C`, alias et `--config-env`. À traiter comme une aide, pas comme une barrière.
-4. **C14, CI** : générer le workflow `verify` (`fetch-depth: 0`) et le faire vérifier par `doctor`.
-5. **G13/N2, waiver** : un message vrai, et un état cohérent entre `waive`, `status` et `check`.
-6. **G12, profil guest** : dire dans le README et dans `status` que les règles ne sont pas vérifiées en CI.
-7. **Documentation** : un template Diátaxis et MADR ; des overlays pour Python, Go et Rust.
+1. **G6, étiquettes de source** : retrouver l'extrait cité à la ligne indiquée.
+2. **C10 et C11, guard** : un lecteur PowerShell dédié, la casse, `git -C`, alias et `--config-env`. À traiter comme une aide, pas comme une barrière.
+3. **C14, CI** : générer le workflow `verify` (`fetch-depth: 0`) et le faire vérifier par `doctor`.
+4. **G13/N2, waiver** : un message vrai, et un état cohérent entre `waive`, `status` et `check`.
+5. **G12, profil guest** : dire dans le README et dans `status` que les règles ne sont pas vérifiées en CI.
+6. **Documentation** : un template Diátaxis et MADR ; des overlays pour Python, Go et Rust.
 
 ## Sources et méthode
 

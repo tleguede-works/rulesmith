@@ -427,3 +427,37 @@ test('a file that omits most of its template needs an approved exception with a 
   const e = await cli(['exceptions', '--json'], d);
   assert.ok(e.json.data.rows.some((x: { kind: string; path: string }) => x.kind === 'OMISSION' && x.path === 'security.md'));
 });
+
+const withReact = (d: string): void => put(d, 'package.json', JSON.stringify({ name: 'fixture-project', type: 'module', scripts: { test: 'node --test' }, dependencies: { react: '^19.0.0' } }));
+const reportLine = (d: string, line: string): void => edit(d, '.rulesmith/project/rules-report.md', (s) => s.trimEnd() + '\n' + line + '\n');
+const overlayOffenders = async (d: string): Promise<string[]> => (await status(d, 'template-coverage')).offenders.filter((o: string) => /overlay/.test(o));
+
+test('an overlay the stack calls for must be applied or refused with a reason', async () => {
+  const d = await witness();
+  assert.deepEqual(await overlayOffenders(d), []);
+  withReact(d);
+  const none = await overlayOffenders(d);
+  assert.equal(none.length, 1, none.join('\n'));
+  assert.match(none[0], /overlay react applies \(dependency react\)/);
+  reportLine(d, '- no overlay: react — this module renders no component tree');
+  assert.deepEqual(await overlayOffenders(d), []);
+});
+
+test('an overlay recorded as merged needs one of its sections in a rule file, and a real reason', async () => {
+  const d = await witness();
+  withReact(d);
+  reportLine(d, '- overlay: react — merged');
+  assert.match((await overlayOffenders(d)).join('\n'), /fewer than 3 words/);
+  edit(d, '.rulesmith/project/rules-report.md', (s) => s.replace('- overlay: react — merged', '- overlay: react — merged into security.md'));
+  assert.match((await overlayOffenders(d)).join('\n'), /overlay react was merged, but none of its sections/);
+  edit(d, '.rulesmith/rules/security.md', (s) => s.trimEnd() + '\n\n## Component Boundaries\n\nA component is a pure function of its props.\n');
+  assert.deepEqual(await overlayOffenders(d), []);
+});
+
+test('a React runtime inside an Angular project needs no React overlay', async () => {
+  const d = await witness();
+  put(d, 'package.json', JSON.stringify({ name: 'fixture-project', type: 'module', scripts: { test: 'node --test' }, dependencies: { react: '^19.0.0', '@angular/core': '^20.0.0' } }));
+  const o = await overlayOffenders(d);
+  assert.ok(!o.some((x: string) => /overlay react/.test(x)), o.join('\n'));
+  assert.ok(o.some((x: string) => /overlay angular applies/.test(x)), o.join('\n'));
+});
