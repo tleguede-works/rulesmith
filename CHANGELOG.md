@@ -2,6 +2,9 @@
 
 ## 0.2.1
 
+- The waiver tells one story: `waive` says what it does (the audit and the gates are skipped, each commit still needs a clean
+  review), `check` and `verify` no longer fail a waived project on its own audit, `status` reports `waived` (exit 0, with the
+  waiver in the JSON), `doctor` warns instead of failing, and `approve` ends the waiver. A malformed waiver file is not read as one.
 - CI is generated and checked: `sync` and `init` write `.github/workflows/rulesmith.yml` (full clone, pinned CLI, `verify --base`)
   on a GitHub project where nothing runs `rulesmith verify`, without replacing a file. `doctor` passes when a workflow or
   pipeline runs it, warns on a shallow checkout or when none does, and the guard protects the generated workflow.

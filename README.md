@@ -226,6 +226,9 @@ gives `items` (status, message, files, fix) and `audit_failures`.
 - `approve` and `waive` refuse a non-interactive stdin, so an agent cannot approve its own
   rule set by accident. A script can still pretend to be a terminal: only `verify --signers`
   makes the approval the owner's.
+- `waive` is the owner's way out of rules for a project that has none: `check` and `verify` skip the audit and the gates, every
+  report says that no project rules were enforced, `status` and `doctor` say "waived", and each commit still needs a clean review.
+  `approve` ends the waiver. A waiver file must name its author, give a reason of 8 characters and carry a date to count.
 - The approval is a file: `rules.lock`, `rules-waiver.json` and `confirmed: true` in the config
   are all accepted when an agent with a terminal writes them by hand. The Claude Code guard
   refuses its writes to them, and `verify --signers` is what binds the approval to the owner.

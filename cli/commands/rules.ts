@@ -8,7 +8,7 @@ import { audit, loadRuleSet, omissionLines, REPORT_FILE, RULES_DIR, type AuditCh
 import { readRulesState, writeRulesState, writeDecision, readLock, hashRuleSet, rulesLockPath, type RulesState } from '../core/rules-state.ts';
 import { writeAtomic } from '../core/fsx.ts';
 import { gitUser } from '../core/git.ts';
-import { readWaiver, writeWaiver } from '../core/rules-gate.ts';
+import { readWaiver, writeWaiver, removeWaiver } from '../core/rules-gate.ts';
 import { projectRoot, requireHuman } from './common.ts';
 import { wrap } from '../core/wrap.ts';
 import type { View, ViewLine } from '../core/render.ts';
@@ -174,14 +174,16 @@ export async function runRules(ctx: Ctx, sub: string, pos: string[], a: RulesArg
 
   if (sub === 'status') {
     const b = blockers(root, rs, st, facts, cfg.confirmed);
+    // A waived project is not "not approved": check and verify let its commits through, and status says what they enforce.
+    const waiver = readWaiver(root);
     const lines = [...b.check.map((x) => `TO FIX    ${x}`), ...b.human.map((x) => `NEEDS HUMAN ${x}`)];
     // The agent's own work comes first: an owner decision still pending never hides a rule file left to write.
-    const exit = b.check.length ? EXIT.CHECK_FAILED : b.human.length ? EXIT.HUMAN_DECISION : EXIT.OK;
+    const exit = waiver ? EXIT.OK : b.check.length ? EXIT.CHECK_FAILED : b.human.length ? EXIT.HUMAN_DECISION : EXIT.OK;
     const openQuestions = st.questions.some((q) => q.status === 'open');
     const noStatus = b.check.map((x) => x.match(/^domain (\S+) has no status/)?.[1]).filter((x): x is string => !!x);
     const other = b.check.filter((x) => !/^domain \S+ has no status/.test(x));
     const view: View = {
-      header: `Project rules · ${b.approval === 'approved' ? 'approved' : 'not approved yet'}`, sections: [
+      header: `Project rules · ${waiver ? `waived by ${waiver.by}` : b.approval === 'approved' ? 'approved' : 'not approved yet'}`, sections: [
         ...(noStatus.length ? [{ label: 'Domains', lines: [{ kind: 'fail' as const, text: `${noStatus.length} without a status:` }, ...wrap(noStatus.join(', '), 80).map((t) => ({ text: `  ${t}` })), { text: '  write .rulesmith/rules/<name>.md, then: rulesmith domain <name> --status covered' }, { text: '  or omit it: rulesmith domain <name> --status not-applicable|unknown-blocking --reason "<signal>"' }] as ViewLine[] }] : []),
         ...(other.length ? [{ label: 'Audit', lines: other.map((x) => ({ kind: 'fail' as const, text: x })) }] : []),
         ...(b.human.length ? [{ label: 'Owner', lines: b.human.map((x) => ({ kind: 'wait' as const, text: x })) }] : []),
@@ -190,17 +192,21 @@ export async function runRules(ctx: Ctx, sub: string, pos: string[], a: RulesArg
     };
     return {
       view, title: 'rulesmith status', steps: lines,
-      result: exit === 0
+      result: waiver
+        ? `The rule set is waived by ${waiver.by} on ${waiver.at.slice(0, 10)} (${waiver.reason}): check and verify skip the audit and the gates, and no project rules are enforced.${b.check.length + b.human.length ? ` ${b.check.length + b.human.length} item(s) would block an approval.` : ''}`
+        : exit === 0
         ? `Rules are ready${b.approval === 'approved' ? ' and approved' : ' for approval'}.`
         : exit === EXIT.CHECK_FAILED
           ? `Not ready: ${b.check.length} item(s) for the agent to fix${b.human.length ? `, ${b.human.length} waiting on the owner` : ''}.`
           : 'A human decision is needed; nothing is left for the agent to fix.',
-      next: exit === EXIT.CHECK_FAILED
+      next: waiver
+        ? 'to enforce rules, finish the items above and ask the owner to run `rulesmith approve --by "<name>"`: the approval ends the waiver'
+        : exit === EXIT.CHECK_FAILED
         ? `fix the items marked TO FIX (first: ${b.check[0]})${b.human.length ? '; keep working while the owner settles the NEEDS HUMAN items' : ''}`
         : exit === EXIT.HUMAN_DECISION
           ? (openQuestions ? 'rulesmith questions, then put the round to the owner word for word' : `ask the owner: ${b.human[0]}`)
           : (b.approval === 'approved' ? undefined : 'ask the owner to run `rulesmith approve --by "<name>"` in their own terminal'),
-      data: { approval: b.approval, human: b.human, to_fix: b.check, agent_todo: b.check, owner_todo: b.human, audit: b.checks.map((c) => { const d = checkData(c); return c.status === 'fail' ? d : { id: d.id, status: d.status }; }), problems: problemsOf(b, st), files_to_fix: [...new Set(b.checks.filter((c) => c.status === 'fail').flatMap((c) => checkData(c).files))] }, exit,
+      data: { approval: waiver ? 'waived' : b.approval, waiver: waiver ?? null, human: b.human, to_fix: b.check, agent_todo: b.check, owner_todo: b.human, audit: b.checks.map((c) => { const d = checkData(c); return c.status === 'fail' ? d : { id: d.id, status: d.status }; }), problems: problemsOf(b, st), files_to_fix: [...new Set(b.checks.filter((c) => c.status === 'fail').flatMap((c) => checkData(c).files))] }, exit,
     };
   }
 
@@ -218,6 +224,7 @@ export async function runRules(ctx: Ctx, sub: string, pos: string[], a: RulesArg
     const listed = relayedText + (omitted.length ? `Template sections left out (${REPORT_FILE}):\n${omitted.slice(0, 30).map((o) => `  - ${o}`).join('\n')}${omitted.length > 30 ? `\n  … and ${omitted.length - 30} more` : ''}\n` : '');
     if (!(await ctx.prompter.confirm(`${listed}Approve the rule set (${rs.ruleFiles.size} rule files, ${omitted.length} template section(s) left out)? Any later change needs a new approval.`))) return { title: 'rulesmith approve', result: 'Not approved.', exit: EXIT.HUMAN_DECISION };
     writeAtomic(rulesLockPath(root), JSON.stringify({ approved_at: ctx.now().toISOString(), approved_by: a.by.trim(), files: hashRuleSet(rs.ruleFiles, rs.entryText, exceptionsHash(rs.cfg)) }, null, 2) + '\n');
+    removeWaiver(root);
     const reviewCount = reviewExceptions(rs.cfg).length;
     const gateCount = gateExceptions(rs.cfg).length;
     return {
@@ -232,9 +239,9 @@ export async function runRules(ctx: Ctx, sub: string, pos: string[], a: RulesArg
     requireHuman(ctx, 'waiving the project rules');
     if (!a.reason || a.reason.trim().length < 8) throw new RulesmithError('E-WAIVE-REASON', 'a waiver needs a reason of at least 8 characters', 'rulesmith waive --reason "<why this project needs no rule set>"', EXIT.USAGE);
     if (readWaiver(root)) return { title: 'rulesmith waive', result: 'The rules are already waived.', exit: EXIT.OK };
-    if (!(await ctx.prompter.confirm('Start commits without an approved rule set? The gate will not run, and every report says that no project rules were enforced.'))) return { title: 'rulesmith waive', result: 'Not waived.', exit: EXIT.HUMAN_DECISION };
+    if (!(await ctx.prompter.confirm('Start commits without an approved rule set? The audit and the gates will not run, and every report says that no project rules were enforced. The reviewer still reads each commit.'))) return { title: 'rulesmith waive', result: 'Not waived.', exit: EXIT.HUMAN_DECISION };
     writeWaiver(root, { by: gitUser(root), reason: a.reason.trim(), at: ctx.now().toISOString() });
-    return { title: 'rulesmith waive', result: 'Commits may proceed without an approved rule set. Every later report says that no project rules were enforced.', next: 'rulesmith status', exit: EXIT.OK };
+    return { title: 'rulesmith waive', result: 'The rule set is waived: rulesmith check and verify skip the audit and the gates, and every report says that no project rules were enforced. Each commit still needs a clean review. rulesmith approve ends the waiver.', next: 'rulesmith status', exit: EXIT.OK };
   }
 
   if (sub === 'where') {

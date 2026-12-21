@@ -112,10 +112,11 @@ export function runVerify(ctx, args) {
     const facts = loadFacts(ctx.kitRoot);
     const rs = loadRuleSet(root, cfg, facts, readRulesState(root).domains);
     const failures = [];
-    const failedChecks = audit(rs).filter((c) => c.status === 'fail');
+    const standing = rulesStanding(ctx.kitRoot, root);
+    // A waived project has no rule set to hold: the audit and the gates do not run, as in rulesmith check.
+    const failedChecks = standing === 'waived' ? [] : audit(rs).filter((c) => c.status === 'fail');
     for (const c of failedChecks)
         failures.push(`audit ${c.id}: ${c.detail}`);
-    const standing = rulesStanding(ctx.kitRoot, root);
     if (standing !== 'approved' && standing !== 'waived')
         failures.push(`the rule set is ${standing}, not approved`);
     const sync = runSync(ctx, { tool: cfg.tool ?? 'opencode', check: true });
@@ -124,7 +125,7 @@ export function runVerify(ctx, args) {
         failures.push(`the generated tool files or wiring drift: ${drift || sync.result} (run rulesmith sync)`);
     }
     const diff = readDiff(root, 'range', args.base);
-    const { violations, exemptions } = runGates(rs.gates, diff, root, gateExceptions(cfg));
+    const { violations, exemptions } = runGates(standing === 'waived' ? [] : rs.gates, diff, root, gateExceptions(cfg));
     for (const v of violations.filter((x) => x.severity === 'blocking'))
         failures.push(`${v.file}:${v.line} ${v.gate}: ${v.rule}`);
     let approval = null;

@@ -25,7 +25,7 @@ L'audit initial concluait qu'un agent pressé pouvait produire un jeu de règles
 | Périmètre | Constats | Corrigés | Partiels | Limite documentée | Ouverts |
 |---|---|---|---|---|---|
 | Cas OpenCode (cause racine) | 3 | 3 | 0 | 0 | 0 |
-| Génération des règles (G1 à G13) | 13 | 5 | 4 | 2 | 2 |
+| Génération des règles (G1 à G13) | 13 | 5 | 5 | 2 | 1 |
 | Gate de commit et CI (C1 à C15) | 15 | 7 | 3 | 1 | 4 |
 | Procédure du skill | 5 | 4 | 1 | 0 | 0 |
 | SKILL.md contre le skill d'origine | 10 | 10 | 0 | 0 | 0 |
@@ -79,7 +79,7 @@ Bug connexe corrigé le 2026-12-18 : en init OpenCode seul, `doctor` ne se plaig
 | G10 | PARTIEL | Une raison d'un caractère échappe un domaine optionnel | `--reason x` accepté ; `pg` n'est pas un signal (data-and-state et database-migrations passent) ; `performance` sans signal. Réact, express, `bullmq`, `.tf`, `next-auth`, `@anthropic-ai/sdk` sont détectés. |
 | G11 | CORRIGÉ | `baseline` écrase sans humain | « a baseline is already recorded », exit 4 ; `--update` sans TTY : exit 4. |
 | G12 | OUVERT | Profil guest : `.rulesmith/` exclu de Git, règles jamais vérifiées en CI, `status` affiche « approved » | `audit` dit `SKIP wiring` ; le README est muet. |
-| G13 | OUVERT | `waive` promet « commits may proceed » mais `check` bloque quand même | Le message est faux ; `status` dit encore « not approved » ; un waiver écrit à la main est lu comme `waived`. |
+| G13 | PARTIEL | `waive` promet « commits may proceed » mais `check` bloque quand même | Corrigé le 2026-12-21 : un projet waived saute l'audit et les gates dans `check` et `verify`, `waive` dit ce qu'il fait (« chaque commit exige encore une revue propre »), `status` répond `waived` (exit 0, waiver dans le JSON), `doctor` avertit au lieu d'échouer, `approve` met fin au waiver, un fichier mal formé n'est pas lu comme un waiver. Reste : un waiver bien formé écrit à la main est accepté (C4, `verify --signers`). |
 
 ## Procédure du skill
 
@@ -120,7 +120,7 @@ Ce qui tient : `commit -a` et `commit <pathspec>` passent par la gate ; une sect
 | ID | Gravité | Constat |
 |---|---|---|
 | N1 | Haute | **Omission en masse : CORRIGÉ le 2026-12-21.** Un script écrivait 7 fichiers d'une ligne, `omitted: x.md § <chaque section> — not needed here` pour tout le template, et `audit` répondait 15/15. Désormais `template-coverage` refuse une raison de moins de trois mots, la même raison sur plus de deux sections d'un fichier, et un fichier qui omet plus de la moitié des sections requises de son template, sauf entrée `exceptions.omissions` (fichier et raison) approuvée par le propriétaire et incluse dans le hash de l'approbation. Reste : un fichier peut garder ses sections avec une ligne creuse sous chaque titre ; seuls le relecteur et le propriétaire jugent le fond. |
-| N2 | Moyenne | `waive` et `status`/`check` se contredisent (voir G13). |
+| N2 | CORRIGÉ | `waive` et `status`/`check` se contredisent (voir G13). | Corrigé le 2026-12-21, voir G13. |
 | N3 | CORRIGÉ | Les chemins d'état du guard sont sensibles à la casse | Corrigé le 2026-12-21 : les motifs de chemins protégés ignorent la casse, et `.RULESMITH/project/rules.lock` est bloqué. |
 | N4 | Moyenne | `.rulesmith/rules/` est écrivable par le guard et seul `rules.lock` l'ancre ; sans `--signers`, ce lock se forge. |
 | N5 | Basse | Le guard Claude Code laisse passer les éditions si la CLI plante (il refuse toujours un commit, un push et l'écriture d'un fichier de contrôle). Documenté. |
@@ -175,9 +175,8 @@ Ajouts depuis : le skill lit les GENERATOR NOTES avant de remplir (une ligne `no
 
 ## Priorités restantes
 
-1. **G13/N2, waiver** : un message vrai, et un état cohérent entre `waive`, `status` et `check`.
-2. **G12, profil guest** : dire dans le README et dans `status` que les règles ne sont pas vérifiées en CI.
-3. **Documentation** : un template Diátaxis et MADR ; des overlays pour Python, Go et Rust.
+1. **G12, profil guest** : dire dans le README et dans `status` que les règles ne sont pas vérifiées en CI.
+2. **Documentation** : un template Diátaxis et MADR ; des overlays pour Python, Go et Rust.
 
 ## Sources et méthode
 

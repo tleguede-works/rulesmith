@@ -3,7 +3,7 @@ import { readConfig, gateExceptions } from "../core/config.js";
 import { loadFacts } from "../core/facts.js";
 import { audit, loadRuleSet, checkData } from "../core/rules-audit.js";
 import { readRulesState } from "../core/rules-state.js";
-import { rulesStanding } from "../core/rules-gate.js";
+import { rulesStanding, readWaiver } from "../core/rules-gate.js";
 import { indexTree, headCommit, git } from "../core/git.js";
 import { readDiff } from "../core/diff.js";
 import { runGates } from "../core/check.js";
@@ -22,7 +22,10 @@ export function runCheck(ctx, args) {
     const facts = loadFacts(ctx.kitRoot);
     const st = readRulesState(root);
     const rs = loadRuleSet(root, cfg, facts, st.domains);
-    const failed = audit(rs).filter((c) => c.status === 'fail');
+    // A waived project has no rule set to hold: the audit and the gates are skipped, and every report says so.
+    const standing = rulesStanding(ctx.kitRoot, root);
+    const waiver = standing === 'waived' ? readWaiver(root) : null;
+    const failed = waiver ? [] : audit(rs).filter((c) => c.status === 'fail');
     if (failed.length) {
         return {
             title: 'rulesmith check',
@@ -33,7 +36,6 @@ export function runCheck(ctx, args) {
             exit: EXIT.CHECK_FAILED,
         };
     }
-    const standing = rulesStanding(ctx.kitRoot, root);
     if (standing !== 'approved' && standing !== 'waived') {
         return {
             title: 'rulesmith check',
@@ -46,13 +48,14 @@ export function runCheck(ctx, args) {
     if (args.staged && diff.files.length === 0) {
         return { title: 'rulesmith check', result: 'nothing is staged', data: { violations: [] }, exit: EXIT.OK };
     }
-    const { violations, exemptions } = runGates(rs.gates, diff, root, gateExceptions(cfg));
+    const { violations, exemptions } = runGates(waiver ? [] : rs.gates, diff, root, gateExceptions(cfg));
     const blocking = violations.filter((v) => v.severity === 'blocking');
     const warnings = violations.filter((v) => v.severity === 'warn');
     const exemptionLines = exemptions
         .slice(0, 10)
         .map((e) => `EXEMPT  ${e.file} (${e.gate}: ${e.pattern}${e.source === 'config' ? ', config' : ''})${e.reason ? ` — ${e.reason}` : ''}`);
-    const steps = [...blocking, ...warnings].map(line).concat(exemptionLines);
+    const waivedNote = waiver ? `NOTE  the rule set is waived (${waiver.by}, ${waiver.at.slice(0, 10)}: ${waiver.reason}): the audit and the gates did not run, and no project rules were enforced` : '';
+    const steps = [...(waiver ? [waivedNote] : []), ...[...blocking, ...warnings].map(line)].concat(exemptionLines);
     if (blocking.length || (args.strict && warnings.length)) {
         return {
             title: 'rulesmith check', steps,
@@ -64,7 +67,7 @@ export function runCheck(ctx, args) {
     if (!args.staged) {
         return {
             title: 'rulesmith check', steps,
-            result: `${rs.gates.length} gate(s) pass over ${diff.files.length} file(s) since ${diff.base ?? 'the root commit'}${exemptions.length ? `, ${exemptions.length} exempt file(s)` : ''}`,
+            result: waiver ? 'the rule set is waived: no project rules were enforced over this range' : `${rs.gates.length} gate(s) pass over ${diff.files.length} file(s) since ${diff.base ?? 'the root commit'}${exemptions.length ? `, ${exemptions.length} exempt file(s)` : ''}`,
             data: { violations, exemptions, base: diff.base }, exit: EXIT.OK,
         };
     }
@@ -80,8 +83,8 @@ export function runCheck(ctx, args) {
     }
     return {
         title: 'rulesmith check', steps,
-        result: `the staged tree passes: ${rs.gates.length} gate(s)${exemptions.length ? `, ${exemptions.length} exempt file(s)` : ''}, reviewed clean by ${record.reviewer}`,
-        data: { violations, exemptions, review: 'clean', tree }, exit: EXIT.OK,
+        result: waiver ? `the staged tree is reviewed clean by ${record.reviewer}; the rule set is waived, so no project rules were enforced` : `the staged tree passes: ${rs.gates.length} gate(s)${exemptions.length ? `, ${exemptions.length} exempt file(s)` : ''}, reviewed clean by ${record.reviewer}`,
+        data: { violations, exemptions, review: 'clean', tree, standing: waiver ? 'waived' : 'approved' }, exit: EXIT.OK,
     };
 }
 /** `rulesmith check --commit-msg <file>`: append the durable trailer when the tree has a clean review. */

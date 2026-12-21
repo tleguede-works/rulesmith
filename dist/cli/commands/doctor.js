@@ -6,6 +6,7 @@ import { readConfig, exceptionsHash } from "../core/config.js";
 import { loadFacts } from "../core/facts.js";
 import { audit, loadRuleSet } from "../core/rules-audit.js";
 import { readRulesState, readLock, hashRuleSet } from "../core/rules-state.js";
+import { readWaiver } from "../core/rules-gate.js";
 import { git, gitVersion, gitDir, isRepo } from "../core/git.js";
 import { HOOKS, isRulesmithShim, shimIntact } from "../core/hooks.js";
 import { configPath, statePath, cliPathFile } from "../core/paths.js";
@@ -70,11 +71,18 @@ export function runDoctor(ctx, args = {}) {
         const rs = loadRuleSet(root, cfg, facts, readRulesState(root).domains);
         const failed = audit(rs).filter((c) => c.status === 'fail');
         auditFailures = failed.map(checkData);
-        check(!failed.length, `the audit passes (${rs.ruleFiles.size} rule files, ${rs.gates.length} gates)`, `the audit fails: ${failed.map((c) => c.id).join(', ')}`);
+        const waiver = readWaiver(root);
+        if (waiver && failed.length)
+            warn(`the audit fails (${failed.map((c) => c.id).join(', ')}), which the waiver by ${waiver.by} lets through`);
+        else
+            check(!failed.length, `the audit passes (${rs.ruleFiles.size} rule files, ${rs.gates.length} gates)`, `the audit fails: ${failed.map((c) => c.id).join(', ')}`);
         const lock = readLock(root);
         if (lock)
             approval = JSON.stringify(hashRuleSet(rs.ruleFiles, rs.entryText, exceptionsHash(rs.cfg))) === JSON.stringify(lock.files) ? 'approved' : 'changed';
-        check(approval === 'approved', 'the rule set is approved and unchanged', `the rule set is ${approval}: the owner runs rulesmith approve --by "<name>"`);
+        if (waiver)
+            warn(`the rule set is waived by ${waiver.by} (${waiver.reason}): no project rules are enforced; the owner runs rulesmith approve --by "<name>" to enforce them`);
+        else
+            check(approval === 'approved', 'the rule set is approved and unchanged', `the rule set is ${approval}: the owner runs rulesmith approve --by "<name>"`);
         const tool = cfg.tool ?? 'opencode';
         const hasAgent = (t) => fs.existsSync(path.join(root, AGENT[t]));
         const checkSync = (t) => {
