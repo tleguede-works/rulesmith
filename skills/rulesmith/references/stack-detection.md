@@ -138,6 +138,10 @@ reported with its reason, so "why is there no forms rule?" has an answer.
 | The project serves an HTTP API: a server framework in a manifest, route or controller files, or an OpenAPI / AsyncAPI document | `domain/api-design.md` | "no API served" |
 | The project runs as a service, a worker, a consumer or a scheduled job, or already has a logging, tracing or metrics dependency | `domain/observability.md` | "no running service" — e.g. a library or a static site |
 | A migration tool or folder, or an ORM that owns a schema (Flyway, Liquibase, Prisma, Alembic, Django or Rails migrations, Knex, TypeORM, Drizzle Kit, EF Core) | `domain/database-migrations.md` | "no database schema owned by the project" |
+| A broker, job-queue or scheduler client in a manifest (BullMQ, Kafka, RabbitMQ, SQS, Pub/Sub, Celery, Sidekiq, Quartz, `@nestjs/schedule`), or an AsyncAPI document | `domain/messaging-and-jobs.md` | "no work outside the request" |
+| A `Dockerfile` or compose file, CI workflow files, Terraform / OpenTofu / Pulumi / CloudFormation, Kubernetes manifests or a Helm chart | `domain/delivery-and-infrastructure.md` | "no pipeline, container or infrastructure in the repository" |
+| The project stores or processes data about people: user or customer entities, email / phone / address fields, an auth system, an analytics library | `domain/personal-data.md` | "no personal data" |
+| A model provider SDK, an LLM framework or a vector store client in a manifest | `domain/ai-features.md` | "the product calls no language model" |
 | The project calls an external system whose documentation doesn't fully specify its behaviour: a third-party API, a legacy backend, a payment or auth provider, a vendor platform | `domain/external-system-contracts.md` | "no external system" |
 | The project has network data access at all | `domain/data-and-state.md` | "no data layer" — still emitted for a project with a data layer, even a simple one |
 | A UI layer exists | `domain/ui-components.md`, `domain/accessibility.md` | "no UI layer" — e.g. a pure API service |

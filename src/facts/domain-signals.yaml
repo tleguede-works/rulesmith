@@ -38,6 +38,22 @@ observability:
 database-migrations:
   dependencies: [prisma, typeorm, sequelize, knex, drizzle-kit, drizzle-orm, alembic, flyway-core, liquibase-core, golang-migrate/migrate, diesel, sqlx, activerecord, "@mikro-orm/core"]
   extensions: [sql]
+# Work outside the request: a broker, a job queue or a scheduler.
+messaging-and-jobs:
+  dependencies: [bullmq, bull, bee-queue, agenda, kafkajs, amqplib, "@aws-sdk/client-sqs", "@google-cloud/pubsub", celery, rq, sidekiq, hangfire, quartz, spring-kafka, spring-boot-starter-amqp, "@nestjs/bull", "@nestjs/bullmq", "@nestjs/schedule", node-cron, nats]
+  extensions: []
+# The code is built and shipped by a pipeline or into a container.
+delivery-and-infrastructure:
+  dependencies: []
+  extensions: [tf, dockerfile]
+# Data about people: an auth system, an analytics or tracking library.
+personal-data:
+  dependencies: [next-auth, "@auth/core", passport, "@clerk/nextjs", firebase-auth, "@supabase/supabase-js", devise, django-allauth, spring-boot-starter-security, "@sentry/browser", posthog-js, mixpanel-browser, "@segment/analytics-next", "@amplitude/analytics-browser"]
+  extensions: []
+# The product calls a language model.
+ai-features:
+  dependencies: [openai, "@anthropic-ai/sdk", anthropic, "@google/genai", google-genai, ai, "@ai-sdk/openai", "@ai-sdk/anthropic", langchain, "@langchain/core", llamaindex, llama-index, "@mistralai/mistralai", ollama, "@pinecone-database/pinecone", weaviate-client, "@qdrant/js-client-rest", chromadb, pgvector]
+  extensions: []
 external-system-contracts:
   dependencies: [axios, node-fetch, got, requests, httpx, reqwest, okhttp, retrofit, "@aws-sdk/client-s3", stripe, dio]
   extensions: []

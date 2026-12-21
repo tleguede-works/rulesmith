@@ -2,6 +2,12 @@
 
 ## 0.2.1
 
+- Four optional domains, each with generator notes, detection signals and a stack-detection row:
+  `messaging-and-jobs` (at-least-once delivery, transactional outbox, idempotent consumers, dead letters),
+  `delivery-and-infrastructure` (locked workflow dependencies, read-only token, OIDC, non-root pinned images,
+  Pod Security Standards, config in the environment), `personal-data` (GDPR Art. 5, 17, 20, 25, 32, 33: inventory,
+  retention, erasure and export, privacy by default) and `ai-features` (OWASP Top 10 for LLM Applications 2025:
+  untrusted input and output, allowlisted tools, permission-filtered retrieval, evaluations, cost limits).
 - The generator notes are read before a template is filled: SKILL step 4 starts with them (detection, ownership,
   facts to re-verify, required declarations), the report carries `notes: <file>.md — <what they changed>` per
   template, and `template-coverage` refuses a rule file, or the entry file, whose template notes were not acknowledged.
