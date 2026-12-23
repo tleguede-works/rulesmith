@@ -85,6 +85,11 @@ family**, and a lower row can still add a non-conflicting overlay.
 | `pyproject.toml`, `requirements.txt`, `setup.py` or `Pipfile` | `tech/python.md` | — |
 | `go.mod` | `tech/go.md` | — |
 | `Cargo.toml` with a `[package]` or `[workspace]` table | `tech/rust.md` | — |
+| A `*.sln`, `*.slnx` or `*.csproj` file | `tech/dotnet.md` | — |
+| The Kotlin Gradle or Maven plugin, `kotlin-stdlib`, or `.kt` sources, outside the native folders of a Flutter or Expo app | `tech/kotlin.md` | `tech/java-spring.md` when Spring Boot is also present |
+| `vue` or `nuxt` in dependencies, or `nuxt.config.*` present | `tech/vue.md` | `tech/typescript-javascript.md` |
+| `svelte` or `@sveltejs/kit` in dependencies, or `svelte.config.*` present | `tech/svelte.md` | `tech/typescript-javascript.md` |
+| `express` in dependencies, and no NestJS row matched | `tech/node-express.md` | `tech/typescript-javascript.md` |
 | `tsconfig.json`, or `typescript` in dev dependencies | `tech/typescript-javascript.md` | — |
 | `jsconfig.json`, or a `.js`/`.jsx` source tree with no TypeScript | `tech/typescript-javascript.md`, TypeScript rows omitted | — |
 | A JavaScript or TypeScript source tree, no framework row matched | `tech/typescript-javascript.md` | — |
@@ -99,6 +104,10 @@ family**, and a lower row can still add a non-conflicting overlay.
 runtime", not "this project's component model is React's" — emitting
 `tech/react.md` there produces rules about hook boundaries and re-renders on a
 codebase whose components are Angular classes. The row order is what prevents it.
+The same holds for Kotlin in the `android/` folder of a Flutter or Expo app (the
+framework generates it) and for `express` under NestJS (the platform adapter):
+`kotlin` and `node-express` are not emitted there, and the audit does not require
+them (`src/facts/overlay-signals.yaml`, `unless`).
 
 **Where two overlays would conflict on the same mechanism** — the rendering
 family, the state-management rows — the more specific overlay wins and the

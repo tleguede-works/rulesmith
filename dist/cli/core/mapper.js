@@ -55,11 +55,14 @@ export function buildMap(root) {
     const flutter = fs.existsSync(path.join(root, 'pubspec.yaml'));
     const platform = new Set(['android', 'ios', 'web', 'linux', 'macos', 'windows']);
     const dirs = new Map();
+    // A .NET solution is one module: its project files are modules of their own only where no solution file exists.
+    const solution = files.some((f) => /\.slnx?$/.test(f));
+    const isManifest = (base) => MANIFESTS.includes(base) || /\.slnx?$/.test(base) || (!solution && base.endsWith('.csproj'));
     for (const f of files) {
         const base = path.posix.basename(f);
         if (flutter && platform.has(f.split('/')[0]))
             continue;
-        if (MANIFESTS.includes(base) && f.split('/').length <= 5 && !f.split('/').slice(0, -1).some((seg) => NOT_MODULES.has(seg))) {
+        if (isManifest(base) && f.split('/').length <= 5 && !f.split('/').slice(0, -1).some((seg) => NOT_MODULES.has(seg))) {
             const dir = path.posix.dirname(f);
             dirs.set(dir, [...(dirs.get(dir) ?? []), base]);
         }

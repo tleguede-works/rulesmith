@@ -23,6 +23,8 @@ export function detectStack(root: string): Detection {
   if (exists(root, 'pyproject.toml') || exists(root, 'requirements.txt')) return { stack: 'python', package_manager: null, signals: ['pyproject.toml or requirements.txt'], commands: { build: null, lint: null, typecheck: null, test: 'python -m pytest' } };
   if (exists(root, 'pom.xml')) return { stack: 'java-maven', package_manager: 'maven', signals: ['pom.xml'], commands: { build: 'mvn -q compile', lint: null, typecheck: null, test: 'mvn -q test' } };
   if (exists(root, 'build.gradle') || exists(root, 'build.gradle.kts')) return { stack: 'java-gradle', package_manager: 'gradle', signals: ['build.gradle'], commands: { build: 'gradle build', lint: null, typecheck: null, test: 'gradle test' } };
+  const sln = fs.readdirSync(root).find((f) => /\.(slnx?|csproj)$/.test(f));
+  if (sln) return { stack: 'dotnet', package_manager: 'nuget', signals: [sln], commands: { build: 'dotnet build', lint: 'dotnet format --verify-no-changes', typecheck: null, test: 'dotnet test' } };
   if (exists(root, 'pubspec.yaml')) return { stack: 'dart', package_manager: 'pub', signals: ['pubspec.yaml'], commands: { build: null, lint: 'dart analyze', typecheck: null, test: 'dart test' } };
   return { stack: 'unknown', signals: ['no known manifest found'], package_manager: null, commands: none };
 }

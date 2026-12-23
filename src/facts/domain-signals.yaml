@@ -20,23 +20,23 @@ i18n:
   dependencies: [i18next, react-i18next, react-intl, vue-i18n, "@angular/localize", flutter_localizations, next-intl, gettext]
   extensions: []
 data-and-state:
-  dependencies: [pg, mysql, mysql2, psycopg, psycopg2, asyncpg, mongodb, better-sqlite3, sqlite3, ioredis, "@reduxjs/toolkit", redux, zustand, mobx, pinia, vuex, prisma, typeorm, sequelize, mongoose, knex, drizzle-orm, sqlalchemy, gorm, diesel, riverpod, flutter_bloc]
+  dependencies: [pg, mysql, mysql2, psycopg, psycopg2, asyncpg, mongodb, better-sqlite3, sqlite3, ioredis, "@reduxjs/toolkit", redux, zustand, mobx, pinia, vuex, prisma, typeorm, sequelize, mongoose, knex, drizzle-orm, sqlalchemy, gorm, diesel, riverpod, flutter_bloc, Microsoft.EntityFrameworkCore, Npgsql, Dapper, exposed-core]
   extensions: []
 # A server framework means the project answers HTTP requests, so its errors have a wire format and codes (RFC 9457).
 error-codes:
-  dependencies: [express, fastify, koa, "@hapi/hapi", "@nestjs/core", hono, flask, django, fastapi, starlette, spring-boot-starter-web, spring-boot-starter-webflux, gin-gonic/gin, labstack/echo, gofiber/fiber, actix-web, axum, rocket, laravel/framework, rails]
+  dependencies: [express, fastify, koa, "@hapi/hapi", "@nestjs/core", hono, flask, django, fastapi, starlette, spring-boot-starter-web, spring-boot-starter-webflux, gin-gonic/gin, labstack/echo, gofiber/fiber, actix-web, axum, rocket, laravel/framework, rails, Microsoft.NET.Sdk.Web, ktor-server-core]
   extensions: []
 # A served HTTP API has a contract, status codes, pagination and versioning to keep consistent.
 api-design:
-  dependencies: [express, fastify, koa, "@hapi/hapi", "@nestjs/core", hono, flask, django, djangorestframework, fastapi, starlette, spring-boot-starter-web, spring-boot-starter-webmvc, spring-boot-starter-webflux, gin-gonic/gin, labstack/echo, gofiber/fiber, actix-web, axum, rocket, laravel/framework, rails]
+  dependencies: [express, fastify, koa, "@hapi/hapi", "@nestjs/core", hono, flask, django, djangorestframework, fastapi, starlette, spring-boot-starter-web, spring-boot-starter-webmvc, spring-boot-starter-webflux, gin-gonic/gin, labstack/echo, gofiber/fiber, actix-web, axum, rocket, laravel/framework, rails, Microsoft.NET.Sdk.Web, ktor-server-core]
   extensions: []
 # A running service, or a telemetry library already present.
 observability:
-  dependencies: [express, fastify, koa, "@hapi/hapi", "@nestjs/core", hono, flask, django, fastapi, starlette, spring-boot-starter-web, spring-boot-starter-webmvc, spring-boot-starter-webflux, gin-gonic/gin, labstack/echo, gofiber/fiber, actix-web, axum, rocket, laravel/framework, rails, "@opentelemetry/api", opentelemetry-api, micrometer-core, pino, winston, structlog, serilog, prom-client, "@sentry/node"]
+  dependencies: [express, fastify, koa, "@hapi/hapi", "@nestjs/core", hono, flask, django, fastapi, starlette, spring-boot-starter-web, spring-boot-starter-webmvc, spring-boot-starter-webflux, gin-gonic/gin, labstack/echo, gofiber/fiber, actix-web, axum, rocket, laravel/framework, rails, "@opentelemetry/api", opentelemetry-api, micrometer-core, pino, winston, structlog, serilog, prom-client, "@sentry/node", Microsoft.NET.Sdk.Web, ktor-server-core]
   extensions: []
 # A migration tool or an ORM that owns a schema.
 database-migrations:
-  dependencies: [pg, mysql2, psycopg, psycopg2, asyncpg, mongodb, prisma, typeorm, sequelize, knex, drizzle-kit, drizzle-orm, alembic, flyway-core, liquibase-core, golang-migrate/migrate, diesel, sqlx, activerecord, "@mikro-orm/core"]
+  dependencies: [pg, mysql2, psycopg, psycopg2, asyncpg, mongodb, prisma, typeorm, sequelize, knex, drizzle-kit, drizzle-orm, alembic, flyway-core, liquibase-core, golang-migrate/migrate, diesel, sqlx, activerecord, "@mikro-orm/core", Microsoft.EntityFrameworkCore.Design, Npgsql]
   extensions: [sql]
 # Work outside the request: a broker, a job queue or a scheduler.
 messaging-and-jobs:
@@ -63,5 +63,5 @@ external-system-contracts:
   extensions: []
 # A user interface or a server answers someone who waits: a page weight, a latency, a query cost.
 performance:
-  dependencies: [react, react-dom, vue, svelte, "@angular/core", next, nuxt, solid-js, preact, flutter, react-native, expo, express, fastify, koa, "@nestjs/core", hono, flask, django, fastapi, spring-boot-starter-web, spring-boot-starter-webflux]
+  dependencies: [react, react-dom, vue, svelte, "@angular/core", next, nuxt, solid-js, preact, flutter, react-native, expo, express, fastify, koa, "@nestjs/core", hono, flask, django, fastapi, spring-boot-starter-web, spring-boot-starter-webflux, Microsoft.NET.Sdk.Web, ktor-server-core, "@sveltejs/kit"]
   extensions: [tsx, jsx, vue, svelte]
