@@ -1,7 +1,9 @@
 # Signals that make a technology overlay apply (skills/rulesmith/references/stack-detection.md §Technology overlays). A project that
 # carries a signal must record `overlay: <name> — <how it was merged>` in the rules report, and a heading of that overlay must appear
 # in a rule file, or `no overlay: <name> — <reason>`. `dependencies` are whole-word names looked up in every manifest; `files` are
-# globs over the project's files.
+# globs over the project's files. `unless` names overlays whose signal makes this one not apply: a React runtime inside Angular is
+# not React's component model, the native folders of a Flutter or Expo app carry Kotlin that the framework generates, and NestJS
+# runs on Express without being an Express app.
 flutter-dart:
   dependencies: [flutter]
   files: []
@@ -14,6 +16,7 @@ nextjs:
 react:
   dependencies: [react, react-dom]
   files: []
+  unless: [angular]
 node-nestjs:
   dependencies: ["@nestjs/core", "@nestjs/common"]
   files: []
@@ -32,6 +35,23 @@ go:
 rust:
   dependencies: []
   files: [Cargo.toml, "**/Cargo.toml"]
+dotnet:
+  dependencies: []
+  files: ["**/*.csproj", "**/*.sln", "**/*.slnx"]
+kotlin:
+  dependencies: [org.jetbrains.kotlin, kotlin-stdlib, kotlin-gradle-plugin, kotlin-maven-plugin, 'kotlin("jvm")', 'kotlin("android")', 'kotlin("multiplatform")']
+  files: ["**/*.kt"]
+  unless: [flutter-dart, react-native-expo]
+vue:
+  dependencies: [vue, nuxt]
+  files: ["**/nuxt.config.*"]
+svelte:
+  dependencies: [svelte, "@sveltejs/kit"]
+  files: ["**/svelte.config.*"]
+node-express:
+  dependencies: [express]
+  files: []
+  unless: [node-nestjs]
 typescript-javascript:
   dependencies: [typescript]
   files: [tsconfig.json, "**/tsconfig.json", jsconfig.json, "**/jsconfig.json"]

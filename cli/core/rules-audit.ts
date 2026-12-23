@@ -53,7 +53,7 @@ export const REPORT_FILE = '.rulesmith/project/rules-report.md';
 export const BLOCK_START = '<!-- rulesmith:start -->';
 export const BLOCK_END = '<!-- rulesmith:end -->';
 
-const MANIFESTS = /(^|\/)(package\.json|go\.mod|Cargo\.toml|pyproject\.toml|requirements\.txt|pom\.xml|build\.gradle(\.kts)?|pubspec\.yaml)$/;
+const MANIFESTS = /(^|\/)(package\.json|go\.mod|Cargo\.toml|pyproject\.toml|requirements\.txt|pom\.xml|build\.gradle(\.kts)?|libs\.versions\.toml|pubspec\.yaml|[^/]+\.csproj|Directory\.Packages\.props)$/;
 
 export function stripManagedBlock(text: string): string {
   const i = text.indexOf(BLOCK_START), j = text.indexOf(BLOCK_END);
@@ -420,19 +420,22 @@ function overlayProblems(r: RuleSet, dir: string, english: boolean): string[] {
   const minWords = Number(r.facts['rules.omission-reason-min-words'] ?? 3);
   const lines = [...r.report.matchAll(/^\s*[-*]?\s*(no overlay|overlay):\s*`?([\w-]+?)(?:\.md)?`?\s*[—–-]+\s*(.+)$/gmi)].map((m) => ({ none: /^no/i.test(m[1]), name: m[2].toLowerCase(), reason: m[3].trim() }));
   const heads = new Set([...r.ruleFiles.values()].flatMap((t) => t.replace(/<!--[\s\S]*?-->/g, '').split('\n').filter((l) => /^#{2,5}\s/.test(l)).map(headingKey)));
-  const hasAngular = Object.entries(r.facts).some(([k, v]) => k === 'overlay-signals.angular' && [...asList((v as { files?: string[] }).files), ...asList((v as { dependencies?: string[] }).dependencies)].some((s) => wordIn(manifest, s) || [...r.files].some((f) => globToRegExp(s).test(f))));
+  type Spec = { dependencies?: string[]; files?: string[]; unless?: string[] };
+  const signals = new Map<string, { spec: Spec; found: string[] }>();
   for (const [key, spec] of Object.entries(r.facts)) {
     if (!key.startsWith('overlay-signals.')) continue;
-    const name = key.slice('overlay-signals.'.length);
-    const tpl = path.join(dir, 'tech', `${name}.md`);
-    if (!fs.existsSync(tpl)) continue;
-    const s = spec as { dependencies?: string[]; files?: string[] };
-    const found = [
+    const s = spec as Spec;
+    signals.set(key.slice('overlay-signals.'.length), { spec: s, found: [
       ...asList(s.dependencies).filter((d) => wordIn(manifest, d)).map((d) => `dependency ${d}`),
       ...asList(s.files).filter((g) => [...r.files].some((f) => globToRegExp(g).test(f))).map((g) => `file ${g}`),
-    ];
-    // A React runtime inside an Angular project is not React's component model (stack-detection.md).
-    if (!found.length || (name === 'react' && hasAngular)) continue;
+    ] });
+  }
+  for (const [name, { spec, found }] of signals) {
+    const tpl = path.join(dir, 'tech', `${name}.md`);
+    if (!fs.existsSync(tpl)) continue;
+    // A more specific stack absorbs this signal: a React runtime inside Angular, Kotlin generated in a Flutter or Expo app,
+    // Express under NestJS (stack-detection.md).
+    if (!found.length || asList(spec.unless).some((o) => signals.get(o)?.found.length)) continue;
     const line = lines.find((l) => l.name === name);
     const signal = [...new Set(found)].slice(0, 2).join(', ');
     if (!line) { out.push(`overlay ${name} applies (${signal}) and the report has neither "overlay: ${name} — <how it was merged>" nor "no overlay: ${name} — <reason>"`); continue; }
@@ -505,7 +508,7 @@ function domainSignals(r: RuleSet): AuditCheck {
     const spec = r.facts[`domain-signals.${domain}`] as { dependencies?: string[]; extensions?: string[] } | undefined;
     const found: string[] = [];
     if (domain === 'testing' && hasTest) found.push('a test command is configured');
-    if (domain === 'dependency-security' && /"(dependencies|devDependencies)"\s*:\s*\{\s*"|\[dependencies\]|^require\b|^\s*[\w.-]+==|<dependency>|^dependencies:/m.test(r.manifestText)) found.push('a manifest declares dependencies');
+    if (domain === 'dependency-security' && /"(dependencies|devDependencies)"\s*:\s*\{\s*"|\[dependencies\]|^require\b|^\s*[\w.-]+==|<dependency>|<PackageReference\b|^dependencies:/m.test(r.manifestText)) found.push('a manifest declares dependencies');
     for (const d of asList(spec?.dependencies)) if (new RegExp(`(^|[^\\w@/-])${d.toLowerCase().replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}($|[^\\w-])`).test(manifest)) found.push(`dependency ${d}`);
     for (const e of asList(spec?.extensions)) if (exts.has(e)) found.push(`*.${e} files`);
     if (found.length) offenders.push(`${domain} is marked not-applicable ("${s.reason ?? 'no reason'}") but the project has: ${[...new Set(found)].slice(0, 3).join(', ')}`);

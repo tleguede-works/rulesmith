@@ -479,7 +479,16 @@ test('guest profile: status says the rules live on this machine and CI cannot ve
   assert.equal(owned.json.data.ci_verifies_rules, undefined);
 });
 
-for (const [overlay, file, text] of [['python', 'pyproject.toml', '[project]\nname = "p"\n'], ['go', 'go.mod', 'module example.com/p\n\ngo 1.26\n'], ['rust', 'Cargo.toml', '[package]\nname = "p"\nversion = "0.1.0"\n']]) {
+const pkgWith = (deps: { [k: string]: string }): string => JSON.stringify({ name: 'p', scripts: { test: 'echo' }, dependencies: deps });
+for (const [overlay, file, text] of [
+  ['python', 'pyproject.toml', '[project]\nname = "p"\n'],
+  ['go', 'go.mod', 'module example.com/p\n\ngo 1.26\n'],
+  ['rust', 'Cargo.toml', '[package]\nname = "p"\nversion = "0.1.0"\n'],
+  ['dotnet', 'Shop.csproj', '<Project Sdk="Microsoft.NET.Sdk.Web" />\n'],
+  ['kotlin', 'src/main/kotlin/App.kt', 'fun main() = println("p")\n'],
+  ['vue', 'nuxt.config.ts', 'export default defineNuxtConfig({})\n'],
+  ['svelte', 'svelte.config.js', 'export default {}\n'],
+]) {
   test(`the ${overlay} overlay is required where the project carries a ${file}`, async () => {
     const d = await witness();
     put(d, file, text);
@@ -516,3 +525,31 @@ for (const dep of ['pg', 'mysql2', 'mongodb']) {
     assert.equal(c.status, 'fail', JSON.stringify(c));
   });
 }
+
+for (const [overlay, deps] of [['vue', { vue: '^3.5.0' }], ['svelte', { svelte: '^5.0.0' }], ['node-express', { express: '^5.2.0' }]] as const) {
+  test(`the ${overlay} overlay is required where a manifest carries its dependency`, async () => {
+    const d = await witness();
+    put(d, 'package.json', pkgWith(deps));
+    assert.ok((await overlayOffenders(d)).some((x: string) => new RegExp(`overlay ${overlay} applies \\(dependency `).test(x)));
+  });
+}
+
+test('the kotlin overlay is required where the build applies the Kotlin plugin, and not in the android folder of a Flutter app', async () => {
+  const d = await witness();
+  put(d, 'build.gradle.kts', 'plugins {\n  kotlin("jvm") version "2.4.20"\n}\n');
+  assert.ok((await overlayOffenders(d)).some((x: string) => /overlay kotlin applies \(dependency kotlin\("jvm"\)/.test(x)));
+  const f = await witness();
+  put(f, 'pubspec.yaml', 'name: p\ndependencies:\n  flutter:\n    sdk: flutter\n');
+  put(f, 'android/app/src/main/kotlin/MainActivity.kt', 'class MainActivity\n');
+  const o = await overlayOffenders(f);
+  assert.ok(!o.some((x: string) => /overlay kotlin/.test(x)), o.join('\n'));
+  assert.ok(o.some((x: string) => /overlay flutter-dart applies/.test(x)), o.join('\n'));
+});
+
+test('express under NestJS needs the NestJS overlay, not the Express one', async () => {
+  const d = await witness();
+  put(d, 'package.json', pkgWith({ '@nestjs/core': '^12.0.0', express: '^5.2.0' }));
+  const o = await overlayOffenders(d);
+  assert.ok(!o.some((x: string) => /overlay node-express/.test(x)), o.join('\n'));
+  assert.ok(o.some((x: string) => /overlay node-nestjs applies/.test(x)), o.join('\n'));
+});

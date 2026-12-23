@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- Five technology overlays: `dotnet` (SDK pinned in `global.json`, nullable and warnings as errors, Central Package
+  Management, locked restore and NuGet Audit, async with `CancellationToken` and `TimeProvider`, Problem Details),
+  `kotlin` (toolchain and version catalog, no `!!`, sealed types, structured concurrency, no `runCatching` around a
+  suspending call, detekt and ktlint), `vue` (`<script setup>`, typed props and emits, `computed` over watchers, Pinia,
+  a Nuxt section), `svelte` (runes, snippets, a SvelteKit section on server loads, private env, form actions and CSRF) and
+  `node-express` (Express 5 error handling and path syntax, validation at the boundary, `trust proxy`, shutdown on SIGTERM).
+- An overlay signal can name the overlays that absorb it (`unless` in `overlay-signals.yaml`): Kotlin in the native folder of
+  a Flutter or Expo app and Express under NestJS are not required, as React inside Angular already was not.
+- `.csproj`, `Directory.Packages.props` and `gradle/libs.versions.toml` are read as manifests, so .NET and Kotlin
+  dependencies trigger the optional domains; `map` detects a .NET solution as one `dotnet` module with its commands.
+
 ## 0.2.1
 
 - `doctor` warns when CI runs `rulesmith verify` without `--signers`: the approval, a waiver and a review record can then be written by hand and pass.

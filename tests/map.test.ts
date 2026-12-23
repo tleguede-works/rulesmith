@@ -30,3 +30,18 @@ test('a Node monorepo still maps its workspace packages', async () => {
   assert.equal(r.code, 0, r.err);
   assert.deepEqual(r.json.data.modules.map((m: any) => m.name).sort(), ['packages-api', 'root']);
 });
+
+test('a .NET solution maps one module with the dotnet commands, not one module per project file', async () => {
+  const d = makeProject();
+  execFileSync('git', ['rm', '-q', 'package.json'], { cwd: d });
+  execFileSync('git', ['commit', '-qm', 'chore: dotnet scaffold'], { cwd: d });
+  for (const p of ['Shop.slnx', 'src/Shop.Api/Shop.Api.csproj', 'tests/Shop.Api.Tests/Shop.Api.Tests.csproj']) {
+    fs.mkdirSync(path.dirname(path.join(d, p)), { recursive: true });
+    fs.writeFileSync(path.join(d, p), '<Project Sdk="Microsoft.NET.Sdk" />\n');
+  }
+  const r = await cli(['map', '--json'], d);
+  assert.equal(r.code, 0, r.err);
+  assert.deepEqual(r.json.data.modules.map((m: any) => m.name), ['app']);
+  assert.equal(r.json.data.modules[0].stack, 'dotnet');
+  assert.equal(r.json.data.modules[0].commands.test, 'dotnet test');
+});

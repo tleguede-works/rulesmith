@@ -43,7 +43,7 @@ per domain under `.rulesmith/rules/`: architecture, coding standards, security, 
 quality gates, and the optional domains your project needs (accessibility, i18n, API design,
 observability, database migrations, messaging and jobs, delivery and infrastructure, personal
 data, AI features, documentation, and more), with an overlay for your stack (React, Next.js, Angular,
-NestJS, Spring, Flutter, Expo, TypeScript, Python, Go, Rust).
+NestJS, Express, Spring, Flutter, Expo, Vue, Svelte, TypeScript, Python, Go, Rust, Kotlin, .NET).
 
 Rulesmith ships three things:
 
@@ -238,7 +238,7 @@ gives `items` (status, message, files, fix) and `audit_failures`.
   refuses its writes to them, and `verify --signers` is what binds the approval to the owner.
 - A `[deduced: file:line]` tag is checked against the cited line (it holds code and shares a word with the rule) and an
   `[imposed: …]` tag may not say "common sense". That catches careless citations, not a rule that fits the wrong line on purpose.
-- A technology overlay the stack calls for (React, Next.js, NestJS, Spring, Angular, Flutter, Expo, TypeScript, Python, Go, Rust) is required
+- A technology overlay the stack calls for (React, Next.js, NestJS, Express, Spring, Angular, Vue, Svelte, Flutter, Expo, TypeScript, Python, Go, Rust, Kotlin, .NET) is required
   in the report, merged under a heading of the overlay, or refused there with a reason. Whether its content was adapted is not checked.
 - A rule file may omit at most half of its template's sections, each with its own reason; more needs
   an `exceptions.omissions` entry the owner approves. The cap bounds the damage, it does not read the rules.

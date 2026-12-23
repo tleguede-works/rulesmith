@@ -1,6 +1,6 @@
 # Audit rulesmith : failles de génération des règles et standards seniors
 
-Mis à jour le 2026-12-21 sur la branche `fix/0.2.1-rules-generation` (HEAD `5294fba`, 188 tests). Audit initial du 2026-12-17 sur la 0.2.0 (commit `265452e`).
+Mis à jour le 2026-12-23 sur la branche `feat/overlays-dotnet-kotlin-vue-svelte-express` (198 tests). Audit initial du 2026-12-17 sur la 0.2.0 (commit `265452e`).
 
 ## Comment lire ce document
 
@@ -31,7 +31,7 @@ L'audit initial concluait qu'un agent pressé pouvait produire un jeu de règles
 | Nouveaux constats (N1 à N7) | 7 | 3 | 0 | 3 | 1 |
 | SKILL.md contre le skill d'origine | 10 | 10 | 0 | 0 | 0 |
 
-## Historique des corrections (31 commits, 188 tests)
+## Historique des corrections (32 commits, 198 tests)
 
 | Commit | Ce qu'il corrige |
 |---|---|
@@ -63,6 +63,7 @@ L'audit initial concluait qu'un agent pressé pouvait produire un jeu de règles
 | docs: refresh the audit at 09fdbec | Statuts, historique et comptes remis à jour. |
 | feat(rules): documentation domain, Python, Go and Rust overlays | Le dernier domaine senior de l'audit initial et les trois overlays manquants ; signaux de détection et overlay exigé. |
 | fix(gates): the remaining partial findings | G7, G10, C7, C13, C15 : sections et gates plus stricts, raison de domaine, signaux de base de données, profil dans le hash, hook pre-push. |
+| feat(rules): .NET, Kotlin, Vue, Svelte and Express overlays | Les cinq overlays restants, leurs signaux et exclusions (`unless`), `.csproj` et catalogue Gradle lus comme manifestes, solution .NET détectée par `map`. |
 
 ## Cas OpenCode : des domaines « covered » sans aucun fichier de règles
 
@@ -115,7 +116,7 @@ La CI (`rulesmith verify`) est la seule barrière qui ne dépend pas de la machi
 | C5 | LIMITE DOCUMENTÉE | Trailer `Rulesmith-Reviewed` forgeable (nom + 12 caractères de `git write-tree`) | Sur du contenu qui viole une gate, `verify` échoue quand même ; le README ne prétend plus que la CI attrape un trailer forgé. |
 | C6 | CORRIGÉ | `verify` ignore les merges | un merge qui apporte du contenu échoue sans trailer |
 | C7 | CORRIGÉ | `profile` hors du hash ; une exception + un lock recalculé passent | Corrigé le 2026-12-21 : l'empreinte des exceptions et le profil sont dans `rules.lock` ; `owned` → `guest` demande une nouvelle approbation. Une exception avec un lock recalculé à la main reste le cas C4. |
-| C8 | CORRIGÉ | Le guard Claude Code ne surveille que Bash | matcher `Bash\|PowerShell\|Write\|Edit\|MultiEdit\|NotebookEdit` ; `rules.lock`, waiver, config, `.git/hooks`, `settings.json` bloqués. Reste : `.github/workflows` non protégé, et `.RULESMITH/…` (casse) passe (N3). |
+| C8 | CORRIGÉ | Le guard Claude Code ne surveille que Bash | matcher `Bash\|PowerShell\|Write\|Edit\|MultiEdit\|NotebookEdit` ; `rules.lock`, waiver, config, `.git/hooks`, `settings.json` bloqués. Le workflow généré est protégé depuis C14, la casse est ignorée depuis N3. |
 | C9 | CORRIGÉ | Windows, CLI hors PATH : le wrapper sort en 1 et tout passe | le wrapper refuse (exit 0 + deny) ; le plugin OpenCode refuse un commit sur toute erreur de CLI. |
 | C10 | PARTIEL | Le parseur du guard laisse passer `{ git commit --no-verify; }`, `GIT.EXE`, `$K`, `--config-env`, `export GIT_CONFIG_*`, alias, `node -e`, `python -c`, `npm run`, `find -exec`, `rm .git//hooks/…` | Corrigé le 2026-12-21 : accolades et `if`, casse de la commande, `$VAR` portant un sous-commande, `--config-env`, `GIT_CONFIG_*`, alias `-c`, `find -exec`, `cmd /c`, `node -e` et `python -c` qui nomment un gate sauté ou un chemin protégé, doubles `/` et `/./`. Reste : un fichier de script, `npm run`, une variable qui contient toute la commande, un langage inconnu. README : le guard est une aide, la CI est la barrière. |
 | C11 | CORRIGÉ | PowerShell analysé comme du shell POSIX | Corrigé le 2026-12-21 : lecture PowerShell dédiée (backslash littéral, backtick d'échappement), cmdlets et alias d'écriture et de suppression, `iex`, `Start-Process`, `-Command`, `-EncodedCommand` décodé, appels .NET d'écriture. Test : 13 formes bloquées, 4 formes saines autorisées. |
@@ -161,9 +162,9 @@ Chaque template cite maintenant ses normes et a été revérifié contre les doc
 
 accessibility (WCAG 2.2 AA, gate axe, EAA), ai-features (OWASP LLM Top 10 2025, EU AI Act), api-design (RFC 9110, 9457, 9745, OpenAPI 3.2), data-and-state (RFC 9110 ETag/If-Match), database-migrations (expand/contract), delivery-and-infrastructure (SLSA, durcissement des workflows, Pod Security Standards), dependency-security (CycloneDX 1.7, SLSA v1.2), design-system (DTCG 2025.10), error-codes (RFC 9457), errors-and-loading-states (RFC 9457, Retry-After, W3C Trace Context), external-system-contracts (OpenAPI, AsyncAPI 3.1, Pact), forms (autocomplete WHATWG, résumé d'erreurs), i18n (BCP 47, CLDR 49), messaging-and-jobs (outbox, consommateur idempotent, CloudEvents), observability (OpenTelemetry, W3C Trace Context), performance (Core Web Vitals, INP), personal-data (RGPD art. 5, 17, 20, 25, 32, 33), documentation (Diátaxis, MADR 4.0, exemples exécutés, build strict), testing, ui-components (ARIA APG).
 
-### Overlays techno (11 + 4 variantes)
+### Overlays techno (16 + 4 variantes)
 
-Corrigés sur les docs officielles : Next 16 (proxy.ts, APIs async, `next lint` supprimé, Server Actions = endpoints publics), Angular 22 (zoneless, `input()`, Vitest), React 19.3 et Compiler 1.0, TypeScript 6/7 et Node LTS, NestJS 12 (ESM, Standard Schema), Spring Boot 4 (`ProblemDetail`, `@MockitoBean`, Jackson 3, JSpecify, virtual threads), Expo SDK 58 et New Architecture, Flutter (codegen présenté comme décision), Python (pyproject, uv, ruff, typage, `asyncio.TaskGroup`), Go 1.27 (modules, erreurs, concurrence, golangci-lint v2, `govulncheck`), Rust (édition 2024, `rust-version`, table `[lints]`, `unsafe` documenté). Variantes : client-state-library, mui, nextjs-pages-router, ssr-hybrid.
+Corrigés sur les docs officielles : Next 16 (proxy.ts, APIs async, `next lint` supprimé, Server Actions = endpoints publics), Angular 22 (zoneless, `input()`, Vitest), React 19.3 et Compiler 1.0, TypeScript 6/7 et Node LTS, NestJS 12 (ESM, Standard Schema), Spring Boot 4 (`ProblemDetail`, `@MockitoBean`, Jackson 3, JSpecify, virtual threads), Expo SDK 58 et New Architecture, Flutter (codegen présenté comme décision), Python (pyproject, uv, ruff, typage, `asyncio.TaskGroup`), Go 1.27 (modules, erreurs, concurrence, golangci-lint v2, `govulncheck`), Rust (édition 2024, `rust-version`, table `[lints]`, `unsafe` documenté), .NET 11 et 10 LTS (`global.json`, nullable, Central Package Management, NuGet Audit, `TimeProvider`, Problem Details), Kotlin 2.4 (toolchain, concurrence structurée, `runCatching` et annulation, detekt), Vue 3.5 (`<script setup>`, `defineModel`, Pinia, section Nuxt ; Vapor Mode laissé en décision), Svelte 5 et SvelteKit (runes, snippets, env privé, actions de formulaire), Express 5 (promesses rejetées, syntaxe de chemin path-to-regexp 8, `trust proxy`). Variantes : client-state-library, mui, nextjs-pages-router, ssr-hybrid.
 
 ### Domaines seniors de l'audit initial
 
@@ -176,7 +177,7 @@ Corrigés sur les docs officielles : Next 16 (proxy.ts, APIs async, `next lint` 
 | CI/CD et release | PARTIEL : `delivery-and-infrastructure` (section Release and Rollback) et git-workflow ; pas de template DORA |
 | Documentation (Diátaxis, MADR) | CORRIGÉ : `documentation` (les quatre types, MADR via `architecture.md`, référence générée, exemples exécutés, build strict) |
 
-Aucun overlay pour .NET, Kotlin, Vue, Svelte ni Express : la ligne générique TypeScript les absorbe sans déclencher R10 ou R11.
+Ajoutés le 2026-12-23 : .NET, Kotlin, Vue, Svelte et Express. Un signal peut nommer les overlays qui l'absorbent (`unless`) : Kotlin dans le dossier natif d'une app Flutter ou Expo, Express sous NestJS et React dans Angular ne sont pas exigés. Les cinq sont tirés de la documentation, jamais appliqués à un vrai projet.
 
 ## SKILL.md contre le skill forge-rules d'origine
 
@@ -186,7 +187,7 @@ Ajouts depuis : le skill lit les GENERATOR NOTES avant de remplir (une ligne `no
 
 ## Priorités restantes
 
-Les priorités de l'audit initial sont toutes traitées. Reste à faire : des overlays pour .NET, Kotlin, Vue, Svelte et Express si un projet en a besoin (la ligne générique TypeScript absorbe les trois derniers), et les points ouverts ci-dessous.
+Les priorités de l'audit initial sont toutes traitées, et les overlays .NET, Kotlin, Vue, Svelte et Express sont ajoutés (2026-12-23). Reste : les points ouverts ci-dessous, et appliquer chaque overlay tiré de la documentation à un vrai projet pour corriger ce qui s'avère faux.
 
 Ouverts, laissés tels quels : C3 et C4 (revue et waiver falsifiables sans `--signers`, dit dans le README) et N4 (`.rulesmith/rules/` ancré par le seul `rules.lock`) ; ils demandent une signature, pas du code de plus. Partiels, avec leur reste dans le tableau : G4, G6, G13, C10, C12, C13, C15.
 
@@ -194,5 +195,5 @@ Ouverts, laissés tels quels : C3 et C4 (revue et waiver falsifiables sans `--si
 
 - Audit initial : rulesmith 0.2.0, commit `265452e`, 17 décembre 2026, six sous-agents (trois en attaque, trois en recherche web) et revérification des points clés dans le code.
 - Vérification : HEAD `5adc974`, 21 décembre 2026, un agent indépendant (les corrections G1, G5, G6, G12, G13, C10, C11, C14, N1 à N3, de `5e641fa` à `09fdbec`, sont vérifiées par des tests, pas rejouées par un agent indépendant), projets jetables, `RULESMITH_HOME` isolé. Non testé : `diff.external` avec `verify`, la signature `--signers` sur une vraie clé, un vrai terminal pour `approve`, le comportement d'OpenCode à l'exécution.
-- Tests : 188 passent (`npm test`), plus deux passages de bout en bout sur le paquet installé.
+- Tests : 198 passent (`npm test`), plus deux passages de bout en bout sur le paquet installé.
 - Pages inaccessibles lors de l'audit : EUR-Lex et iso.org (dates EAA tirées de nda.ie et Travers Smith). RFC 10017 : numéro et date lus sur la seule page datatracker. Édition OWASP LLM Top 10 2026 et Agentic Top 10 2026 non lues.
