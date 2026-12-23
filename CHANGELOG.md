@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0
 
 - A `cli-design` domain for a project that ships a command-line program, drawn from the Command Line Interface Guidelines
   (clig.dev, CC BY-SA 4.0, rewritten for the kit): flags and arguments, help, stdout for the result and stderr for the

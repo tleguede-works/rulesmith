@@ -9,7 +9,7 @@ plus a read-only reviewer that has to cite the rule it applies. It works with Cl
 OpenCode.
 
 ```sh
-npm i -g @tleguede-works/rulesmith   # see Install for the registry
+npm i -g https://github.com/tleguede-works/rulesmith/archive/refs/tags/v0.3.0.tar.gz   # no token, see Install
 rulesmith init                        # then ask your agent to run the rulesmith skill
 ```
 
@@ -150,7 +150,19 @@ The approval signature (above) is what the owner vouches for.
 /plugin install rulesmith@rulesmith
 ```
 
-**Terminal / CI (GitHub Packages today)**
+**Terminal / CI, no token (the release archive)**
+
+```
+npm i -g https://github.com/tleguede-works/rulesmith/archive/refs/tags/v0.3.0.tar.gz
+rulesmith setup           # done by the global install; run it again after an upgrade
+```
+
+The repository is public and ships the built CLI in `dist/`, so the archive of a release tag
+installs with no registry setting and no token. To upgrade, run the same command with the new
+tag. Use the archive URL, not `github:tleguede-works/rulesmith`: npm installs a Git
+dependency by packing a clone, and on Windows that step fails to extract the files.
+
+**Terminal / CI (GitHub Packages, with a token)**
 
 ```
 npm config set @tleguede-works:registry https://npm.pkg.github.com
