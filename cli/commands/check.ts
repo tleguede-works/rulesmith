@@ -14,7 +14,7 @@ import { projectRoot } from './common.ts';
 
 export interface CheckArgs { staged?: boolean; range?: boolean; base?: string; hook?: boolean; strict?: boolean; commitMsg?: string }
 
-const line = (v: Violation): string => `${v.severity === 'blocking' ? 'FAIL' : 'WARN'}  ${v.file}:${v.line} ${v.gate} — ${v.rule}: ${v.message}`;
+const line = (v: Violation): string => `${v.severity === 'blocking' ? 'FAIL' : 'WARN'}  ${v.file}:${v.line} ${v.gate} — ${v.rule}: ${v.message}${v.fix ? `\n      fix: ${v.fix}` : ''}`;
 
 /** `rulesmith check`: the commit gate. Audit, then the gates on the diff, then the review record bound to the tree. */
 export function runCheck(ctx: Ctx, args: CheckArgs): Result {

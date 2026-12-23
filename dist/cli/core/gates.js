@@ -133,7 +133,8 @@ export function parseGates(files) {
                     }
                 }
                 const reason = typeof raw.reason === 'string' ? raw.reason.trim() : undefined;
-                gates.push({ id, rule, on, severity, ...(reason ? { reason } : {}), kind, arg: kind === 'max-lines' ? Number(arg) : String(arg), file, line: block.line, exclude });
+                const fix = typeof raw.fix === 'string' && raw.fix.trim() ? raw.fix.trim() : undefined;
+                gates.push({ id, rule, on, severity, ...(reason ? { reason } : {}), ...(fix ? { fix } : {}), kind, arg: kind === 'max-lines' ? Number(arg) : String(arg), file, line: block.line, exclude });
             });
         }
     }

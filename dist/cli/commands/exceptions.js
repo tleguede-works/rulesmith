@@ -1,5 +1,5 @@
 import { EXIT } from "../core/output.js";
-import { readConfig, exceptionsHash, gateExceptions, normalizeExceptionList, omissionExceptions } from "../core/config.js";
+import { readConfig, exceptionsHash, gateExceptions, normalizeExceptionList, omissionExceptions, allowedDoors } from "../core/config.js";
 import { loadFacts } from "../core/facts.js";
 import { audit, loadRuleSet } from "../core/rules-audit.js";
 import { readRulesState, readLock, hashRuleSet } from "../core/rules-state.js";
@@ -19,6 +19,8 @@ export function runExceptions(ctx, args = {}) {
         rows.push({ kind: 'GATE', gate: e.gate, path: e.path, ...(e.reason ? { reason: e.reason } : {}), source: 'exceptions.gates' });
     for (const e of omissionExceptions(cfg))
         rows.push({ kind: 'OMISSION', path: e.file, ...(e.reason ? { reason: e.reason } : {}), source: 'exceptions.omissions' });
+    for (const a of allowedDoors(cfg))
+        rows.push({ kind: 'DOOR', path: a.id, ...(a.reason ? { reason: a.reason } : {}), source: 'one_way_doors.allow' });
     for (const g of rs.gates)
         for (const e of g.exclude)
             rows.push({ kind: 'GATE', gate: g.id, path: e.path, ...(e.reason ? { reason: e.reason } : {}), source: `${g.file}:${g.line}` });

@@ -33,9 +33,9 @@ A check that cannot run is reported `skip`, never `pass`.
 | `domain-signals` | A domain marked not-applicable while the project has a signal that makes it apply (a UI dependency, an i18n library, a configured test command) |
 | `budget` | Entry file and per-file ceilings from the facts; the total is reported, not a gate |
 | `rule-statuses` | A `[deduced]`, `[decided]` or `[imposed]` tag whose evidence does not resolve, or a `[recommended]` outside the recommendations section |
-| `exceptions` | A review or gate exception that is too broad, has no reason, names an unknown gate, or covers a control path |
+| `exceptions` | A review or gate exception that is too broad, has no reason, names an unknown gate, or covers a control path; a one-way door switched off with no reason or an unknown id, or one added with no reason or a pattern that does not compile |
 | `template-coverage` | A rule file copied from a template that lost one of the template's sections without an `omitted:` line in the rules report, or a heading with nothing under it. In a non-English project the sections are counted, since the headings are translated |
-| `gates-resolve` | A `gates:` entry with a duplicate id, a `rule:` section that does not exist, an invalid glob, a regex that does not compile, an unknown kind, or an invalid severity |
+| `gates-resolve` | A `gates:` entry with a duplicate id, no `fix:` of at least 3 words, a `rule:` section that does not exist, an invalid glob, a regex that does not compile, an unknown kind, or an invalid severity |
 
 **A failure here is a defect, not a discussion.** Fix the rule files and run it
 again. Each check ships with a mutation fixture that makes it fail and a clean

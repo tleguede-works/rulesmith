@@ -1,6 +1,6 @@
 # Audit rulesmith : failles de génération des règles et standards seniors
 
-Mis à jour le 2026-12-23 sur la branche `feat/overlays-dotnet-kotlin-vue-svelte-express` (198 tests). Audit initial du 2026-12-17 sur la 0.2.0 (commit `265452e`).
+Mis à jour le 2026-12-23 sur la branche `feat/gate-fix-and-one-way-doors` (203 tests). Audit initial du 2026-12-17 sur la 0.2.0 (commit `265452e`).
 
 ## Comment lire ce document
 
@@ -28,10 +28,10 @@ L'audit initial concluait qu'un agent pressé pouvait produire un jeu de règles
 | Génération des règles (G1 à G13) | 13 | 8 | 3 | 2 | 0 |
 | Gate de commit et CI (C1 à C15) | 15 | 8 | 4 | 1 | 2 |
 | Procédure du skill | 5 | 4 | 1 | 0 | 0 |
-| Nouveaux constats (N1 à N7) | 7 | 3 | 0 | 3 | 1 |
+| Nouveaux constats (N1 à N9) | 9 | 5 | 0 | 3 | 1 |
 | SKILL.md contre le skill d'origine | 10 | 10 | 0 | 0 | 0 |
 
-## Historique des corrections (32 commits, 198 tests)
+## Historique des corrections (33 commits, 203 tests)
 
 | Commit | Ce qu'il corrige |
 |---|---|
@@ -63,6 +63,7 @@ L'audit initial concluait qu'un agent pressé pouvait produire un jeu de règles
 | docs: refresh the audit at 09fdbec | Statuts, historique et comptes remis à jour. |
 | feat(rules): documentation domain, Python, Go and Rust overlays | Le dernier domaine senior de l'audit initial et les trois overlays manquants ; signaux de détection et overlay exigé. |
 | fix(gates): the remaining partial findings | G7, G10, C7, C13, C15 : sections et gates plus stricts, raison de domaine, signaux de base de données, profil dans le hash, hook pre-push. |
+| feat(gates): fix lines, suppressions, one-way doors | Chaque gate dit à l'agent quoi corriger (`fix:`, exigé par l'audit) ; gate `no-bare-suppression` ; le guard refuse les actions irréversibles (liste du kit, ajouts du projet, désactivation motivée et approuvée) ; `audit` et `approve` montrent la part des interdits tenue par une gate. |
 | feat(rules): .NET, Kotlin, Vue, Svelte and Express overlays | Les cinq overlays restants, leurs signaux et exclusions (`unless`), `.csproj` et catalogue Gradle lus comme manifestes, solution .NET détectée par `map`. |
 
 ## Cas OpenCode : des domaines « covered » sans aucun fichier de règles
@@ -137,6 +138,8 @@ Ce qui tient : `commit -a` et `commit <pathspec>` passent par la gate ; une sect
 | N4 | OUVERT | Moyenne | `.rulesmith/rules/` est écrivable par le guard et seul `rules.lock` l'ancre ; sans `--signers`, ce lock se forge. |
 | N5 | LIMITE DOCUMENTÉE | Basse | Le guard Claude Code laisse passer les éditions si la CLI plante (il refuse toujours un commit, un push et l'écriture d'un fichier de contrôle). Documenté. |
 | N6 | LIMITE DOCUMENTÉE | Basse | Le `postinstall` écrit dans le vrai `~/.claude` et `~/.config/opencode` même avec `--prefix`. Documenté. |
+| N8 | CORRIGÉ | Moyenne | Une gate qui bloque ne disait pas quoi faire : l'agent corrigeait le symptôme (cast, renommage, suppression). Corrigé le 2026-12-23 : `fix:` exigé et affiché. Une suppression sans raison est bloquée (`no-bare-suppression`). |
+| N9 | CORRIGÉ | Haute | Rien n'empêchait l'agent de lancer une action irréversible (`git reset --hard`, `DROP TABLE`, `terraform destroy`, publication). Corrigé le 2026-12-23 : le guard refuse ces « one-way doors » ; le projet ajoute les siennes. Reste : un script qui les enveloppe passe s'il n'est pas nommé, comme pour C10. |
 | N7 | LIMITE DOCUMENTÉE | Basse | `doctor` écrit sur stderr ; `check` dit « 0 gate(s) » quand aucune gate n'est déclarée ; l'audit ne juge pas le contenu (un jeu de règles creux mais complet en forme passe). Documenté. |
 
 Corrigés pendant la vérification : octet BOM (guard et `review submit` aveugles sous PowerShell 5.1), `verify --review ""` ignoré, `--tool claude`, message de domaine manquant, comptage « quatorze contrôles ».
@@ -195,5 +198,5 @@ Ouverts, laissés tels quels : C3 et C4 (revue et waiver falsifiables sans `--si
 
 - Audit initial : rulesmith 0.2.0, commit `265452e`, 17 décembre 2026, six sous-agents (trois en attaque, trois en recherche web) et revérification des points clés dans le code.
 - Vérification : HEAD `5adc974`, 21 décembre 2026, un agent indépendant (les corrections G1, G5, G6, G12, G13, C10, C11, C14, N1 à N3, de `5e641fa` à `09fdbec`, sont vérifiées par des tests, pas rejouées par un agent indépendant), projets jetables, `RULESMITH_HOME` isolé. Non testé : `diff.external` avec `verify`, la signature `--signers` sur une vraie clé, un vrai terminal pour `approve`, le comportement d'OpenCode à l'exécution.
-- Tests : 198 passent (`npm test`), plus deux passages de bout en bout sur le paquet installé.
+- Tests : 203 passent (`npm test`), plus deux passages de bout en bout sur le paquet installé.
 - Pages inaccessibles lors de l'audit : EUR-Lex et iso.org (dates EAA tirées de nda.ie et Travers Smith). RFC 10017 : numéro et date lus sur la seule page datatracker. Édition OWASP LLM Top 10 2026 et Agentic Top 10 2026 non lues.

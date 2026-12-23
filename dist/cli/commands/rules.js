@@ -3,7 +3,11 @@ import path from 'node:path';
 import { RulesmithError, EXIT } from "../core/output.js";
 import { readConfig, exceptionsHash, gateExceptions, reviewExceptions } from "../core/config.js";
 import { loadFacts } from "../core/facts.js";
-import { audit, loadRuleSet, omissionLines, REPORT_FILE, RULES_DIR, checkData } from "../core/rules-audit.js";
+import { audit, enforcement, loadRuleSet, omissionLines, REPORT_FILE, RULES_DIR, checkData } from "../core/rules-audit.js";
+/** One line on how the bans are held: the share a gate or a tool runs, and how many only a reviewer remembers. */
+const enforcementLine = (e) => e.bans
+    ? `Bans held by a gate or a tool: ${e.mechanical} of ${e.bans} (${Math.round((100 * e.mechanical) / e.bans)} %); ${e.review_only.length} by review alone${e.review_only.length ? ': each one a reviewer has to remember, and a gate candidate' : ''}`
+    : 'No ban table ("Enforced by") in the rule files';
 import { readRulesState, writeRulesState, writeDecision, readLock, hashRuleSet, rulesLockPath } from "../core/rules-state.js";
 import { writeAtomic } from "../core/fsx.js";
 import { gitUser } from "../core/git.js";
@@ -84,10 +88,10 @@ export async function runRules(ctx, sub, pos, a) {
         const cs = audit(rs);
         const failed = cs.filter((c) => c.status === 'fail');
         return {
-            title: 'rulesmith audit', steps: auditLines(cs),
+            title: 'rulesmith audit', steps: [...auditLines(cs), enforcementLine(enforcement(rs))],
             result: failed.length ? `${failed.length} check(s) failed. A failed check is a defect to fix, never a point to discuss.` : `All checks pass (${cs.filter((c) => c.status === 'skip').length} skipped; a skip is not a pass).`,
             next: failed.length ? 'fix the listed offenders in the rule files, then run rulesmith audit again' : 'rulesmith status',
-            data: { checks: cs.map((c) => ({ ...c, ...checkData(c) })) }, exit: failed.length ? EXIT.CHECK_FAILED : EXIT.OK,
+            data: { checks: cs.map((c) => ({ ...c, ...checkData(c) })), enforcement: enforcement(rs) }, exit: failed.length ? EXIT.CHECK_FAILED : EXIT.OK,
         };
     }
     if (sub === 'ask') {
@@ -235,7 +239,9 @@ export async function runRules(ctx, sub, pos, a) {
         // An answer an agent recorded is the agent's account of what the owner said: the owner confirms each one here.
         const relayed = st.questions.filter((q) => q.status === 'answered' && q.via === 'agent');
         const relayedText = relayed.length ? `Answers recorded by an agent on your behalf (check each one):\n${relayed.map((q) => `  - ${q.id} ${q.text} → ${q.answer} (for ${q.by})`).join('\n')}\n` : '';
-        const listed = relayedText + (omitted.length ? `Template sections left out (${REPORT_FILE}):\n${omitted.slice(0, 30).map((o) => `  - ${o}`).join('\n')}${omitted.length > 30 ? `\n  … and ${omitted.length - 30} more` : ''}\n` : '');
+        const held = enforcement(rs);
+        const heldText = held.bans ? `${enforcementLine(held)}\n${held.review_only.slice(0, 15).map((b) => `  - ${b.file}:${b.line} ${b.ban}`).join('\n')}${held.review_only.length > 15 ? `\n  … and ${held.review_only.length - 15} more` : ''}\n` : '';
+        const listed = heldText + relayedText + (omitted.length ? `Template sections left out (${REPORT_FILE}):\n${omitted.slice(0, 30).map((o) => `  - ${o}`).join('\n')}${omitted.length > 30 ? `\n  … and ${omitted.length - 30} more` : ''}\n` : '');
         if (!(await ctx.prompter.confirm(`${listed}Approve the rule set (${rs.ruleFiles.size} rule files, ${omitted.length} template section(s) left out)? Any later change needs a new approval.`)))
             return { title: 'rulesmith approve', result: 'Not approved.', exit: EXIT.HUMAN_DECISION };
         writeAtomic(rulesLockPath(root), JSON.stringify({ approved_at: ctx.now().toISOString(), approved_by: a.by.trim(), files: hashRuleSet(rs.ruleFiles, rs.entryText, exceptionsHash(rs.cfg)) }, null, 2) + '\n');
@@ -246,7 +252,7 @@ export async function runRules(ctx, sub, pos, a) {
             title: 'rulesmith approve',
             result: `Rule set approved by ${a.by.trim()} (${reviewCount} review exception(s), ${gateCount} gate exception(s)).`,
             next: 'git add -A && git commit -S (the gate reviews the staged diff first; sign the commit that carries rules.lock: a CI running verify --signers refuses an unsigned approval)',
-            data: { approved_by: a.by.trim(), review_exceptions: reviewCount, gate_exceptions: gateCount, sections_omitted: omitted.length, answers_relayed: relayed.length }, exit: EXIT.OK,
+            data: { approved_by: a.by.trim(), review_exceptions: reviewCount, gate_exceptions: gateCount, sections_omitted: omitted.length, answers_relayed: relayed.length, enforcement: { bans: held.bans, mechanical: held.mechanical, review_only: held.review_only.length } }, exit: EXIT.OK,
         };
     }
     if (sub === 'waive') {

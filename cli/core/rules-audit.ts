@@ -9,7 +9,8 @@ import { projectFiles } from './mapper.ts';
 import { ENTRY_FILE, RULES_DIR, projectDir } from './paths.ts';
 import { decisionsDir } from './rules-state.ts';
 import { parseGates, type Gate } from './gates.ts';
-import { gateExceptions, normalizeExceptionList, omissionExceptions } from './config.ts';
+import { allowedDoors, gateExceptions, normalizeExceptionList, omissionExceptions } from './config.ts';
+import { rx } from './facts.ts';
 import { globToRegExp } from './glob.ts';
 
 export { RULES_DIR };
@@ -577,6 +578,8 @@ function gatesResolve(r: RuleSet): AuditCheck {
   if (r.gates.length === 0 && r.ruleFiles.size > 0) offenders.push('no gate is declared: no rule is enforced mechanically, so every rule depends on review alone; declare at least one gate in quality-gates.md');
   for (const g of r.gates) {
     if (g.severity === 'warn' && (g.reason ?? '').trim().split(/\s+/).filter(Boolean).length < 3) offenders.push(`${g.file}:${g.line} gate "${g.id}" is severity: warn, which never blocks a commit: add "reason:" saying, in at least 3 words, why it only warns`);
+    // A blocked agent reads the gate's message, not the rule file: the gate says what to change, or the agent patches the symptom.
+    if ((g.fix ?? '').split(/\s+/).filter(Boolean).length < 3) offenders.push(`${g.file}:${g.line} gate "${g.id}" has no "fix:": say, in at least 3 words, what the agent changes to repair the cause, so a blocked commit tells it what to do`);
     const res = sectionExists(r, g.rule);
     if (!res.ok) offenders.push(`${g.file}:${g.line} gate "${g.id}": ${res.why}`);
     // A glob that matches nothing while the project has files of its extension is a wrong path (`scr/**/*.ts`):
@@ -627,12 +630,52 @@ function exceptions(r: RuleSet): AuditCheck {
     if (governed.length > 0 && governed.every((f) => glob.test(f))) offenders.push(`${g.file}:${g.line} gate "${g.id}" exclude "${e.path}" excludes every file the gate governs`);
   }
   for (const e of omissionExceptions(r.cfg)) if (!e.reason) offenders.push(`exceptions.omissions "${e.file}" needs a reason`);
+  // A one-way door switched off is a weakening like an exception: a known door, and a reason the owner approves.
+  const defaults = new Set(((r.facts['guard.one-way-doors'] ?? []) as { id: string }[]).map((d) => d.id));
+  for (const a of allowedDoors(r.cfg)) {
+    if (!defaults.has(a.id)) offenders.push(`one_way_doors.allow names unknown door "${a.id}"`);
+    if ((a.reason ?? '').split(/\s+/).filter(Boolean).length < 3) offenders.push(`one_way_doors.allow "${a.id}" needs a reason of at least 3 words: it lets the agent run an action that cannot be undone`);
+  }
+  for (const [i, d] of (r.cfg.one_way_doors?.add ?? []).entries()) {
+    const at = `one_way_doors.add[${i}]${d?.id ? ` "${d.id}"` : ''}`;
+    if (!d?.id || !d?.pattern) { offenders.push(`${at} needs an id and a pattern`); continue; }
+    try { rx(String(d.pattern)); } catch (e) { offenders.push(`${at} pattern does not compile: ${(e as Error).message}`); }
+    if (!String(d.reason ?? '').trim()) offenders.push(`${at} needs a reason: the agent reads it when it is refused`);
+  }
   const total = review.length + reviewNew.length + gates.length + omissionExceptions(r.cfg).length + r.gates.reduce((n, g) => n + g.exclude.length, 0);
   return {
     id: 'exceptions', status: offenders.length ? 'fail' : 'pass',
     detail: offenders.length ? 'an exception is broad, unreasoned, unknown or targets a control path' : total ? `${total} exception(s), all narrow and named` : 'no exception',
     offenders: offenders.slice(0, 30),
   };
+}
+
+/** How the bans of a rule set are held: by a gate or a tool that runs on its own, or by review alone. */
+export interface Enforcement { bans: number; mechanical: number; review_only: { file: string; line: number; ban: string }[] }
+
+/**
+ * Every row of a table with an "Enforced by" column is a ban. A row enforced by `review` (or nothing) is prose the reviewer
+ * must remember; any other cell names a gate, a lint rule or a command. The owner sees the share before approving:
+ * a correction that keeps coming back belongs in a gate, not in another line of prose.
+ */
+export function enforcement(r: RuleSet): Enforcement {
+  const out: Enforcement = { bans: 0, mechanical: 0, review_only: [] };
+  for (const [file, text] of r.ruleFiles) {
+    let col = -1;
+    text.split('\n').forEach((raw, i) => {
+      const line = raw.trim();
+      if (!line.startsWith('|')) { col = -1; return; }
+      const cells = line.replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
+      const at = cells.findIndex((c) => /^enforced by$/i.test(c));
+      if (at >= 0) { col = at; return; }
+      if (col < 0 || /^:?-+:?$/.test(cells[0] ?? '')) return;
+      out.bans++;
+      const cell = (cells[col] ?? '').replace(/[`*_]/g, '').trim();
+      if (!cell || /^(code |human |manual )?review$/i.test(cell) || cell === '—' || cell === '-') out.review_only.push({ file, line: i + 1, ban: cells[0].replace(/`/g, '') });
+      else out.mechanical++;
+    });
+  }
+  return out;
 }
 
 export function audit(r: RuleSet): AuditCheck[] {

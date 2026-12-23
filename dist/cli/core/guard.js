@@ -1,9 +1,25 @@
 // Guard decisions: what an agent is refused when it uses a tool. The hook is a thin transport; the rules live here.
-// Refused: skipping the Git hooks, overriding the hook path, force pushes, and direct writes to the files only the CLI writes.
+// Refused: skipping the Git hooks, overriding the hook path, force pushes, direct writes to the files only the CLI writes,
+// and the one-way doors: actions that cannot be undone, which a person runs.
 import fs from 'node:fs';
 import path from 'node:path';
 import { list, rx } from "./facts.js";
 import { allCommands } from "./shell.js";
+const DOORS = 'guard.active-doors';
+/** The doors that apply: the kit's defaults the project did not allow, plus the project's own. A pattern that does not compile is left out (the audit reports it). */
+export function oneWayDoors(f, cfg) {
+    const allowed = new Set((cfg?.allow ?? []).map((a) => String(a?.id ?? '').trim()).filter(Boolean));
+    const own = (cfg?.add ?? []).map((d) => ({ id: String(d?.id ?? '').trim(), pattern: String(d?.pattern ?? ''), reason: String(d?.reason ?? '').trim() || 'the owner marked this action as one that cannot be undone' }));
+    const defaults = (Array.isArray(f['guard.one-way-doors']) ? f['guard.one-way-doors'] : []);
+    return [...defaults.filter((d) => !allowed.has(d.id)), ...own].filter((d) => { if (!d.id || !d.pattern)
+        return false; try {
+        rx(d.pattern);
+        return true;
+    }
+    catch {
+        return false;
+    } });
+}
 const allow = { decision: 'allow' };
 const block = (rule, reason) => ({ decision: 'block', rule, reason: `rulesmith-guard: ${reason} (rule ${rule}). The Git hooks and the CI check stay on; ask the owner if this is really needed.` });
 /** The Rulesmith project root above a directory, or null: outside a project the guard is silent. */
@@ -105,6 +121,12 @@ function simpleRules(s, f, res, ps = false) {
     }
     if (!w.length)
         return allow;
+    // Read twice: by the program's name (`/usr/bin/git` is git) and as typed (`./scripts/send-newsletter.sh`).
+    const doorLines = [[path.posix.basename(norm(w[0])).replace(/\.exe$/i, ''), ...w.slice(1)].join(' '), [norm(w[0]), ...w.slice(1)].join(' ')];
+    for (const door of (f[DOORS] ?? [])) {
+        if (doorLines.some((l) => rx(door.pattern).test(l)))
+            return { decision: 'block', rule: `one-way-door:${door.id}`, reason: `rulesmith-guard: ${door.reason} (one-way door "${door.id}"). An action that cannot be undone is run by a person, not by the agent: stop and ask the owner to run it.` };
+    }
     const cmd = path.posix.basename(norm(w[0])).replace(/\.exe$/i, '').toLowerCase();
     const args = w.slice(1);
     const noVerifyShapes = list(f['guard.no-verify-subcommands']);
@@ -201,8 +223,9 @@ function strings(v, key, out, depth = 0) {
         for (const [k, x] of Object.entries(v))
             strings(x, k, out, depth + 1);
 }
-/** The whole decision for one tool call. `facts` come from src/facts/guard.yaml. */
-export function decide(ev, f) {
+/** The whole decision for one tool call. `facts` come from src/facts/guard.yaml; `doors` default to the kit's one-way doors. */
+export function decide(ev, facts, doors = oneWayDoors(facts)) {
+    const f = { ...facts, [DOORS]: doors };
     const tool = String(ev.tool ?? '').toLowerCase();
     if (list(f['guard.read-only-tools']).includes(tool))
         return allow;

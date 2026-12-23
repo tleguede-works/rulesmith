@@ -29,7 +29,7 @@ export function runGates(gates, diff, root, configExceptions = []) {
         if (!files.length)
             continue;
         const push = (file, line, message) => {
-            violations.push({ gate: g.id, rule: g.rule, file, line, severity: g.severity, message });
+            violations.push({ gate: g.id, rule: g.rule, file, line, severity: g.severity, message, ...(g.fix ? { fix: g.fix } : {}) });
         };
         if (g.kind === 'no-files') {
             for (const f of files)

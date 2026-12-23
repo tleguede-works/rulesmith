@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- A gate carries a `fix:`: what the blocked agent changes to repair the cause, printed by `check` and `verify` under the
+  failing line. The audit (`gates-resolve`) refuses a gate without one, of at least three words. **A rule set written before
+  this release fails its audit until each gate gets its `fix:` and the owner approves again.**
+- `coding-standards.md` gains the gate `no-bare-suppression`: an added `@ts-ignore`, `@ts-nocheck`, an empty
+  `@ts-expect-error`, or an ESLint, `noqa`, `type: ignore`, `#pragma warning disable`, `nolint`, `@Suppress` or Rust
+  `#[allow]` directive with no reason on the same line is blocked.
+- One-way doors: the guard refuses to the agent an action that cannot be undone (`git reset --hard`, `git clean -f`,
+  `git branch -D`, a remote delete, `DROP` or `TRUNCATE` through a database client, `terraform destroy`, `kubectl delete`, a
+  package publish, `gh repo delete`). A project adds its own under `one_way_doors.add` in `config.yaml` and switches a
+  default off under `one_way_doors.allow` with a reason; the allow list enters the approval hash, the audit checks it, and
+  `rulesmith exceptions` lists it. `workflow.md` §Side-Effects Rule gains a One-Way Doors subsection.
+- `rulesmith audit` and `approve` show how many bans (rows of an "Enforced by" table) a gate or a tool holds and list the
+  ones held by review alone, so the owner sees which corrections still depend on a reviewer remembering them.
 - Five technology overlays: `dotnet` (SDK pinned in `global.json`, nullable and warnings as errors, Central Package
   Management, locked restore and NuGet Audit, async with `CancellationToken` and `TimeProvider`, Problem Details),
   `kotlin` (toolchain and version catalog, no `!!`, sealed types, structured concurrency, no `runCatching` around a

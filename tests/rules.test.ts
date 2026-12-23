@@ -7,6 +7,8 @@ import { cli, readyProject, makeProject, yes, no, edit } from './helpers.ts';
 import { read, put, witness, ready, SECURITY } from './rules-fixture.ts';
 import { readConfig, writeConfig } from '../cli/core/config.ts';
 
+/** Set the project's one-way doors in the config, as the owner would. */
+const appendDoors = (d: string, doors: Record<string, unknown[]>): void => { const cfg = readConfig(d); cfg.one_way_doors = doors as never; writeConfig(d, cfg); };
 /** Add to the project's exceptions block without replacing what the fixture put there. */
 const addExceptions = (d: string, more: Record<string, unknown[]>): void => {
   const cfg = readConfig(d);
@@ -63,6 +65,7 @@ const mutations: [string, string, (d: string) => void][] = [
   ['gates-resolve', 'a gate points at a section that does not exist', (d) => moreGates(d, gateYaml(['  - id: g1', '    rule: quality-gates.md §Ghost', '    on: "src/**/*.ts"', '    forbid: x']))],
   ['gates-resolve', 'a glob that misses every file of its extension', (d) => moreGates(d, gateYaml(['  - id: g5', '    rule: quality-gates.md §Limits', '    on: "scr/**/*.ts"', '    forbid: x']))],
   ['gates-resolve', 'a gate section cited by one letter', (d) => moreGates(d, gateYaml(['  - id: g6', '    rule: quality-gates.md §L', '    on: "src/**/*.ts"', '    forbid: x']))],
+  ['gates-resolve', 'a gate with no fix', (d) => edit(d, '.rulesmith/rules/quality-gates.md', (s) => s.replace(/\n    fix: [^\n]*/, ''))],
   ['gates-resolve', 'a warn gate with no reason', (d) => moreGates(d, gateYaml(['  - id: g7', '    rule: quality-gates.md §Limits', '    on: "src/**/*.ts"', '    forbid: x', '    severity: warn']))],
   ['gates-resolve', 'two gates share an id', (d) => moreGates(d, gateYaml(['  - id: no-any', '    rule: quality-gates.md §Limits', '    on: "src/**/*.ts"', '    forbid: x']))],
   ['gates-resolve', 'a forbid regex does not compile', (d) => moreGates(d, gateYaml(['  - id: g2', '    rule: quality-gates.md §Limits', '    on: "src/**/*.ts"', "    forbid: '['"]))],
@@ -552,4 +555,25 @@ test('express under NestJS needs the NestJS overlay, not the Express one', async
   const o = await overlayOffenders(d);
   assert.ok(!o.some((x: string) => /overlay node-express/.test(x)), o.join('\n'));
   assert.ok(o.some((x: string) => /overlay node-nestjs applies/.test(x)), o.join('\n'));
+});
+
+test('audit and approve show how many bans a gate holds and how many only a reviewer remembers', async () => {
+  const d = await witness();
+  edit(d, '.rulesmith/rules/security.md', (s) => s.trimEnd() + '\n\n## Banned\n\n| Banned | Use instead | Enforced by |\n|---|---|---|\n| `eval` | a parser | `no-eval` gate |\n| a secret in a log line | a redacted field | review |\n')
+  const a = await cli(['audit', '--json'], d);
+  assert.deepEqual({ bans: a.json.data.enforcement.bans, mechanical: a.json.data.enforcement.mechanical }, { bans: 2, mechanical: 1 });
+  assert.equal(a.json.data.enforcement.review_only[0].ban, 'a secret in a log line');
+  const text = await cli(['audit'], d);
+  assert.match(text.out + text.err, /Bans held by a gate or a tool: 1 of 2 \(50 %\); 1 by review alone/);
+});
+
+test('a one-way door switched off needs a known id and a reason, and the allow list changes the approval', async () => {
+  const d = await witness();
+  appendDoors(d, { allow: [{ id: 'package-publish' }, { id: 'ghost', reason: 'a door that does not exist' }], add: [{ id: 'bad', pattern: '(' }] });
+  const c = await status(d, 'exceptions');
+  assert.equal(c.status, 'fail');
+  const all = c.offenders.join('\n');
+  assert.match(all, /one_way_doors\.allow "package-publish" needs a reason/);
+  assert.match(all, /unknown door "ghost"/);
+  assert.match(all, /one_way_doors\.add\[0\] "bad" pattern does not compile/);
 });

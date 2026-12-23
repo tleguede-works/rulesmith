@@ -127,7 +127,7 @@ export function runVerify(ctx, args) {
     const diff = readDiff(root, 'range', args.base);
     const { violations, exemptions } = runGates(standing === 'waived' ? [] : rs.gates, diff, root, gateExceptions(cfg));
     for (const v of violations.filter((x) => x.severity === 'blocking'))
-        failures.push(`${v.file}:${v.line} ${v.gate}: ${v.rule}`);
+        failures.push(`${v.file}:${v.line} ${v.gate}: ${v.rule}${v.fix ? ` — fix: ${v.fix}` : ''}`);
     let approval = null;
     if (args.signers && (standing === 'approved' || standing === 'waived')) {
         const s = signedApproval(root, args.signers, diff.base, standing);

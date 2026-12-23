@@ -129,6 +129,7 @@ gates:
     rule: dependency-security.md §Severity and Scope
     on: "{{src glob}}"
     forbid-import: "{{banned package}}"
+    fix: use {{the approved replacement}}, or ask the owner to admit the package (§Admitting a Package)
 ```
 
 ## SBOM, Licences, Provenance

@@ -1,6 +1,7 @@
 import { EXIT } from "../core/output.js";
 import { loadFacts } from "../core/facts.js";
-import { decide, findProject } from "../core/guard.js";
+import { decide, findProject, oneWayDoors } from "../core/guard.js";
+import { readConfig } from "../core/config.js";
 import { stdin } from "./common.js";
 /**
  * `rulesmith guard`: one tool call on standard input, an allow or a block on standard output.
@@ -23,7 +24,13 @@ export function runGuard(ctx) {
     const root = findProject(ev.directory ?? ctx.cwd);
     if (!root)
         return { title: 'rulesmith guard', result: 'outside a project', raw: claude ? '' : JSON.stringify({ ok: true, data: { decision: 'allow' } }), exit: EXIT.OK };
-    const d = decide(ev, facts);
+    // The project's own one-way doors; a config the guard cannot read leaves the kit's defaults on.
+    let doors = oneWayDoors(facts);
+    try {
+        doors = oneWayDoors(facts, readConfig(root).one_way_doors);
+    }
+    catch { /* unreadable config: the defaults stay */ }
+    const d = decide(ev, facts, doors);
     if (claude) {
         if (d.decision === 'allow')
             return { title: 'rulesmith guard', result: 'allow', raw: '', exit: EXIT.OK };

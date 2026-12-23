@@ -206,6 +206,7 @@ gates:
     rule: testing.md §Status Gating
     on: "{{test glob}}"
     forbid: '\.(only|fdescribe|fit)\s*\('
+    fix: remove the focus marker so the whole suite runs again
 ```
 
 ## When Blocked

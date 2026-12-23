@@ -13,6 +13,8 @@ export interface Violation {
   line: number;
   severity: 'blocking' | 'warn';
   message: string;
+  /** The gate's `fix:`: what to change, written for the agent that hit it. */
+  fix?: string;
 }
 
 export interface GateExemption {
@@ -59,7 +61,7 @@ export function runGates(gates: Gate[], diff: Diff, root: string, configExceptio
     });
     if (!files.length) continue;
     const push = (file: string, line: number, message: string): void => {
-      violations.push({ gate: g.id, rule: g.rule, file, line, severity: g.severity, message });
+      violations.push({ gate: g.id, rule: g.rule, file, line, severity: g.severity, message, ...(g.fix ? { fix: g.fix } : {}) });
     };
     if (g.kind === 'no-files') { for (const f of files) push(f.path, 1, `the rules refuse a file matching ${g.on}`); continue; }
     for (const f of files) {

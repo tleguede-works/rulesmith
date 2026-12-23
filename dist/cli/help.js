@@ -26,7 +26,7 @@ export const COMMANDS = [
     { name: 'setup', usage: 'setup [--tool opencode|claude-code|both] [--check]', summary: 'Install the rulesmith skill for every project of this user (~/.config/opencode/skills, ~/.claude/skills); --check fails when missing or stale.', group: 'gate', flags: ['--tool', '--check'] },
     { name: 'sync', usage: 'sync [--tool opencode|claude-code|both] [--check]', summary: 'Regenerate the tool files (agent, command, guard); --check fails on drift.', group: 'gate', flags: ['--tool', '--check'] },
     { name: 'doctor', usage: 'doctor [--strict]', summary: 'Node, git, hooks, CLI path, wiring, agent, audit: what is installed and what drifted. Warnings fail only with --strict.', group: 'diagnose', flags: ['--strict'] },
-    { name: 'exceptions', usage: 'exceptions [--check] [--strict]', summary: 'List review and gate exceptions; --check fails on a broad, unreasoned, unknown or unapproved exception.', group: 'diagnose', flags: ['--check', '--strict'] },
+    { name: 'exceptions', usage: 'exceptions [--check] [--strict]', summary: 'List review and gate exceptions and the one-way doors switched off; --check fails on a broad, unreasoned, unknown or unapproved exception.', group: 'diagnose', flags: ['--check', '--strict'] },
     { name: 'help', usage: 'help [command]', summary: 'This screen, or one command. help --json prints the markdown reference (docs/cli.md).', group: 'diagnose' },
 ];
 export const EXIT_TABLE = [
