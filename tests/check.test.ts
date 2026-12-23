@@ -28,6 +28,8 @@ test('the gate blocks a staged ": any" before the review is even considered', as
   assert.equal(r.code, 1, r.out + r.err);
   assert.match(r.err, /no-any/);
   assert.match(r.err, /quality-gates\.md §Limits/);
+  // The blocked agent reads what to change, not only what matched.
+  assert.match(r.err, /fix: type the value, or take unknown and narrow it/);
 });
 
 test('a clean tree with a clean review passes the gate', async () => {

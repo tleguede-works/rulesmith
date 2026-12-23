@@ -66,6 +66,32 @@ a full clone (`fetch-depth: 0`), Node 22, the pinned CLI. It never replaces a fi
 runs `verify`, or when its checkout is shallow, and the guard refuses a write to the generated file. A guest profile touches
 no shared file, so it gets no workflow and no warning.
 
+A gate that blocks prints its `fix:`, the instruction a reviewer would give ("type the value, or take unknown and narrow
+it"), so a blocked agent repairs the cause instead of the symptom; the audit refuses a gate without one. `rulesmith audit`
+and `approve` show how many bans a gate or a tool holds and how many only a reviewer remembers: a correction that keeps
+coming back belongs in a gate.
+
+### One-way doors
+
+The guard refuses to the agent an action that cannot be undone: `git reset --hard`, `git clean -f`, `git branch -D`, a
+remote branch or tag deletion, a `DROP` or `TRUNCATE` through a database client, `terraform destroy`, `kubectl delete`, a
+package publish, `gh repo delete`. A person runs them. A project adds its own in `.rulesmith/config.yaml`, and switches a
+default off with a reason (the allow list enters the approval hash, so it needs a new approval):
+
+```yaml
+one_way_doors:
+  add:
+    - id: send-newsletter
+      pattern: 'scripts/send-newsletter'
+      reason: emails every customer, and a sent email cannot be recalled
+  allow:
+    - id: package-publish
+      reason: the release job publishes from CI, never the agent's machine
+```
+
+Each pattern is a regular expression read against one simple command, its wrappers (`sudo`, `env`…) removed; `(?i)` makes
+it ignore case. `rulesmith exceptions` lists the doors switched off.
+
 Layer 1 is deterministic. Layer 2 is the only part that needs a model. Layer 3 catches
 `--no-verify`, a deleted hook, and a clone that never installed them, as long as nobody writes
 the trailer by hand: a trailer is text, and an agent with a terminal can type one with the right
@@ -249,7 +275,8 @@ gives `items` (status, message, files, fix) and `audit_failures`.
 - The guard reads shell and PowerShell command lines (compound commands, `git.exe`, `--config-env`, `GIT_CONFIG_*`,
   PowerShell cmdlets and backslash paths, `iex`, `-EncodedCommand`, `find -exec`, code given to `node -e` or `python -c`).
   It is not a shell: a script file, `npm run`, a variable that holds a whole command or a language it does not know
-  still get through. `verify` in CI is the barrier; the guard is an aid.
+  still get through. `verify` in CI is the barrier; the guard is an aid. The same holds for the one-way doors: a
+  script that wraps `terraform destroy` passes unless the project names that script.
 - A rule with no command, threshold or ban is prose. The audit cuts prose first; the
   `gates:` block is what makes a rule executable.
 

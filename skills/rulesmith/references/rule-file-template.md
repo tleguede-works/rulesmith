@@ -138,12 +138,14 @@ gates:
     rule: coding-standards.md §Types
     on: "src/**/*.{ts,tsx,mts,cts}"
     forbid: '(:|\bas|<)\s*any\b'
+    fix: type the value, or take unknown and narrow it at the boundary
   - id: file-size
     rule: coding-standards.md §Size
     on: "src/**/*.ts"
     max-lines: 200
     severity: warn
     reason: existing files over the limit are split over time
+    fix: split the file along a responsibility it holds
 ```
 ````
 
@@ -158,6 +160,10 @@ gates:
 - `severity: blocking` (the default) fails the commit; `severity: warn` prints and
   passes, unless `rulesmith check --strict` runs. A `warn` gate carries a `reason:` of at
   least 3 words, and a rule set with no gate at all fails the audit.
+- `fix:` is what a blocked agent reads: what to change to repair the cause, in at least 3
+  words ("type the value, or take unknown and narrow it"), never "do not do this". Write it
+  as the instruction you would give in review; an agent that only sees the regex patches the
+  symptom (a cast, a rename, a suppression). The audit refuses a gate without it.
 - `rule:` must name a section that exists in the rule set. The audit (`gates-resolve`)
   refuses a gate that points at nothing, a duplicate id, an invalid glob, or a regex that
   does not compile.

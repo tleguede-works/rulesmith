@@ -49,6 +49,17 @@ export interface Config {
   answers?: 'relayed' | 'human';
   /** Project-level exceptions. Gate exceptions are added to the gate's own `exclude` globs. */
   exceptions?: ExceptionsConfig;
+  /** Actions the guard refuses to the agent because they cannot be undone (src/facts/guard.yaml §one-way-doors). */
+  one_way_doors?: { add?: { id?: string; pattern?: string; reason?: string }[]; allow?: { id?: string; reason?: string }[] };
+}
+
+/** One-way doors the owner switched off, each with its reason: a weakening, so it enters the approval hash. */
+export function allowedDoors(c: Config): { id: string; reason?: string }[] {
+  return (c.one_way_doors?.allow ?? [])
+    .map((a) => ({ id: String(a?.id ?? '').trim(), reason: cleanReason(a?.reason) }))
+    .filter((a) => a.id !== '')
+    .map((a) => ({ id: a.id, ...(a.reason ? { reason: a.reason } : {}) }))
+    .sort((a, b) => a.id.localeCompare(b.id));
 }
 
 const cleanReason = (reason: unknown): string | undefined => (typeof reason === 'string' && reason.trim() ? reason.trim() : undefined);
@@ -78,10 +89,11 @@ const stable = (list: { path: string; gate?: string; reason?: string }[]): typeo
 /** The exception block as it enters the approval lock: changing it changes the rule-set standing. */
 export function exceptionsHash(c: Config): string {
   const omissions = omissionExceptions(c).sort((a, b) => a.file.localeCompare(b.file));
+  const doors = allowedDoors(c);
   // Absent when empty, so a lock approved before this key existed stays valid.
   // The profile joins the hash only when it is not the owned default, so a lock approved before this key existed stays valid
   // and a switch between owned and guest changes the standing.
-  return sha256(JSON.stringify({ review: stable(reviewExceptions(c)), gates: stable(gateExceptions(c)), ...(omissions.length ? { omissions } : {}), ...(c.profile && c.profile !== 'owned' ? { profile: c.profile } : {}) }));
+  return sha256(JSON.stringify({ review: stable(reviewExceptions(c)), gates: stable(gateExceptions(c)), ...(omissions.length ? { omissions } : {}), ...(doors.length ? { allowed_doors: doors } : {}), ...(c.profile && c.profile !== 'owned' ? { profile: c.profile } : {}) }));
 }
 
 /** True when a changed path is exempt from the reviewer's per-file read. */

@@ -10,7 +10,7 @@ import { runGates } from "../core/check.js";
 import { effective, recordsFor } from "../core/review-store.js";
 import { writeTrailer, parseTrailer } from "../core/trailer.js";
 import { projectRoot } from "./common.js";
-const line = (v) => `${v.severity === 'blocking' ? 'FAIL' : 'WARN'}  ${v.file}:${v.line} ${v.gate} — ${v.rule}: ${v.message}`;
+const line = (v) => `${v.severity === 'blocking' ? 'FAIL' : 'WARN'}  ${v.file}:${v.line} ${v.gate} — ${v.rule}: ${v.message}${v.fix ? `\n      fix: ${v.fix}` : ''}`;
 /** `rulesmith check`: the commit gate. Audit, then the gates on the diff, then the review record bound to the tree. */
 export function runCheck(ctx, args) {
     const root = projectRoot(ctx);

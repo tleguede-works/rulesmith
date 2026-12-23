@@ -323,6 +323,29 @@ removed.
 **Batch edits on the same file.** Don't fire parallel edits that cascade on
 failure.
 
+### One-Way Doors
+
+**An action that cannot be undone is run by the owner, never by the agent.** Stop
+and ask; do not look for another command that does the same thing. The guard
+refuses the kit's list: a hard reset, `git clean -f`, a forced branch deletion, a
+remote branch or tag deletion, a dropped or truncated table, an infrastructure
+destroy, a cluster delete, a package publish, a repository or release deletion.
+This project adds:
+
+| Action | Command or script | Why it cannot be undone |
+|---|---|---|
+| {{e.g. emails every customer}} | `{{scripts/send-newsletter.sh}}` | {{a sent email cannot be recalled}} |
+
+<!-- Fill from the project: what sends (email, SMS, push, a webhook to a
+     customer), deletes (data, a bucket, an account), pays (a payment provider
+     call, a refund) or publishes (a production deploy, a release). Each row is
+     also a `one_way_doors.add` entry in .rulesmith/config.yaml (id, pattern,
+     reason), which the owner writes: propose the entries in the rules report.
+     A project with none writes "None beyond the kit's list." -->
+
+**Where a reversible form exists, it is the one used**: archive rather than
+delete, a dry run before the real run, a feature flag rather than a deploy.
+
 ## Code Hygiene
 
 - **No commented-out code in a commit** — delete it, git history keeps it. A

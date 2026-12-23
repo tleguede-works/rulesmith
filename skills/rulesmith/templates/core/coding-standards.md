@@ -46,6 +46,11 @@ recovery surface) stays in `errors-and-loading-states.md`.
 - **Never suppress a type error to unblock a commit** —
   `{{@ts-ignore}}` / `{{@ts-expect-error}}` / `{{suppress}}` must not be added to
   make a build pass. Fix the type or escalate.
+- **A suppression that stays carries its reason on the same line**: `-- why`
+  after an ESLint directive, a description after `@ts-expect-error:`, `# why`
+  after `# noqa`, `// why` after `#pragma warning disable`, `//nolint` or
+  `@Suppress`, `reason = "…"` in a Rust `#[allow]`. `@ts-ignore` and
+  `@ts-nocheck` are not used. The gate `no-bare-suppression` blocks the rest.
 - **Components and public functions take a typed parameter object**, named with
   a `{{Props}}` suffix, declared as a `{{type}}` alias. No inline anonymous
   parameter types.
@@ -202,10 +207,17 @@ gates:
     rule: coding-standards.md §Type Safety
     on: "{{src glob}}"
     forbid: ':\s*any\b'
+    fix: type the value, or take {{unknown}} and narrow it at the boundary
+  - id: no-bare-suppression
+    rule: coding-standards.md §Type Safety
+    on: "{{src glob}}"
+    forbid: '@ts-ignore|@ts-nocheck|@ts-expect-error(?!\s*:?\s*\S)|(eslint-disable(-next-line|-line)?|noqa|type:\s*ignore|pragma warning disable|nolint|@Suppress\w*\(|#\[allow\()(?![^\n]*(\s--\s|\s//\s|\s#\s|—|reason))'
+    fix: fix the code the suppression hides; if it must stay, write why on the same line
   - id: file-size
     rule: architecture.md §File Size & Partitioning
     on: "{{src glob}}"
     max-lines: {{file max lines}}
+    fix: split the file along a responsibility it holds; do not move code into a new file just to pass
 ```
 
 ## When Blocked

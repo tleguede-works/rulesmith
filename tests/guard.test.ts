@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { cli } from './helpers.ts';
 import { witness, ready } from './rules-fixture.ts';
+import { readConfig, writeConfig } from '../cli/core/config.ts';
 
 async function project(): Promise<string> {
   const d = await witness();
@@ -102,4 +103,37 @@ test('the guard reads PowerShell: its cmdlets, its backslashes and its nested co
     'pwsh -EncodedCommand ' + Buffer.from('git commit --no-verify -m x', 'utf16le').toString('base64'),
   ]) assert.equal(verdict('powershell', command), 'block', command);
   for (const command of ['Get-Content .rulesmith\\config.yaml', 'git commit -m x', 'Remove-Item src\\old.ts', 'Set-Content README.md "x"']) assert.equal(verdict('powershell', command), 'allow', command);
+});
+
+test('one-way doors: the agent is refused an action that cannot be undone, and a reversible one passes', async () => {
+  const d = await project();
+  for (const command of [
+    'git reset --hard HEAD~1',
+    'git clean -fdx',
+    'git branch -D feature/x',
+    'git push origin --delete feature/x',
+    'sudo terraform destroy -auto-approve',
+    'bash -c "kubectl delete pod web-1"',
+    'psql -c "DROP TABLE users"',
+    'npm publish --access public',
+    'cargo publish',
+    'gh repo delete owner/name --yes',
+  ]) {
+    assert.equal(await decide(d, command), 'block', command);
+  }
+  for (const command of ['git reset --soft HEAD~1', 'git branch -d merged', 'git push origin feature/x', 'terraform plan', 'kubectl get pods', 'npm run build', 'psql -c "select 1"', 'git clean -n']) {
+    assert.equal(await decide(d, command), 'allow', command);
+  }
+  const r = await cli(['guard'], d, undefined, JSON.stringify({ tool: 'shell', args: { command: 'git reset --hard' }, directory: d }));
+  assert.match(JSON.parse(r.out).data.reason, /cannot be undone[\s\S]*ask the owner to run it/);
+});
+
+test('one-way doors: the project adds its own and switches a default off', async () => {
+  const d = await project();
+  const cfg = readConfig(d);
+  cfg.one_way_doors = { add: [{ id: 'send-newsletter', pattern: 'scripts/send-newsletter', reason: 'emails every customer' }], allow: [{ id: 'package-publish', reason: 'the release job publishes from CI' }] };
+  writeConfig(d, cfg);
+  assert.equal(await decide(d, './scripts/send-newsletter.sh --all'), 'block');
+  assert.equal(await decide(d, 'npm publish'), 'allow');
+  assert.equal(await decide(d, 'git reset --hard'), 'block');
 });

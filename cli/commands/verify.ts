@@ -123,7 +123,7 @@ export function runVerify(ctx: Ctx, args: { base?: string; signers?: string; rev
 
   const diff = readDiff(root, 'range', args.base);
   const { violations, exemptions } = runGates(standing === 'waived' ? [] : rs.gates, diff, root, gateExceptions(cfg));
-  for (const v of violations.filter((x) => x.severity === 'blocking')) failures.push(`${v.file}:${v.line} ${v.gate}: ${v.rule}`);
+  for (const v of violations.filter((x) => x.severity === 'blocking')) failures.push(`${v.file}:${v.line} ${v.gate}: ${v.rule}${v.fix ? ` — fix: ${v.fix}` : ''}`);
 
   let approval: { commit?: string; signer?: string } | null = null;
   if (args.signers && (standing === 'approved' || standing === 'waived')) {

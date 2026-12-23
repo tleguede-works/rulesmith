@@ -46,3 +46,35 @@ no-verify-subcommands: [commit, push, merge, rebase, am, cherry-pick]
 # Wrappers that run another command: the guard looks through them.
 wrappers: [sudo, env, command, exec, time, nice, nohup, xargs, builtin]
 shells: [sh, bash, zsh, dash, ksh]
+# One-way doors: actions that cannot be undone. The guard refuses them to the agent whatever the project says, and a person
+# runs them. Each pattern is read against one simple command, after the wrappers (sudo, env…); `(?i)` makes it ignore case.
+# A project adds its own (a script that emails customers, a production deploy) under `one_way_doors.add` in config.yaml, and
+# switches a default off under `one_way_doors.allow` with a reason; the allow list enters the approval hash.
+one-way-doors:
+  - id: git-reset-hard
+    pattern: '^git\b.*\breset\b.*\s--hard\b'
+    reason: git reset --hard throws away uncommitted work
+  - id: git-clean
+    pattern: '^git\b.*\bclean\b.*\s-[a-zA-Z]*f'
+    reason: git clean -f deletes untracked files for good
+  - id: git-branch-force-delete
+    pattern: '^git\b.*\bbranch\b.*\s(-[a-zA-Z]*D\b|--delete\s+--force\b|--force\s+--delete\b)'
+    reason: git branch -D deletes a branch whether or not it was merged
+  - id: git-push-delete
+    pattern: '^git\b.*\bpush\b.*(\s--delete\b|\s-d\b|\s:\S)'
+    reason: deleting a remote branch or tag removes it for everyone
+  - id: database-drop
+    pattern: '(?i)^(psql|mysql|mariadb|sqlite3|sqlcmd|mongosh|mongo|cockroach|clickhouse-client)\b.*\b(drop\s+(table|database|schema|collection)|truncate\s+table|dropdatabase\s*\()'
+    reason: dropping or truncating data cannot be taken back
+  - id: infrastructure-destroy
+    pattern: '^(terraform|tofu|pulumi)\b.*\bdestroy\b'
+    reason: destroying infrastructure deletes what runs on it
+  - id: kubernetes-delete
+    pattern: '^(kubectl|oc)\b.*\sdelete\b'
+    reason: deleting cluster resources stops what they serve
+  - id: package-publish
+    pattern: '^((npm|pnpm|yarn|bun)\b.*\s(un)?publish\b|cargo\s+publish\b|twine\s+upload\b|gem\s+push\b|dotnet\s+nuget\s+push\b|flutter\s+pub\s+publish\b|dart\s+pub\s+publish\b)'
+    reason: a published version cannot be replaced
+  - id: repository-delete
+    pattern: '^gh\s+(repo\s+delete|release\s+delete)\b'
+    reason: deleting a repository or a release removes it for everyone

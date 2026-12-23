@@ -73,6 +73,7 @@ gates:
     rule: quality-gates.md §Limits
     on: "src/**/*.ts"
     forbid: ': any'
+    fix: type the value, or take unknown and narrow it
 \`\`\`
 
 ## Recommendations (non-blocking)

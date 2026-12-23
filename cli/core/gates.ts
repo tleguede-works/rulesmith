@@ -16,6 +16,8 @@ export interface Gate {
   on: string;
   severity: GateSeverity;
   reason?: string;
+  /** What the agent changes to repair the cause, shown when the gate blocks. The audit requires it. */
+  fix?: string;
   kind: GateKind;
   /** The regex text, the module name, or the line ceiling. */
   arg: string | number;
@@ -97,7 +99,8 @@ export function parseGates(files: Map<string, string>): ParsedGates {
           }
         }
         const reason = typeof raw.reason === 'string' ? raw.reason.trim() : undefined;
-        gates.push({ id, rule, on, severity, ...(reason ? { reason } : {}), kind, arg: kind === 'max-lines' ? Number(arg) : String(arg), file, line: block.line, exclude });
+        const fix = typeof raw.fix === 'string' && raw.fix.trim() ? raw.fix.trim() : undefined;
+        gates.push({ id, rule, on, severity, ...(reason ? { reason } : {}), ...(fix ? { fix } : {}), kind, arg: kind === 'max-lines' ? Number(arg) : String(arg), file, line: block.line, exclude });
       });
     }
   }

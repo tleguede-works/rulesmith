@@ -122,7 +122,11 @@ For every selected template, `templates/<tier>/<name>.md` becomes
    does not apply to a module is recorded as `no overlay: <name> — <reason>`.
 6. **Give every ban, threshold and required import a `gates:` entry** in the file that
    states it (R6), with the syntax in [rule file template](references/rule-file-template.md)
-   §The Gates block.
+   §The Gates block. Each gate has a `fix:` that tells the blocked agent what to change. A
+   ban row whose "Enforced by" is `review` is one a reviewer must remember: give it a gate
+   when a regex or an import can express it (`rulesmith audit` prints the share).
+   List the project's one-way doors in `workflow.md` §One-Way Doors and propose the
+   `one_way_doors.add` entries in the report: the owner writes them in `config.yaml`.
 7. **End each rule that came from somewhere with its status**: `[deduced: src/file.js:12]`,
    `[decided: D-004]` (the decision file exists), `[imposed: <standard or contract>]`.
    `[recommended]` is allowed only under the recommendations heading. The audit reads
