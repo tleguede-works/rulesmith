@@ -42,7 +42,7 @@ A rule set is `AGENTS.md` (commands, definition of done, escalation, an index) p
 per domain under `.rulesmith/rules/`: architecture, coding standards, security, testing,
 quality gates, and the optional domains your project needs (accessibility, i18n, API design,
 observability, database migrations, messaging and jobs, delivery and infrastructure, personal
-data, AI features, documentation, and more), with an overlay for your stack (React, Next.js, Angular,
+data, AI features, documentation, command-line design, and more), with an overlay for your stack (React, Next.js, Angular,
 NestJS, Express, Spring, Flutter, Expo, Vue, Svelte, TypeScript, Python, Go, Rust, Kotlin, .NET).
 
 Rulesmith ships three things:

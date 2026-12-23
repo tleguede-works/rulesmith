@@ -104,7 +104,7 @@ export async function witness(): Promise<string> {
 /** Every domain settled: the core domains covered, the optional ones not-applicable. */
 export async function ready(d: string): Promise<void> {
   const core = ['architecture', 'workflow', 'git-workflow', 'quality-gates', 'code-review', 'coding-standards', 'security'];
-  const optional = ['data-and-state', 'errors-and-loading-states', 'forms', 'ui-components', 'accessibility', 'testing', 'dependency-security', 'performance', 'i18n', 'design-system', 'external-system-contracts', 'error-codes', 'api-design', 'observability', 'database-migrations', 'messaging-and-jobs', 'delivery-and-infrastructure', 'personal-data', 'ai-features', 'documentation'];
+  const optional = ['data-and-state', 'errors-and-loading-states', 'forms', 'ui-components', 'accessibility', 'testing', 'dependency-security', 'performance', 'i18n', 'design-system', 'external-system-contracts', 'error-codes', 'api-design', 'observability', 'database-migrations', 'messaging-and-jobs', 'delivery-and-infrastructure', 'personal-data', 'ai-features', 'documentation', 'cli-design'];
   for (const c of [...core, 'testing']) {
     if (!['quality-gates', 'security'].includes(c)) {
       put(d, `.rulesmith/rules/${c}.md`, `# ${c}\n\nNo rule yet.\n`);
