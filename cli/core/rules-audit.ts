@@ -510,6 +510,7 @@ function domainSignals(r: RuleSet): AuditCheck {
     const found: string[] = [];
     if (domain === 'testing' && hasTest) found.push('a test command is configured');
     if (domain === 'dependency-security' && /"(dependencies|devDependencies)"\s*:\s*\{\s*"|\[dependencies\]|^require\b|^\s*[\w.-]+==|<dependency>|<PackageReference\b|^dependencies:/m.test(r.manifestText)) found.push('a manifest declares dependencies');
+    if (domain === 'cli-design' && /"bin"\s*:|^\s*\[project\.scripts\]|^\s*\[\[bin\]\]/m.test(r.manifestText)) found.push('a manifest declares a command (bin, [project.scripts] or [[bin]])');
     for (const d of asList(spec?.dependencies)) if (new RegExp(`(^|[^\\w@/-])${d.toLowerCase().replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}($|[^\\w-])`).test(manifest)) found.push(`dependency ${d}`);
     for (const e of asList(spec?.extensions)) if (exts.has(e)) found.push(`*.${e} files`);
     if (found.length) offenders.push(`${domain} is marked not-applicable ("${s.reason ?? 'no reason'}") but the project has: ${[...new Set(found)].slice(0, 3).join(', ')}`);

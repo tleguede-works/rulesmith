@@ -114,6 +114,8 @@ const SIGNAL_CASES: [string, string, (d: string) => void][] = [
   ['delivery-and-infrastructure', 'terraform files', (d) => put(d, 'infra/main.tf', 'terraform {}\n')],
   ['personal-data', 'an auth library', (d) => put(d, 'package.json', JSON.stringify({ name: 'p', scripts: { test: 'echo' }, dependencies: { 'next-auth': '^5.0.0' } }))],
   ['ai-features', 'a model SDK', (d) => put(d, 'package.json', JSON.stringify({ name: 'p', scripts: { test: 'echo' }, dependencies: { '@anthropic-ai/sdk': '^0.60.0' } }))],
+  ['cli-design', 'a command-line library', (d) => put(d, 'package.json', JSON.stringify({ name: 'p', scripts: { test: 'echo' }, dependencies: { commander: '^14.0.0' } }))],
+  ['cli-design', 'a bin entry', (d) => put(d, 'package.json', JSON.stringify({ name: 'p', bin: { p: 'dist/cli.js' }, scripts: { test: 'echo' } }))],
   ['documentation', 'a documentation generator', (d) => put(d, 'package.json', JSON.stringify({ name: 'p', scripts: { test: 'echo' }, devDependencies: { vitepress: '^2.0.0' } }))],
   ['external-system-contracts', 'an HTTP client', (d) => put(d, 'package.json', JSON.stringify({ name: 'p', scripts: { test: 'echo' }, dependencies: { axios: '^1.0.0' } }))],
   ['forms', 'a form library', (d) => put(d, 'package.json', JSON.stringify({ name: 'p', scripts: { test: 'echo' }, dependencies: { formik: '^2.0.0' } }))],

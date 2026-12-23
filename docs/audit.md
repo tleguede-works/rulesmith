@@ -1,6 +1,6 @@
 # Audit rulesmith : failles de génération des règles et standards seniors
 
-Mis à jour le 2026-12-23 sur la branche `feat/gate-fix-and-one-way-doors` (203 tests). Audit initial du 2026-12-17 sur la 0.2.0 (commit `265452e`).
+Mis à jour le 2026-12-23 sur la branche `feat/cli-design-domain` (205 tests). Audit initial du 2026-12-17 sur la 0.2.0 (commit `265452e`).
 
 ## Comment lire ce document
 
@@ -31,7 +31,7 @@ L'audit initial concluait qu'un agent pressé pouvait produire un jeu de règles
 | Nouveaux constats (N1 à N9) | 9 | 5 | 0 | 3 | 1 |
 | SKILL.md contre le skill d'origine | 10 | 10 | 0 | 0 | 0 |
 
-## Historique des corrections (33 commits, 203 tests)
+## Historique des corrections (33 commits, 205 tests)
 
 | Commit | Ce qu'il corrige |
 |---|---|
@@ -161,9 +161,9 @@ Chaque template cite maintenant ses normes et a été revérifié contre les doc
 | security | ASVS 5.0.0 (niveau cible), OWASP Top 10:2025, RFC 9700 et RFC 10017, SSRF, IDOR, upload, CORS, HSTS |
 | entry-file | agents.md, section sécurité, précédence des AGENTS.md imbriqués |
 
-### Domaines optionnels (20)
+### Domaines optionnels (21)
 
-accessibility (WCAG 2.2 AA, gate axe, EAA), ai-features (OWASP LLM Top 10 2025, EU AI Act), api-design (RFC 9110, 9457, 9745, OpenAPI 3.2), data-and-state (RFC 9110 ETag/If-Match), database-migrations (expand/contract), delivery-and-infrastructure (SLSA, durcissement des workflows, Pod Security Standards), dependency-security (CycloneDX 1.7, SLSA v1.2), design-system (DTCG 2025.10), error-codes (RFC 9457), errors-and-loading-states (RFC 9457, Retry-After, W3C Trace Context), external-system-contracts (OpenAPI, AsyncAPI 3.1, Pact), forms (autocomplete WHATWG, résumé d'erreurs), i18n (BCP 47, CLDR 49), messaging-and-jobs (outbox, consommateur idempotent, CloudEvents), observability (OpenTelemetry, W3C Trace Context), performance (Core Web Vitals, INP), personal-data (RGPD art. 5, 17, 20, 25, 32, 33), documentation (Diátaxis, MADR 4.0, exemples exécutés, build strict), testing, ui-components (ARIA APG).
+accessibility (WCAG 2.2 AA, gate axe, EAA), ai-features (OWASP LLM Top 10 2025, EU AI Act), api-design (RFC 9110, 9457, 9745, OpenAPI 3.2), data-and-state (RFC 9110 ETag/If-Match), database-migrations (expand/contract), delivery-and-infrastructure (SLSA, durcissement des workflows, Pod Security Standards), dependency-security (CycloneDX 1.7, SLSA v1.2), design-system (DTCG 2025.10), error-codes (RFC 9457), errors-and-loading-states (RFC 9457, Retry-After, W3C Trace Context), external-system-contracts (OpenAPI, AsyncAPI 3.1, Pact), forms (autocomplete WHATWG, résumé d'erreurs), i18n (BCP 47, CLDR 49), messaging-and-jobs (outbox, consommateur idempotent, CloudEvents), observability (OpenTelemetry, W3C Trace Context), performance (Core Web Vitals, INP), personal-data (RGPD art. 5, 17, 20, 25, 32, 33), documentation (Diátaxis, MADR 4.0, exemples exécutés, build strict), cli-design (Command Line Interface Guidelines de clig.dev, NO_COLOR, XDG, conventions POSIX ; états des opérations longues, secrets hors des flags), testing, ui-components (ARIA APG).
 
 ### Overlays techno (16 + 4 variantes)
 
@@ -198,5 +198,5 @@ Ouverts, laissés tels quels : C3 et C4 (revue et waiver falsifiables sans `--si
 
 - Audit initial : rulesmith 0.2.0, commit `265452e`, 17 décembre 2026, six sous-agents (trois en attaque, trois en recherche web) et revérification des points clés dans le code.
 - Vérification : HEAD `5adc974`, 21 décembre 2026, un agent indépendant (les corrections G1, G5, G6, G12, G13, C10, C11, C14, N1 à N3, de `5e641fa` à `09fdbec`, sont vérifiées par des tests, pas rejouées par un agent indépendant), projets jetables, `RULESMITH_HOME` isolé. Non testé : `diff.external` avec `verify`, la signature `--signers` sur une vraie clé, un vrai terminal pour `approve`, le comportement d'OpenCode à l'exécution.
-- Tests : 203 passent (`npm test`), plus deux passages de bout en bout sur le paquet installé.
+- Tests : 205 passent (`npm test`), plus deux passages de bout en bout sur le paquet installé.
 - Pages inaccessibles lors de l'audit : EUR-Lex et iso.org (dates EAA tirées de nda.ie et Travers Smith). RFC 10017 : numéro et date lus sur la seule page datatracker. Édition OWASP LLM Top 10 2026 et Agentic Top 10 2026 non lues.

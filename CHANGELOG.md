@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- A `cli-design` domain for a project that ships a command-line program, drawn from the Command Line Interface Guidelines
+  (clig.dev, CC BY-SA 4.0, rewritten for the kit): flags and arguments, help, stdout for the result and stderr for the
+  rest, `--json` and `--plain`, colour and symbols (off outside a terminal, `NO_COLOR`, `--no-color`, `FORCE_COLOR`,
+  an ASCII fallback), the states of long-running work (running, succeeded, empty, failed, partial, interrupted), an exit
+  code table, prompts only in a terminal and `--no-input`, confirmation in proportion to the damage, configuration
+  precedence and XDG paths, Ctrl-C, one library per concern, compatibility of the command surface, telemetry by consent,
+  and a `no-secret-flag` gate. A secret reaches a CLI through a login, a file or standard input, and the environment only
+  for a non-interactive run; a deployed service keeps `security.md`. It applies on a `bin` entry, `[project.scripts]`,
+  a `[[bin]]` table or a command-line library in a manifest.
 - A gate carries a `fix:`: what the blocked agent changes to repair the cause, printed by `check` and `verify` under the
   failing line. The audit (`gates-resolve`) refuses a gate without one, of at least three words. **A rule set written before
   this release fails its audit until each gate gets its `fix:` and the owner approves again.**

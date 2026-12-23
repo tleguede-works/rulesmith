@@ -585,6 +585,8 @@ function domainSignals(r) {
             found.push('a test command is configured');
         if (domain === 'dependency-security' && /"(dependencies|devDependencies)"\s*:\s*\{\s*"|\[dependencies\]|^require\b|^\s*[\w.-]+==|<dependency>|<PackageReference\b|^dependencies:/m.test(r.manifestText))
             found.push('a manifest declares dependencies');
+        if (domain === 'cli-design' && /"bin"\s*:|^\s*\[project\.scripts\]|^\s*\[\[bin\]\]/m.test(r.manifestText))
+            found.push('a manifest declares a command (bin, [project.scripts] or [[bin]])');
         for (const d of asList(spec?.dependencies))
             if (new RegExp(`(^|[^\\w@/-])${d.toLowerCase().replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}($|[^\\w-])`).test(manifest))
                 found.push(`dependency ${d}`);

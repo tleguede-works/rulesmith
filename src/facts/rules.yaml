@@ -20,7 +20,7 @@ deduced-line-min-chars: 4
 deduced-word-min-length: 4
 questions-per-round: 7
 core-domains: [architecture, workflow, git-workflow, quality-gates, code-review, coding-standards, security]
-optional-domains: [data-and-state, errors-and-loading-states, forms, ui-components, accessibility, testing, dependency-security, performance, i18n, design-system, external-system-contracts, error-codes, api-design, observability, database-migrations, messaging-and-jobs, delivery-and-infrastructure, personal-data, ai-features, documentation]
+optional-domains: [data-and-state, errors-and-loading-states, forms, ui-components, accessibility, testing, dependency-security, performance, i18n, design-system, external-system-contracts, error-codes, api-design, observability, database-migrations, messaging-and-jobs, delivery-and-infrastructure, personal-data, ai-features, documentation, cli-design]
 domain-statuses: [covered, not-applicable, unknown-blocking]
 dod-headings: ["definition of done", "definition de termine"]
 # Rule-level statuses: a tag at the end of a rule line: [deduced: file:line], [decided: D-004], [imposed: source], [recommended].

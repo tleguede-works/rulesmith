@@ -58,6 +58,11 @@ ai-features:
 documentation:
   dependencies: [mkdocs, mkdocs-material, sphinx, "@docusaurus/core", vitepress, "@astrojs/starlight", typedoc, mdbook, docsify, gitbook]
   extensions: [rst, adoc]
+# The project ships a command-line program: a command-line library in a manifest. A `bin` entry in package.json,
+# `[project.scripts]` in pyproject.toml and a `[[bin]]` table in Cargo.toml are read as signals too (rules-audit.ts).
+cli-design:
+  dependencies: [commander, yargs, citty, cac, clipanion, meow, "@oclif/core", oclif, "@clack/prompts", "@inquirer/prompts", inquirer, typer, click, docopt, "spf13/cobra", "urfave/cli", clap, System.CommandLine, Spectre.Console, clikt, picocli]
+  extensions: []
 external-system-contracts:
   dependencies: [axios, node-fetch, got, requests, httpx, reqwest, okhttp, retrofit, "@aws-sdk/client-s3", stripe, dio]
   extensions: []
