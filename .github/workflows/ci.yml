@@ -1,17 +1,28 @@
 name: ci
 
+# Pull requests only: a merge to main is tested again by publish.yml before it publishes, so a push to main
+# here would run the same suite twice.
 on:
-  push:
-    branches: [main]
   pull_request:
+  workflow_dispatch:
+
+# A new push to a pull request cancels the run of the previous one: only the latest commit is worth testing.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   test:
     strategy:
       fail-fast: false
+      # Two jobs cover both systems and both supported Node lines: the lowest supported Node (engines >=22.6) on
+      # Linux, where the extra checks run, and the current LTS on Windows, where the paths and the shell differ.
       matrix:
-        os: [ubuntu-latest, windows-latest]
-        node: [22, 24]
+        include:
+          - os: ubuntu-latest
+            node: 22
+          - os: windows-latest
+            node: 24
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
