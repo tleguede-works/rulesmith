@@ -14,6 +14,8 @@ import { gitUser } from "../core/git.js";
 import { readWaiver, writeWaiver, removeWaiver } from "../core/rules-gate.js";
 import { projectRoot, requireHuman } from "./common.js";
 import { wrap } from "../core/wrap.js";
+import { partition } from "../core/scope.js";
+import { wireOpenCode as wireOpenCodeScoped, wireClaude as wireClaudeScoped, writeClaudeScoped } from "../../src/adapters/index.js";
 const asList = (v) => (Array.isArray(v) ? v.map(String) : []);
 const auditLines = (cs) => cs.flatMap((c) => [`${c.status.toUpperCase().padEnd(5)} ${c.id} — ${c.detail}`, ...c.offenders.map((o) => `        ${o}`)]);
 function load(ctx) {
@@ -180,10 +182,16 @@ export async function runRules(ctx, sub, pos, a) {
             throw new RulesmithError('E-WIRE-GUEST', 'the guest profile does not touch shared configuration files', 'add .rulesmith/rules/*.md to the instructions of your own local configuration');
         const tool = a.tool ?? cfg.tool ?? 'opencode';
         const notes = [];
+        const { always, scoped } = partition(rs.ruleFiles);
+        const scopedFiles = scoped.map((s) => s.file);
         if (tool === 'opencode' || tool === 'both')
-            notes.push(wireOpenCode(root));
-        if (tool === 'claude-code' || tool === 'both')
-            notes.push(wireClaude(root, [...rs.ruleFiles.keys()]));
+            notes.push(scoped.length ? wireOpenCodeScoped(root, always, scopedFiles) : wireOpenCode(root));
+        if (tool === 'claude-code' || tool === 'both') {
+            notes.push(scoped.length ? wireClaudeScoped(root, always, scopedFiles) : wireClaude(root, [...rs.ruleFiles.keys()]));
+            const copies = writeClaudeScoped(root, scoped);
+            if (copies.written.length || copies.removed.length)
+                notes.push(`.claude/rules: ${copies.written.length} path-scoped rule(s) written, ${copies.removed.length} stale copy removed.`);
+        }
         return { title: 'rulesmith wire', result: notes.join(' '), next: 'rulesmith audit', exit: EXIT.OK };
     }
     if (sub === 'status') {

@@ -10,6 +10,7 @@ keeping its own sections, order and wording. Use this file for three things only
 2. **The `gates:` syntax** (§The Gates block), for every file, template or not.
 3. **Reading a template's conditional sections** (§The tagging convention) and
    its notes (§The Generator Notes contract).
+4. **Scoping a rule file to the files it governs** (§Path-scoped rule files).
 
 Never re-cut a filled template into this skeleton.
 
@@ -123,6 +124,60 @@ A change in this domain is complete when ALL of:
 ## Style
 - <rule> — verified by `<lint command / rule ID>`
 ```
+
+## Path-scoped rule files
+
+A rule file loads in every session unless its front matter scopes it. With `paths:`, it
+loads when the agent reads or writes a file one of the globs matches, and stays out of the
+context otherwise:
+
+```markdown
+---
+paths:
+  - "**/migrations/**"
+  - "prisma/schema.prisma"
+---
+# Database Migrations
+```
+
+`rulesmith sync` carries the scope to each tool: Claude Code gets a copy in
+`.claude/rules/rulesmith-<name>.md` with the same `paths:` (and no `@` import in
+`CLAUDE.md`); OpenCode lists only the unscoped files in `instructions`, and its
+`rulesmith-rules` plugin adds a scoped file to the session from the first matching file.
+The source stays here: edit it, never the copies.
+
+**Why scope at all.** A model follows each instruction less well the more unrelated
+instructions it holds at once. The migration rules do nothing while a React component is
+edited; scoped, they are there when a migration is.
+
+**What may be scoped**, and with what globs (the project's own paths, read in the code):
+
+| Rule file | Scope | Example globs |
+|---|---|---|
+| `database-migrations.md` | the migrations and the schema | `**/migrations/**`, `prisma/schema.prisma`, `**/*.sql` |
+| `ui-components.md`, `design-system.md`, `accessibility.md`, `forms.md` | the UI source | `src/components/**`, `apps/web/**` |
+| `i18n.md` | the UI source and the message catalogues | `apps/web/**`, `**/locales/**` |
+| `api-design.md`, `error-codes.md` | the API layer | `src/api/**`, `apps/api/**` |
+| `testing.md` | the tests | `**/*.test.*`, `**/*.spec.*`, `tests/**` |
+| `cli-design.md` | the command-line entry and its commands | `bin/**`, `cli/**` |
+| `messaging-and-jobs.md` | the workers and the queues | `src/jobs/**`, `apps/worker/**` |
+| `delivery-and-infrastructure.md` | build and deploy files | `Dockerfile*`, `.github/workflows/**`, `infra/**` |
+| a technology file of one module in a monorepo | that module | `apps/mobile/**` |
+
+**What is never scoped:** `AGENTS.md`, the core files (`workflow.md`, `git-workflow.md`,
+`coding-standards.md`, `architecture.md`, `security.md`, `quality-gates.md`,
+`code-review.md`), and the cross-cutting domains (`personal-data.md`,
+`dependency-security.md`, `observability.md`, `data-and-state.md`, `ai-features.md`,
+`documentation.md`, `external-system-contracts.md`, `performance.md`,
+`errors-and-loading-states.md`). They hold what an agent needs **before** it chooses
+which files to touch: where code goes, what is banned, how a change is finished.
+
+- **A scope is not a gate.** A `gates:` entry runs on every commit whatever is loaded;
+  scoping a file changes what the agent reads, never what the hooks check.
+- **A glob that matches nothing is a rule that never loads**, with nothing to say so. The
+  audit refuses one; widen it, or remove `paths:`.
+- **Too narrow is worse than unscoped.** When in doubt between two globs, take the wider
+  one: a rule loaded once too often costs context, a rule missing costs a defect.
 
 ## The Gates block
 

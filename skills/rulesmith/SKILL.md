@@ -135,7 +135,14 @@ For every selected template, `templates/<tier>/<name>.md` becomes
    sense" and "best practice" name no one). Numbered rules carry tags like bullets.
 8. **Write `AGENTS.md`** from `templates/core/entry-file.md`, with an index table: one row
    per rule file, nothing else.
-9. **After writing each rule file, mark its domain:** `rulesmith domain <name> --status covered`.
+9. **Scope a rule file to its files when they can be named by a glob**, with a `paths:` front
+   matter (`paths: ["**/migrations/**", "**/*.sql"]`): it then loads when the agent works on one of
+   those files, not in every session, in Claude Code and in OpenCode alike (`rulesmith sync` wires
+   both). Scope only the files the table in [rule file template](references/rule-file-template.md)
+   §Path-scoped rule files allows; a core file, `AGENTS.md` and a cross-cutting domain stay unscoped.
+   The index row of a scoped file stays: the entry file is how an agent learns the rule exists. The
+   audit refuses a `paths:` that matches no file of the project.
+10. **After writing each rule file, mark its domain:** `rulesmith domain <name> --status covered`.
    The command refuses a missing or empty file.
 
 Only a concern with no template at all is written from scratch, in the skeleton of

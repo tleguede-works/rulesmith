@@ -466,6 +466,14 @@ test('an overlay recorded as merged needs one of its sections in a rule file, an
   assert.deepEqual(await overlayOffenders(d), []);
 });
 
+test('an overlay whose name holds a hyphen is read whole from its report line', async () => {
+  const d = await witness();
+  put(d, 'package.json', JSON.stringify({ name: 'fixture-project', type: 'module', scripts: { test: 'node --test' }, dependencies: { express: '^4.21.0' } }));
+  assert.ok((await overlayOffenders(d)).some((x: string) => /overlay node-express applies/.test(x)));
+  reportLine(d, '- no overlay: node-express — this module serves no HTTP route at all');
+  assert.deepEqual(await overlayOffenders(d), []);
+});
+
 test('a React runtime inside an Angular project needs no React overlay', async () => {
   const d = await witness();
   put(d, 'package.json', JSON.stringify({ name: 'fixture-project', type: 'module', scripts: { test: 'node --test' }, dependencies: { react: '^19.0.0', '@angular/core': '^20.0.0' } }));

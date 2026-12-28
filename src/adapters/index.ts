@@ -6,6 +6,7 @@ import { injectFacts, type Facts } from '../../cli/core/facts.ts';
 import { readText, writeAtomic, parseJsonc } from '../../cli/core/fsx.ts';
 import { splitFrontMatter } from '../../cli/core/yaml.ts';
 import { RULES_DIR } from '../../cli/core/paths.ts';
+import { claudeRulePath, claudeRuleContent, staleClaudeRules, type Scope } from '../../cli/core/scope.ts';
 
 export const TOOLS = ['opencode', 'claude-code', 'both'] as const;
 export type Tool = (typeof TOOLS)[number];
@@ -16,6 +17,8 @@ export const AGENT_PATH = (tool: 'opencode' | 'claude-code'): string =>
 export const COMMAND_PATH = (tool: 'opencode' | 'claude-code'): string =>
   tool === 'opencode' ? '.opencode/commands/rules-review.md' : '.claude/commands/rules-review.md';
 export const PLUGIN_PATH = '.opencode/plugins/rulesmith-guard.js';
+/** The OpenCode plugin that loads a path-scoped rule when the agent works on one of its files. */
+export const RULES_PLUGIN_PATH = '.opencode/plugins/rulesmith-rules.js';
 export const CLAUDE_GUARD_PATH = '.claude/rulesmith-guard.mjs';
 
 /** Commands the reviewer may run: the CLI, git reads, nothing that writes. */
@@ -64,6 +67,7 @@ export function filesFor(tool: 'opencode' | 'claude-code', kitRoot: string, cliP
     out.push({ path: COMMAND_PATH('opencode'), content: commandFile('opencode') });
     const plugin = readText(path.join(kitRoot, 'src', 'adapters', 'opencode', 'guard-plugin.js'));
     out.push({ path: PLUGIN_PATH, content: injectFacts(plugin, facts).result });
+    out.push({ path: RULES_PLUGIN_PATH, content: readText(path.join(kitRoot, 'src', 'adapters', 'opencode', 'rules-plugin.js')) });
   } else {
     out.push({ path: AGENT_PATH('claude-code'), content: agent });
     out.push({ path: COMMAND_PATH('claude-code'), content: commandFile() });
@@ -167,15 +171,21 @@ export function mergeClaudeSettings(file: string): 'created' | 'updated' | 'unch
   return prior ? 'updated' : 'created';
 }
 
-/** Append one `@` import per rule file to CLAUDE.md; never replace the file. */
-export function wireClaude(root: string, files: string[]): string {
+/**
+ * Append one `@` import per always-loaded rule file to CLAUDE.md; never replace the file. A path-scoped rule loads from
+ * `.claude/rules/` instead, so its import, if an earlier sync wrote one, is removed: imported, it would load every session.
+ */
+export function wireClaude(root: string, files: string[], scoped: string[] = []): string {
   const file = path.join(root, 'CLAUDE.md');
-  const text = fs.existsSync(file) ? readText(file) : '';
+  let text = fs.existsSync(file) ? readText(file) : '';
+  const drop = new Set(scoped);
+  const removed = [...text.matchAll(/^@(\S+)\s*$/gm)].filter((m) => drop.has(m[1])).length;
+  if (removed) text = text.split('\n').filter((l) => { const m = l.match(/^@(\S+)\s*$/); return !(m && drop.has(m[1])); }).join('\n');
   const have = new Set([...text.matchAll(/^@(\S+)\s*$/gm)].map((m) => m[1]));
   const want = ['AGENTS.md', ...files].filter((f) => !have.has(f));
-  if (!want.length) return 'CLAUDE.md already imports the rule files.';
-  writeAtomic(file, `${text.replace(/\s+$/, '')}${text ? '\n\n' : ''}${want.map((f) => `@${f}`).join('\n')}\n`);
-  return `CLAUDE.md now imports ${want.length} file(s).`;
+  if (!want.length && !removed) return 'CLAUDE.md already imports the rule files.';
+  writeAtomic(file, `${text.replace(/\s+$/, '')}${text && want.length ? '\n\n' : ''}${want.map((f) => `@${f}`).join('\n')}\n`);
+  return [want.length ? `CLAUDE.md now imports ${want.length} file(s).` : '', removed ? `${removed} path-scoped rule file(s) no longer imported (they load from ${'.claude/rules/'} when a matching file is touched).` : ''].filter(Boolean).join(' ');
 }
 
 /** Merge the `instructions` key of opencode.json; never replace the file. */
@@ -188,7 +198,13 @@ export function openCodeConfigFile(root: string): string {
 /** Marks a wiring note that left the tool unwired: init reports it as a warning, not a success. */
 export const UNWIRED = 'NOT WIRED:';
 
-export function wireOpenCode(root: string): string {
+/**
+ * Wire the rule files into OpenCode's `instructions`. With no path-scoped rule, one glob loads them all. With one, the
+ * glob would load it every session too, so the always-loaded files are listed one by one and the scoped ones are left to
+ * the rules plugin.
+ */
+export function wireOpenCode(root: string, always?: string[], scoped: string[] = []): string {
+  if (scoped.length && always) return wireOpenCodeListed(root, always, scoped);
   const file = openCodeConfigFile(root);
   const name = path.basename(file);
   const glob = `${RULES_DIR}/*.md`;
@@ -205,31 +221,105 @@ export function wireOpenCode(root: string): string {
     }
     json = parsed;
   }
-  const ins: string[] = Array.isArray(json.instructions) ? json.instructions : [];
+  const prior: string[] = Array.isArray(json.instructions) ? json.instructions.map(String) : [];
+  // A rule file listed on its own (left by a sync when a rule was path-scoped) would load twice next to the glob.
+  const ins = prior.filter((i) => i === glob || !(i.startsWith(`${RULES_DIR}/`) && i.endsWith('.md') && !i.includes('*')));
   const added = !ins.includes(glob);
   if (added) ins.push(glob);
+  if (!added && ins.length === prior.length) return `${name} already wired.`;
   json.instructions = ins;
   writeAtomic(file, JSON.stringify(json, null, 2) + '\n');
-  return added ? `${name}: ${glob} added to the instructions.` : `${name} already wired.`;
+  return added ? `${name}: ${glob} added to the instructions.` : `${name}: the rule files listed one by one were folded back into ${glob}.`;
+}
+
+/** The instructions OpenCode should carry when some rules are path-scoped: each always-loaded file, no glob, no scoped file. */
+export function openCodeInstructions(current: string[], always: string[], scoped: string[]): string[] {
+  const glob = `${RULES_DIR}/*.md`;
+  const drop = new Set([glob, ...scoped]);
+  const kept = current.filter((i) => !drop.has(i));
+  return [...kept, ...always.filter((f) => !kept.includes(f))];
+}
+
+function wireOpenCodeListed(root: string, always: string[], scoped: string[]): string {
+  const file = openCodeConfigFile(root);
+  const name = path.basename(file);
+  let json: Record<string, any> = { $schema: 'https://opencode.ai/config.json' };
+  if (fs.existsSync(file)) {
+    const text = readText(file);
+    const parsed = parseJsonc(text);
+    if (!parsed || typeof parsed !== 'object') return `${UNWIRED} ${name} is not valid JSON: left untouched; list ${always.join(', ')} in its "instructions" by hand.`;
+    let plain = true; try { JSON.parse(text); } catch { plain = false; }
+    const current: string[] = Array.isArray(parsed.instructions) ? parsed.instructions.map(String) : [];
+    const next = openCodeInstructions(current, always, scoped);
+    if (!plain) return JSON.stringify(next) === JSON.stringify(current) ? `${name} already wired.` : `${UNWIRED} ${name} has comments, which a rewrite would lose: set its "instructions" to ${JSON.stringify(next)} by hand.`;
+    json = parsed;
+  }
+  const current: string[] = Array.isArray(json.instructions) ? json.instructions.map(String) : [];
+  const next = openCodeInstructions(current, always, scoped);
+  if (JSON.stringify(next) === JSON.stringify(current) && fs.existsSync(file)) return `${name} already wired.`;
+  json.instructions = next;
+  writeAtomic(file, JSON.stringify(json, null, 2) + '\n');
+  return `${name}: ${always.length} rule file(s) listed in the instructions; ${scoped.length} path-scoped one(s) load through the rules plugin.`;
 }
 
 /** What `sync` would change in the wiring, without changing it. Empty when the wiring is current. */
-export function opencodeWiringProblems(root: string): string[] {
+export function opencodeWiringProblems(root: string, always?: string[], scoped: string[] = []): string[] {
   const file = openCodeConfigFile(root);
   const name = path.basename(file);
   if (!fs.existsSync(file)) return ['opencode.json is missing (the rule files would load nowhere)'];
   const json = parseJsonc(readText(file));
   if (!json || typeof json !== 'object') return [`${name} is not valid JSON`];
   const ins: string[] = Array.isArray(json.instructions) ? json.instructions.map(String) : [];
+  if (scoped.length && always) {
+    const out: string[] = [];
+    if (ins.includes(`${RULES_DIR}/*.md`)) out.push(`${name} loads ${RULES_DIR}/*.md, which loads the path-scoped rules in every session`);
+    for (const f of scoped) if (ins.includes(f)) out.push(`${name} lists the path-scoped ${f}, which then loads in every session`);
+    for (const f of always) if (!ins.includes(f)) out.push(`${name} does not load ${f}`);
+    return out;
+  }
   return ins.includes(`${RULES_DIR}/*.md`) ? [] : [`${name} does not load ${RULES_DIR}/*.md`];
 }
 
 /** What `sync` would change in CLAUDE.md, without changing it. */
-export function claudeWiringProblems(root: string, files: string[]): string[] {
+export function claudeWiringProblems(root: string, files: string[], scoped: string[] = []): string[] {
   const file = path.join(root, 'CLAUDE.md');
   if (!fs.existsSync(file)) return ['CLAUDE.md is missing (the rule files would load nowhere)'];
   const have = new Set([...readText(file).matchAll(/^@(\S+)\s*$/gm)].map((m) => m[1]));
-  return ['AGENTS.md', ...files].filter((f) => !have.has(f)).map((f) => `CLAUDE.md does not import ${f}`);
+  return [
+    ...['AGENTS.md', ...files].filter((f) => !have.has(f)).map((f) => `CLAUDE.md does not import ${f}`),
+    ...scoped.filter((f) => have.has(f)).map((f) => `CLAUDE.md imports the path-scoped ${f}, which then loads in every session`),
+  ];
+}
+
+/** The Claude Code copies of the path-scoped rules, written to `.claude/rules/`; a copy no rule produces any more is removed. */
+export function writeClaudeScoped(root: string, scoped: Scope[]): { written: string[]; removed: string[] } {
+  const want = scoped.filter((s) => !s.problems.length).map((s) => ({ path: claudeRulePath(s.file), content: claudeRuleContent(s) }));
+  const written: string[] = [];
+  for (const w of want) {
+    const p = path.join(root, w.path);
+    if (fs.existsSync(p) && readText(p) === w.content) continue;
+    fs.mkdirSync(path.dirname(p), { recursive: true });
+    writeAtomic(p, w.content);
+    written.push(w.path);
+  }
+  const removed = staleClaudeRules(root, new Set(want.map((w) => w.path)));
+  for (const r of removed) fs.rmSync(path.join(root, r), { force: true });
+  return { written, removed };
+}
+
+/** What `sync` would change in `.claude/rules/`, without changing it. */
+export function claudeScopedProblems(root: string, scoped: Scope[]): string[] {
+  const out: string[] = [];
+  const want = new Set<string>();
+  for (const s of scoped.filter((x) => !x.problems.length)) {
+    const rel = claudeRulePath(s.file);
+    want.add(rel);
+    const p = path.join(root, rel);
+    if (!fs.existsSync(p)) out.push(`${rel} is missing: the path-scoped ${s.file} does not load in Claude Code`);
+    else if (readText(p) !== claudeRuleContent(s)) out.push(`${rel} differs from ${s.file}`);
+  }
+  for (const r of staleClaudeRules(root, want)) out.push(`${r} is a copy of a rule that is no longer path-scoped`);
+  return out;
 }
 
 /** What `sync` would change in .claude/settings.json, without changing it. */

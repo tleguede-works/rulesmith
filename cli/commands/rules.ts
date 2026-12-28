@@ -16,6 +16,8 @@ import { gitUser } from '../core/git.ts';
 import { readWaiver, writeWaiver, removeWaiver } from '../core/rules-gate.ts';
 import { projectRoot, requireHuman } from './common.ts';
 import { wrap } from '../core/wrap.ts';
+import { partition } from '../core/scope.ts';
+import { wireOpenCode as wireOpenCodeScoped, wireClaude as wireClaudeScoped, writeClaudeScoped } from '../../src/adapters/index.ts';
 import type { View, ViewLine } from '../core/render.ts';
 
 export interface RulesArgs {
@@ -173,8 +175,14 @@ export async function runRules(ctx: Ctx, sub: string, pos: string[], a: RulesArg
     if (cfg.profile === 'guest') throw new RulesmithError('E-WIRE-GUEST', 'the guest profile does not touch shared configuration files', 'add .rulesmith/rules/*.md to the instructions of your own local configuration');
     const tool = a.tool ?? cfg.tool ?? 'opencode';
     const notes: string[] = [];
-    if (tool === 'opencode' || tool === 'both') notes.push(wireOpenCode(root));
-    if (tool === 'claude-code' || tool === 'both') notes.push(wireClaude(root, [...rs.ruleFiles.keys()]));
+    const { always, scoped } = partition(rs.ruleFiles);
+    const scopedFiles = scoped.map((s) => s.file);
+    if (tool === 'opencode' || tool === 'both') notes.push(scoped.length ? wireOpenCodeScoped(root, always, scopedFiles) : wireOpenCode(root));
+    if (tool === 'claude-code' || tool === 'both') {
+      notes.push(scoped.length ? wireClaudeScoped(root, always, scopedFiles) : wireClaude(root, [...rs.ruleFiles.keys()]));
+      const copies = writeClaudeScoped(root, scoped);
+      if (copies.written.length || copies.removed.length) notes.push(`.claude/rules: ${copies.written.length} path-scoped rule(s) written, ${copies.removed.length} stale copy removed.`);
+    }
     return { title: 'rulesmith wire', result: notes.join(' '), next: 'rulesmith audit', exit: EXIT.OK };
   }
 

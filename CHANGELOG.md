@@ -1,5 +1,28 @@
 # Changelog
 
+## Unreleased (scoped rules)
+
+- **Path-scoped rule files.** A rule file whose front matter has `paths:` loads when the agent works on a file its globs
+  match, instead of in every session. `rulesmith sync` and `wire` carry the scope to each tool from the one source in
+  `.rulesmith/rules/`: Claude Code gets `.claude/rules/rulesmith-<name>.md` with the same `paths:` and no `@` import;
+  OpenCode lists the always-loaded files one by one in `instructions` and a new plugin, `.opencode/plugins/rulesmith-rules.js`,
+  adds a scoped rule to the session from the first matching file. A project with no scoped rule keeps its glob and its
+  imports unchanged.
+- The audit refuses a `paths:` that matches no file of the project (`index`), and a wiring that would load a scoped rule
+  in every session or lacks its copy or plugin (`wiring`); `sync --check` reports the same as drift.
+- The skill scopes a domain whose files a glob can name (migrations, UI, API, tests, CLI, jobs, delivery) and never a core
+  file, `AGENTS.md` or a cross-cutting domain (`rule-file-template.md`, "Path-scoped rule files").
+- OpenCode projects get the new plugin file at their next `rulesmith sync`; until then `sync --check` reports it.
+- Checked end to end with real agents: Claude Code 2.1 loads a `.claude/rules/` copy when the agent reads a matching file,
+  and the OpenCode 2.2 plugin adds the rule to the system prompt from the next model call after the matching tool call.
+- Fix: the OpenCode rules plugin added bare strings to the system prompt, which OpenCode 2 refuses (`Schema validation
+  failed`, every turn); it now adds `{ type: 'text', text }` parts there, returns the event from each hook and never throws.
+- Fix: `template-coverage` read an overlay name only up to its first hyphen, so `overlay: node-express — …` and
+  `overlay: typescript-javascript — …` could never satisfy it; every Express, TypeScript or Expo project failed the audit.
+- `budget` reports the lines loaded every session apart from the lines in path-scoped files.
+- `sync` and `doctor` warn when an older personal rulesmith skill (`~/.claude/skills/rulesmith`) would be loaded by
+  Claude Code in place of the project's current copy: run `rulesmith setup`.
+
 ## Unreleased
 
 - **Measured quality gates, the SonarQube dimensions before the pipeline.** An indicator in `config.yaml` gains `dimension`,
