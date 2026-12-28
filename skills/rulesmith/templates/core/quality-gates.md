@@ -34,6 +34,18 @@ row, because the audit found neither, and a vulnerability is triaged by EPSS
 (FIRST's estimate that a CVE is exploited in the next 30 days) and by the CISA
 KEV catalogue (CVEs known to be exploited), not by CVSS alone. A row whose tool
 the project does not have stays, with status `absent` (§Status), never deleted.
+
+Added for projects a SonarQube quality gate judges in the pipeline: the table
+covers every dimension that gate reads (reliability, maintainability, security,
+security hotspots, coverage, duplication), so the pipeline confirms what the
+machine already measured. `references/sonar-mapping.md` gives the local tool for
+each dimension and each stack. Every row that yields a **number or a verdict**
+is also written as an indicator in the project configuration (`id`, `command`,
+`dimension`, `measure: pattern | exit | lcov`, `threshold`, `scope: project |
+new-code`), with the same command as the row: the indicators are what the
+pre-push hook and CI run and hold to their limits, and the configuration audit
+refuses an indicator whose command no rule states. A row with no indicator is a
+row nobody runs.
 -->
 
 # Quality Gates
@@ -105,6 +117,26 @@ because nobody looks.
 | Doctor | `{{npx depcheck}}` or `{{mvn dependency:analyze}}` | 0 unused, 0 missing | A dependency was added for comfort, or removed and still imported |
 | Secrets | `{{gitleaks git --redact}}` | **0** findings | A credential reached the history; rotate it, then remove it |
 | Static analysis | `{{semgrep scan --error}}` or `{{CodeQL in CI}}` | 0 findings at {{severity}} or above | A known-dangerous pattern (injection, unsafe deserialization) entered the code |
+| Reliability | `{{npm run lint}}` with `{{eslint-plugin-sonarjs and the type-checked typescript-eslint rules}}` | 0 errors | A construct that fails at run time entered the code (an unawaited promise, a condition that is always true) |
+| Maintainability | `{{the lint rule sonarjs/cognitive-complexity}}` | cognitive complexity ≤ **{{fact:quality.cognitive-complexity-max}}** per function | A function grew past what a reader can hold at once |
+| Dead code | `{{npx knip}}` | 0 unused files, exports or dependencies | Code nobody calls stayed, and the next reader maintains it anyway |
+| Hotspots reviewed | the `no-bare-suppression` gate on the diff | every suppression states its reason on the same line | A sensitive construct was silenced instead of reviewed |
+
+### How the measured rows run
+
+- **Each measured row is held before it leaves the machine.** The pre-push hook
+  and CI run every row that yields a number or a verdict, and the push fails
+  when one is over its limit or cannot run. Running a row by hand first is
+  allowed; skipping it is not.
+- **The agent's turn ends on a green lint and typecheck.** When the working tree
+  changed, the end of a turn runs `{{npm run lint}}` and `{{npm run typecheck}}`;
+  a failure sends the output back to fix. The slow rows (tests, coverage,
+  scanners) stay with the pre-push hook.
+- **A hotspot is not a defect, and is not silenced either.** A construct a
+  scanner marks as sensitive (a hash, a regular expression on user input, a
+  dynamic `eval`) is either rewritten, or kept with its reason written on the
+  suppression line (`-- {{why this is safe here}}`). A suppression without a
+  reason is refused by the commit gate.
 
 **Why this order.** Order is by cost of skipping, not by
 importance — a cheap check that fails often goes first, because it costs
@@ -169,9 +201,44 @@ npx jscpd --baseline-from-ref origin/main --fail-on-new-clones 0 src
 ```
 
 This scans the base ref's tree with the same settings and fails only for
-clones absent from it. **A gate that is always red is not a gate**: it trains
+clones absent from it.
+
+**Coverage, too, is judged on the new code.** The indicator reads the lcov
+report and counts only the lines the branch adds: ≥
+**{{fact:quality.coverage-min}} %** of them are covered, whatever the total is.
+That is the condition a SonarQube quality gate applies to new code, measured
+before the push instead of after it. The report must include files no test
+loads (`{{all: true / --all}}`), or a new untested file is invisible to it. **A gate that is always red is not a gate**: it trains
 the agent to pass with `--no-verify`, which is worse than no gate at all.
 {{/if}}
+
+## SonarQube in the pipeline
+
+<!-- Emit this section only where the project is analysed by SonarQube or
+     SonarCloud (a sonar-project.properties file, a scanner step in CI, a
+     sonar block in the build file). Delete this section otherwise. -->
+
+SonarQube is the **last** judge, not the first. Each dimension its quality gate
+reads has a row above that runs on the machine first:
+
+| SonarQube dimension | Row of this file | Local tool |
+|---|---|---|
+| Reliability (bugs) | Reliability, Typecheck | `{{eslint-plugin-sonarjs, TypeScript strict}}` |
+| Maintainability (code smells) | Maintainability, Lint, Dead code | `{{sonarjs/cognitive-complexity, knip}}` |
+| Security (vulnerabilities) | Static analysis, Vulnerabilities | `{{semgrep, npm audit}}` |
+| Security hotspots | Hotspots reviewed | the `no-bare-suppression` gate |
+| Coverage on new code | Coverage | `{{lcov report, new lines only}}` |
+| Duplication on new code | Duplication | `{{jscpd}}` |
+
+- **The local numbers are not SonarQube's numbers.** Detectors count
+  differently; the local limits are set at or under the pipeline's, so a green
+  push is a green pipeline in practice, and a red pipeline after a green push
+  is a gap to close in this table, not a one-off.
+- **The same rules in the editor:** `{{SonarQube for IDE}}` in connected mode
+  loads the server's own quality profile ({{server URL, project key}}).
+- **The pipeline's verdict, on demand:** `{{sonar-scanner -Dsonar.qualitygate.wait=true}}`
+  exits non-zero when the quality gate fails. It needs a server and a token, so
+  it runs before a merge into {{the protected branch}} and after a red pipeline, not on every push.
 
 ## What "0 vulnerabilities" means here
 

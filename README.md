@@ -58,7 +58,8 @@ Rulesmith ships three things:
 |---|---|---|
 | 1. `.git/hooks/pre-commit` | on every commit, < 1 s, no model | `rulesmith check --staged`: the audit is green, the rule set is unchanged since approval, the `gates:` match the added lines, a clean review record exists for this exact tree |
 | 2. `agents/rules-reviewer.md` | read-only subagent | reads every changed file, cites `file.md §Section`, submits a verdict the CLI validates |
-| 2b. `.git/hooks/pre-push` | on every push | `rulesmith verify` over the pushed range: a commit made with `--no-verify` is refused before it leaves the machine (`git push --no-verify` skips this layer too) |
+| 0. Claude Code `Stop` hook | at the end of every agent turn that changed the tree | `rulesmith finish`: the lint and typecheck commands; a failure is sent back to the agent instead of ending the turn |
+| 2b. `.git/hooks/pre-push` | on every push | `rulesmith verify --quality` over the pushed range: a commit made with `--no-verify` is refused before it leaves the machine, and every quality indicator is held to its limit (`git push --no-verify` skips this layer too) |
 | 3. CI | `rulesmith verify --base main` | re-runs the audit and the gates over the range, and refuses a commit whose hooks did not run |
 
 `rulesmith sync` (and `init`) write `.github/workflows/rulesmith.yml` on a GitHub project where nothing runs `rulesmith verify` yet:
@@ -70,6 +71,43 @@ A gate that blocks prints its `fix:`, the instruction a reviewer would give ("ty
 it"), so a blocked agent repairs the cause instead of the symptom; the audit refuses a gate without one. `rulesmith audit`
 and `approve` show how many bans a gate or a tool holds and how many only a reviewer remembers: a correction that keeps
 coming back belongs in a gate.
+
+### Measured quality gates (the SonarQube dimensions, before the pipeline)
+
+A SonarQube quality gate judges reliability, maintainability, security, security hotspots, coverage and duplication, on the
+new code. Rulesmith measures the same dimensions on the machine first, with the project's own tools, so the pipeline confirms
+what is already known. Each measured gate is an **indicator** in `.rulesmith/config.yaml`:
+
+```yaml
+indicators:
+  - id: coverage-new
+    dimension: coverage          # reliability | maintainability | security | hotspots | coverage | duplication | vulnerabilities | secrets | dead-code
+    command: npm run test:coverage
+    measure: lcov                # pattern (a number read with `pattern`) | exit (exit 0 = no finding) | lcov (an lcov report)
+    report: coverage/lcov.info
+    scope: new-code              # project (default) | new-code: only what the branch adds
+    better: higher
+    threshold: 80
+  - id: sast
+    dimension: security
+    command: semgrep scan --error --baseline-commit {base}
+    measure: exit
+    scope: new-code
+    better: lower
+```
+
+- `rulesmith quality [--base <ref>]` runs them. An indicator fails over its `threshold`; without one, it fails when it is
+  worse than the recorded baseline (`rulesmith baseline`), and one held to neither is reported, and fails only under
+  `--strict`. A tool that is not installed is `ABSENT`, which fails: a gate that cannot run never passes.
+- New code: `{base}` in a command is replaced by the base commit (the merge-base with the default branch, or `--base`), and
+  an lcov indicator counts only the added lines, which is the condition SonarQube applies to coverage on new code.
+- `init` proposes the indicators the project's tools can already measure (a coverage script, jscpd, knip, `npm audit` on a
+  lockfile, a semgrep or gitleaks config), unconfirmed like the commands. The pre-push hook runs `verify --quality`; CI runs
+  them when its `verify` step passes `--quality` after installing the dependencies, and `doctor` warns when it does not.
+- Hotspots: the `no-bare-suppression` gate blocks an added `nosemgrep`, `NOSONAR`, `# nosec`, `gitleaks:allow` (and the lint
+  and type suppressions) that does not state its reason on the same line.
+- `quality-gates.md` carries a row per dimension, and a "SonarQube in the pipeline" section where the project has one;
+  [sonar mapping](skills/rulesmith/references/sonar-mapping.md) gives the local tool per dimension and stack.
 
 ### One-way doors
 
@@ -227,6 +265,7 @@ rulesmith review submit --staged < review.json
 | `wire`, `sync` | load the rule files in the target tool |
 | `approve`, `waive` | owner-only, terminal-only |
 | `check`, `review`, `hook`, `guard`, `verify` | the commit gate, the reviewer, the hooks, the CI entry point |
+| `quality`, `finish` | the measured gates (indicators), and the end-of-turn check the agent's `Stop` hook runs |
 | `doctor`, `exceptions`, `help` | diagnose the machine, list exceptions, read the reference |
 
 ## Exit codes
@@ -289,6 +328,13 @@ gives `items` (status, message, files, fix) and `audit_failures`.
   It is not a shell: a script file, `npm run`, a variable that holds a whole command or a language it does not know
   still get through. `verify` in CI is the barrier; the guard is an aid. The same holds for the one-way doors: a
   script that wraps `terraform destroy` passes unless the project names that script.
+- The local numbers are not SonarQube's: detectors count duplicated blocks, excluded files and lines of code differently.
+  Set the local limits at or under the server's; a pipeline that fails after a green push is a gap in `quality-gates.md`.
+- An `exit` indicator reads any non-zero exit as a finding, including a tool that failed for another reason (`npm audit`
+  without a network). That is deliberate: an indicator that cannot run is never counted as passed.
+- The `Stop` hook ships with the Claude Code plugin; OpenCode has no equivalent wired yet. It runs only the lint and
+  typecheck commands, within `quality.finish-timeout-seconds` (180 s); a timeout lets the turn end with a message, and a
+  refusal is not repeated when nothing changed since, so the agent can always stop. Tests and indicators stay with pre-push.
 - A rule with no command, threshold or ban is prose. The audit cuts prose first; the
   `gates:` block is what makes a rule executable.
 

@@ -133,6 +133,12 @@ export function runDoctor(ctx, args = {}) {
                 warn(ci.github
                     ? `no CI workflow runs rulesmith verify, so a commit made with --no-verify, or in a clone without the hooks, is never checked: run rulesmith sync (writes ${WORKFLOW_PATH})`
                     : 'no CI pipeline runs rulesmith verify, so a commit made with --no-verify, or in a clone without the hooks, is never checked: add `rulesmith verify --base origin/main` to the pipeline');
+            // The indicators hold on the developer's machine through the pre-push hook; only CI holds them for a push made without it.
+            const indicators = (readConfig(root).indicators ?? []).length;
+            if (indicators && ci.verifying.length && !ci.quality.length)
+                warn(`${indicators} quality indicator(s) are configured, and CI runs rulesmith verify without --quality: a push made with --no-verify is never measured. Install the project's dependencies in the job, then add --quality to the verify step`);
+            else if (indicators && ci.quality.length)
+                pass(`CI runs the quality indicators (${ci.quality[0]})`);
         }
     }
     catch { /* the config error is already reported above */ }

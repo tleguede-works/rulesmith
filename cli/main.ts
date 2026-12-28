@@ -17,13 +17,15 @@ import { runSync } from './commands/sync.ts';
 import { runDoctor } from './commands/doctor.ts';
 import { runExceptions } from './commands/exceptions.ts';
 import { runSetup } from './commands/setup.ts';
+import { runQualityCommand } from './commands/quality.ts';
+import { runFinish } from './commands/finish.ts';
 
 export interface IO { out: (s: string) => void; err: (s: string) => void }
 
 const OPTIONS = {
   json: { type: 'boolean' }, version: { type: 'boolean', short: 'v' }, help: { type: 'boolean', short: 'h' }, quiet: { type: 'boolean', short: 'q' },
   'no-color': { type: 'boolean' }, 'no-input': { type: 'boolean' },
-  staged: { type: 'boolean' }, range: { type: 'boolean' }, base: { type: 'string' }, signers: { type: 'string' }, review: { type: 'string' }, hook: { type: 'boolean' }, strict: { type: 'boolean' }, 'commit-msg': { type: 'string' },
+  staged: { type: 'boolean' }, range: { type: 'boolean' }, base: { type: 'string' }, signers: { type: 'string' }, review: { type: 'string' }, hook: { type: 'boolean' }, strict: { type: 'boolean' }, quality: { type: 'boolean' }, 'commit-msg': { type: 'string' },
   check: { type: 'boolean' }, update: { type: 'boolean' }, confirm: { type: 'boolean' }, force: { type: 'boolean' },
   profile: { type: 'string' }, tool: { type: 'string' }, language: { type: 'string' }, name: { type: 'string' },
   build: { type: 'string' }, lint: { type: 'string' }, typecheck: { type: 'string' }, test: { type: 'string' },
@@ -51,7 +53,9 @@ async function dispatch(ctx: Ctx, cmd: string, pos: string[], v: Values): Promis
     }
     case 'hook': return runHook(ctx, pos[0] ?? 'status', { force: v.force });
     case 'guard': return runGuard(ctx);
-    case 'verify': return runVerify(ctx, { base: v.base, signers: v.signers, review: v.review });
+    case 'verify': return runVerify(ctx, { base: v.base, signers: v.signers, review: v.review, quality: v.quality });
+    case 'quality': return runQualityCommand(ctx, { base: v.base, strict: v.strict });
+    case 'finish': return runFinish(ctx);
     case 'sync': return runSync(ctx, { tool: v.tool, check: v.check });
     case 'doctor': return runDoctor(ctx, { strict: v.strict });
     case 'setup': return runSetup(ctx, { tool: v.tool, check: v.check });

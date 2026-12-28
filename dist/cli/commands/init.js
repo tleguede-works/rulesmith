@@ -12,6 +12,7 @@ import { writeShim } from "../core/hooks.js";
 import { runSync } from "./sync.js";
 import { loadFacts } from "../core/facts.js";
 import { filesFor } from "../../src/adapters/index.js";
+import { detectIndicators } from "../core/detect.js";
 import { kitVersion, projectRoot, recordCliPath, requireHuman } from "./common.js";
 const TOOLS = ['opencode', 'claude-code', 'both'];
 /** Adopt Rulesmith in a project: detect the commands, write the config, install the hooks. Nothing is trusted until the owner confirms. */
@@ -46,6 +47,13 @@ export async function runInit(ctx, args) {
         modules: map.modules.map((m) => ({ name: m.name, path: m.path, commands: m.name === map.modules[0].name ? commands : m.commands })),
     };
     const steps = [`detected stack: ${[...new Set(map.modules.map((m) => m.stack))].join('+')} (${map.modules.map((m) => m.manifests.join(',') || 'no manifest').join('; ')})`];
+    const kitFacts = loadFacts(ctx.kitRoot);
+    const proposal = detectIndicators(root, { coverage: Number(kitFacts['quality.coverage-min'] ?? 80), duplication: Number(kitFacts['quality.duplication-max'] ?? 3) });
+    if (proposal.indicators.length)
+        config.indicators = proposal.indicators;
+    steps.push(...proposal.signals.map((s) => `quality: ${s}`));
+    if (proposal.indicators.length)
+        steps.push(`proposed ${proposal.indicators.length} quality indicator(s), unconfirmed: ${proposal.indicators.map((i) => i.id).join(', ')}`);
     fs.mkdirSync(rulesmithDir(root), { recursive: true });
     writeAtomic(path.join(rulesmithDir(root), '.gitignore'), 'local/\n');
     writeConfig(root, config);
@@ -97,14 +105,17 @@ export async function runInit(ctx, args) {
         steps,
         result: `Rulesmith adopted (${profile} profile, ${tool})${warnings.length ? `, with ${warnings.length} warning(s) above` : ''}. Detected commands, not yet confirmed: ${cmds}`,
         next: 'ask the owner to run `rulesmith init --confirm` in their own terminal, and run the rulesmith skill meanwhile: the confirmation does not block the drafting',
-        data: { profile, tool, commands, modules: map.modules.length, confirmed: false },
+        data: { profile, tool, commands, modules: map.modules.length, confirmed: false, indicators: proposal.indicators.map((i) => i.id), sonar: proposal.sonar },
         exit: EXIT.OK,
     };
 }
 async function confirmConfig(ctx, root) {
     requireHuman(ctx, 'confirming the detected commands');
     const c = readConfig(root);
-    const list = c.modules.map((m) => `${m.name}: ${Object.entries(m.commands).map(([k, v]) => `${k}=${v ?? 'absent'}`).join(' ')}`).join('\n  ');
+    const list = [
+        ...c.modules.map((m) => `${m.name}: ${Object.entries(m.commands).map(([k, v]) => `${k}=${v ?? 'absent'}`).join(' ')}`),
+        ...(c.indicators ?? []).map((i) => `indicator ${i.id}: ${i.command}${i.threshold !== undefined ? ` (limit ${i.better === 'higher' ? '>=' : '<='} ${i.threshold})` : ''}`),
+    ].join('\n  ');
     const ok = await ctx.prompter.confirm(`Confirm these commands as the project's checks?\n  ${list}\n`);
     if (!ok)
         throw new RulesmithError('E-INIT-DECLINED', 'commands not confirmed', 'edit .rulesmith/config.yaml, then run rulesmith init --confirm again', EXIT.HUMAN_DECISION);

@@ -16,10 +16,12 @@ import { runSync } from "./commands/sync.js";
 import { runDoctor } from "./commands/doctor.js";
 import { runExceptions } from "./commands/exceptions.js";
 import { runSetup } from "./commands/setup.js";
+import { runQualityCommand } from "./commands/quality.js";
+import { runFinish } from "./commands/finish.js";
 const OPTIONS = {
     json: { type: 'boolean' }, version: { type: 'boolean', short: 'v' }, help: { type: 'boolean', short: 'h' }, quiet: { type: 'boolean', short: 'q' },
     'no-color': { type: 'boolean' }, 'no-input': { type: 'boolean' },
-    staged: { type: 'boolean' }, range: { type: 'boolean' }, base: { type: 'string' }, signers: { type: 'string' }, review: { type: 'string' }, hook: { type: 'boolean' }, strict: { type: 'boolean' }, 'commit-msg': { type: 'string' },
+    staged: { type: 'boolean' }, range: { type: 'boolean' }, base: { type: 'string' }, signers: { type: 'string' }, review: { type: 'string' }, hook: { type: 'boolean' }, strict: { type: 'boolean' }, quality: { type: 'boolean' }, 'commit-msg': { type: 'string' },
     check: { type: 'boolean' }, update: { type: 'boolean' }, confirm: { type: 'boolean' }, force: { type: 'boolean' },
     profile: { type: 'string' }, tool: { type: 'string' }, language: { type: 'string' }, name: { type: 'string' },
     build: { type: 'string' }, lint: { type: 'string' }, typecheck: { type: 'string' }, test: { type: 'string' },
@@ -57,7 +59,9 @@ async function dispatch(ctx, cmd, pos, v) {
         }
         case 'hook': return runHook(ctx, pos[0] ?? 'status', { force: v.force });
         case 'guard': return runGuard(ctx);
-        case 'verify': return runVerify(ctx, { base: v.base, signers: v.signers, review: v.review });
+        case 'verify': return runVerify(ctx, { base: v.base, signers: v.signers, review: v.review, quality: v.quality });
+        case 'quality': return runQualityCommand(ctx, { base: v.base, strict: v.strict });
+        case 'finish': return runFinish(ctx);
         case 'sync': return runSync(ctx, { tool: v.tool, check: v.check });
         case 'doctor': return runDoctor(ctx, { strict: v.strict });
         case 'setup': return runSetup(ctx, { tool: v.tool, check: v.check });

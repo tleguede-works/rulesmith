@@ -13,6 +13,7 @@ import { writeShim } from '../core/hooks.ts';
 import { runSync } from './sync.ts';
 import { loadFacts } from '../core/facts.ts';
 import { filesFor } from '../../src/adapters/index.ts';
+import { detectIndicators } from '../core/detect.ts';
 import { kitVersion, projectRoot, recordCliPath, requireHuman } from './common.ts';
 
 export interface InitArgs {
@@ -50,6 +51,11 @@ export async function runInit(ctx: Ctx, args: InitArgs): Promise<Result> {
     modules: map.modules.map((m) => ({ name: m.name, path: m.path, commands: m.name === map.modules[0].name ? commands : m.commands })),
   };
   const steps: string[] = [`detected stack: ${[...new Set(map.modules.map((m) => m.stack))].join('+')} (${map.modules.map((m) => m.manifests.join(',') || 'no manifest').join('; ')})`];
+  const kitFacts = loadFacts(ctx.kitRoot);
+  const proposal = detectIndicators(root, { coverage: Number(kitFacts['quality.coverage-min'] ?? 80), duplication: Number(kitFacts['quality.duplication-max'] ?? 3) });
+  if (proposal.indicators.length) config.indicators = proposal.indicators;
+  steps.push(...proposal.signals.map((s) => `quality: ${s}`));
+  if (proposal.indicators.length) steps.push(`proposed ${proposal.indicators.length} quality indicator(s), unconfirmed: ${proposal.indicators.map((i) => i.id).join(', ')}`);
 
   fs.mkdirSync(rulesmithDir(root), { recursive: true });
   writeAtomic(path.join(rulesmithDir(root), '.gitignore'), 'local/\n');
@@ -103,7 +109,7 @@ export async function runInit(ctx: Ctx, args: InitArgs): Promise<Result> {
     steps,
     result: `Rulesmith adopted (${profile} profile, ${tool})${warnings.length ? `, with ${warnings.length} warning(s) above` : ''}. Detected commands, not yet confirmed: ${cmds}`,
     next: 'ask the owner to run `rulesmith init --confirm` in their own terminal, and run the rulesmith skill meanwhile: the confirmation does not block the drafting',
-    data: { profile, tool, commands, modules: map.modules.length, confirmed: false },
+    data: { profile, tool, commands, modules: map.modules.length, confirmed: false, indicators: proposal.indicators.map((i) => i.id), sonar: proposal.sonar },
     exit: EXIT.OK,
   };
 }
@@ -111,7 +117,10 @@ export async function runInit(ctx: Ctx, args: InitArgs): Promise<Result> {
 async function confirmConfig(ctx: Ctx, root: string): Promise<Result> {
   requireHuman(ctx, 'confirming the detected commands');
   const c = readConfig(root);
-  const list = c.modules.map((m) => `${m.name}: ${Object.entries(m.commands).map(([k, v]) => `${k}=${v ?? 'absent'}`).join(' ')}`).join('\n  ');
+  const list = [
+    ...c.modules.map((m) => `${m.name}: ${Object.entries(m.commands).map(([k, v]) => `${k}=${v ?? 'absent'}`).join(' ')}`),
+    ...(c.indicators ?? []).map((i) => `indicator ${i.id}: ${i.command}${i.threshold !== undefined ? ` (limit ${i.better === 'higher' ? '>=' : '<='} ${i.threshold})` : ''}`),
+  ].join('\n  ');
   const ok = await ctx.prompter.confirm(`Confirm these commands as the project's checks?\n  ${list}\n`);
   if (!ok) throw new RulesmithError('E-INIT-DECLINED', 'commands not confirmed', 'edit .rulesmith/config.yaml, then run rulesmith init --confirm again', EXIT.HUMAN_DECISION);
   c.confirmed = true;

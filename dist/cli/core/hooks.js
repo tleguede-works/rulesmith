@@ -58,7 +58,7 @@ function prePushBody(onMissing, profile) {
         '  else',
         '    base="$rsha"',
         '  fi',
-        '  if [ -n "$base" ]; then run verify --base "$base" || RC=1; else run verify || RC=1; fi',
+        '  if [ -n "$base" ]; then run verify --base "$base" --quality || RC=1; else run verify --quality || RC=1; fi',
         'done',
         'exit $RC',
         '',

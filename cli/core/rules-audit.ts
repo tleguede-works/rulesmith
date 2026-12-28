@@ -9,7 +9,8 @@ import { projectFiles } from './mapper.ts';
 import { ENTRY_FILE, RULES_DIR, projectDir } from './paths.ts';
 import { decisionsDir } from './rules-state.ts';
 import { parseGates, type Gate } from './gates.ts';
-import { allowedDoors, gateExceptions, normalizeExceptionList, omissionExceptions } from './config.ts';
+import { allowedDoors, gateExceptions, normalizeExceptionList, omissionExceptions, DIMENSIONS, MEASURES } from './config.ts';
+import { indicatorProblems } from './quality.ts';
 import { rx } from './facts.ts';
 import { globToRegExp } from './glob.ts';
 
@@ -246,7 +247,7 @@ function thresholds(r: RuleSet): AuditCheck {
 
 // What couples a rule to the tool: its paths, its commands, its markers. The bare word is not coupling (a project may contain a
 // folder or a skill named rulesmith).
-const COUPLING = /\.rulesmith\b|\brulesmith\s+(?:init|audit|status|check|review|approve|waive|wire|map|baseline|doctor|sync|where|domain|ask|questions|answer|hook|guard|verify|help)\b|<!--\s*rulesmith:/gi;
+const COUPLING = /\.rulesmith\b|\brulesmith\s+(?:init|audit|status|check|review|approve|waive|wire|map|baseline|doctor|sync|where|domain|ask|questions|answer|hook|guard|verify|quality|finish|help)\b|<!--\s*rulesmith:/gi;
 
 function toolCoupling(r: RuleSet): AuditCheck {
   const offenders: string[] = [];
@@ -293,6 +294,7 @@ function gatesAreCommands(r: RuleSet): AuditCheck {
   const spans = new Set<string>([...all.matchAll(/`([^`\n]+)`/g)].map((m) => m[1].trim()));
   for (const m of all.matchAll(/```[a-z]*\n([\s\S]*?)```/g)) for (const l of m[1].split('\n')) spans.add(l.trim());
   const commands = [...r.cfg.modules.flatMap((m) => Object.values(m.commands)), ...(r.cfg.indicators ?? []).map((i) => i.command)].filter((c): c is string => !!c);
+  offenders.push(...indicatorProblems(r.cfg, DIMENSIONS, MEASURES).map((p) => `config ${p}`));
   for (const c of new Set(commands)) if (![...spans].some((s) => s === c || s.includes(c))) offenders.push(`gate command "${c}" is configured but no rule states it`);
   const entryHasCommands = r.cfg.modules[0]?.commands.test ? r.entryText.includes(r.cfg.modules[0].commands.test) : true;
   if (!entryHasCommands) offenders.push('the entry file does not state the test command (a cold session could not answer "how do I test")');

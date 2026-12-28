@@ -1,5 +1,27 @@
 # Changelog
 
+## Unreleased
+
+- **Measured quality gates, the SonarQube dimensions before the pipeline.** An indicator in `config.yaml` gains `dimension`,
+  `threshold`, `scope: project | new-code`, `measure: pattern | exit | lcov` and `report`. `rulesmith quality` runs them and
+  holds each to its threshold, else to the recorded baseline; a tool that is not installed is `absent` and fails. New code:
+  `{base}` in a command becomes the base commit, and an lcov indicator counts only the lines the range adds.
+- **Indicators now block.** They were measured by `baseline` and held by nothing on the commit path. The pre-push hook runs
+  `verify --quality` (run `rulesmith hook install` to refresh it), and `verify --quality` runs them in CI; `doctor` warns when
+  indicators exist and CI does not pass `--quality`. **A project whose indicators were only recorded until now gets them
+  enforced on its next push.**
+- `rulesmith finish` and a `Stop` hook in the Claude Code plugin: when the working tree changed, the end of an agent's turn runs
+  the lint and typecheck commands and sends a failure back to the agent, within a 180 s budget (`quality.finish-timeout-seconds`).
+- `init` proposes the indicators the project's own tools measure: a coverage script (lcov), jscpd, knip, `npm audit` on a
+  lockfile, semgrep on the new code where a config exists, gitleaks; a `sonar-project.properties` is reported.
+- `quality-gates.md` gains the Reliability, Maintainability, Dead code and Hotspots reviewed rows, a subsection on how the
+  measured rows run, coverage on new code in ratchet mode, and a conditional "SonarQube in the pipeline" section. A new
+  reference, `sonar-mapping.md`, gives the local tool for each dimension and stack. New fact:
+  `quality.cognitive-complexity-max: 15`.
+- `no-bare-suppression` also blocks a reasonless `nosemgrep`, `NOSONAR`, `nosec` and `gitleaks:allow`: a hotspot is reviewed,
+  and its reason written, rather than silenced.
+- The audit (`gates-are-commands`) refuses a malformed indicator, and `no-tool-coupling` covers the new commands.
+
 ## 0.3.0
 
 - A `cli-design` domain for a project that ships a command-line program, drawn from the Command Line Interface Guidelines

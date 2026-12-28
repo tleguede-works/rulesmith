@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { buildMap } from "./mapper.js";
 import { headCommit, gitVersion } from "./git.js";
+import { measureIndicator } from "./quality.js";
 const tail = (s) => s.trim().split('\n').slice(-8).join('\n');
 function run(cwd, command, env) {
     const t = Date.now();
@@ -19,13 +20,11 @@ export function deriveMode(hasSource, gates, indicators) {
         return 'greenfield-dette';
     return 'greenfield';
 }
-/** Run each configured indicator and read its number. */
+/** Run each project-wide indicator and read its number. A new-code indicator measures a change, not the project: it has no baseline. */
 export function measureIndicators(root, cfg, env) {
-    return (cfg.indicators ?? []).map((ind) => {
-        const r = run(root, ind.command, env);
-        const m = new RegExp(ind.pattern).exec(r.out);
-        const value = m ? Number(m[1]) : NaN;
-        return { id: ind.id, command: ind.command, status: Number.isFinite(value) ? 'measured' : 'failed', value: Number.isFinite(value) ? value : null, better: ind.better, output_tail: tail(r.out) };
+    return (cfg.indicators ?? []).filter((ind) => (ind.scope ?? 'project') === 'project').map((ind) => {
+        const m = measureIndicator(root, ind, env, null);
+        return { id: ind.id, command: ind.command, status: m.value !== null ? 'measured' : 'failed', value: m.value, better: ind.better, output_tail: m.output_tail };
     });
 }
 export function measure(root, cfg, env, now) {

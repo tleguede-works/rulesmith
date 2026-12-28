@@ -17,6 +17,7 @@ import { RulesmithError } from '../core/output.ts';
 import { runSync } from './sync.ts';
 import { spawnSync } from 'node:child_process';
 import { runReviewContext, judgeRange, reviewJsonIn } from './review.ts';
+import { qualityFailures } from './quality.ts';
 
 const REVIEW_TIMEOUT_MS = 20 * 60 * 1000;
 
@@ -102,7 +103,7 @@ function signedApproval(root: string, signers: string, base: string | null, stan
 }
 
 /** `rulesmith verify --base <ref>`: the CI entry point. It trusts nothing recorded on a developer's machine. */
-export function runVerify(ctx: Ctx, args: { base?: string; signers?: string; review?: string }): Result {
+export function runVerify(ctx: Ctx, args: { base?: string; signers?: string; review?: string; quality?: boolean }): Result {
   const root = projectRoot(ctx);
   const cfg = readConfig(root);
   const facts = loadFacts(ctx.kitRoot);
@@ -132,6 +133,14 @@ export function runVerify(ctx: Ctx, args: { base?: string; signers?: string; rev
     approval = { commit: s.commit, signer: s.signer };
   }
 
+  // The measured gates run over the same range: what the branch adds is the new code they judge.
+  let quality: { failures: number; indicators: number } | null = null;
+  if (args.quality && (cfg.indicators ?? []).length) {
+    const q = qualityFailures(ctx, root, cfg, diff.base);
+    failures.push(...q.failures);
+    quality = { failures: q.failures.length, indicators: q.results.length };
+  }
+
   let review: { result: string } | null = null;
   if (args.review) {
     const r = reviewInCi(ctx, root, args.base, args.review);
@@ -157,8 +166,8 @@ export function runVerify(ctx: Ctx, args: { base?: string; signers?: string; rev
     ],
     result: failures.length
       ? `${failures.length} failure(s) on the checked-out tree`
-      : `${commits.length} commit(s) carry their trailer, ${rs.gates.length} gate(s) pass over ${diff.files.length} file(s)${exemptions.length ? `, ${exemptions.length} exempt file(s)` : ''}, the audit is green${approval?.signer ? `, the approval is signed by ${approval.signer}` : ''}${review ? `, the CI review is ${review.result}` : ''}`,
-    data: { failures, commits: commits.length, base: diff.base, audit: failedChecks.map((c) => c.id), exemptions, approval, review },
+      : `${commits.length} commit(s) carry their trailer, ${rs.gates.length} gate(s) pass over ${diff.files.length} file(s)${exemptions.length ? `, ${exemptions.length} exempt file(s)` : ''}, the audit is green${approval?.signer ? `, the approval is signed by ${approval.signer}` : ''}${review ? `, the CI review is ${review.result}` : ''}${quality ? `, ${quality.indicators} quality indicator(s) hold` : ''}`,
+    data: { failures, commits: commits.length, base: diff.base, audit: failedChecks.map((c) => c.id), exemptions, approval, review, quality },
     exit: failures.length ? EXIT.CHECK_FAILED : EXIT.OK,
   };
 }

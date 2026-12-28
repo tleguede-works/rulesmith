@@ -69,6 +69,13 @@ Three options, in order of preference:
    **mark the gate `absent` until it is actually installed**. Do not emit a
    gate that cannot run as though it could.
 
+4. **Whatever the tool, the measured gate is an indicator.** `rulesmith init`
+   proposes the indicators the project's own tools can measure (coverage from
+   an lcov report, jscpd, knip, npm audit, a semgrep or gitleaks config); each
+   one the rule set keeps is stated in `quality-gates.md` with the same
+   command, and `rulesmith quality` holds them to their limits.
+   [sonar mapping](sonar-mapping.md) gives the tool per dimension and stack.
+
 **Never** write "coverage: 80 %" because 80 % is the threshold. A baseline is
 what the project *is*, not what it is *required to become*. The gap between
 those two numbers is the whole content of `quality-gates.md` §Status.

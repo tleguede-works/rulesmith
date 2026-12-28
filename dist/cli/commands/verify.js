@@ -16,6 +16,7 @@ import { RulesmithError } from "../core/output.js";
 import { runSync } from "./sync.js";
 import { spawnSync } from 'node:child_process';
 import { runReviewContext, judgeRange, reviewJsonIn } from "./review.js";
+import { qualityFailures } from "./quality.js";
 const REVIEW_TIMEOUT_MS = 20 * 60 * 1000;
 /** The line of a failed command's stderr that says why: the last one naming an error, not Node's closing version line. */
 export function stderrCause(stderr) {
@@ -135,6 +136,13 @@ export function runVerify(ctx, args) {
             failures.push(s.failure);
         approval = { commit: s.commit, signer: s.signer };
     }
+    // The measured gates run over the same range: what the branch adds is the new code they judge.
+    let quality = null;
+    if (args.quality && (cfg.indicators ?? []).length) {
+        const q = qualityFailures(ctx, root, cfg, diff.base);
+        failures.push(...q.failures);
+        quality = { failures: q.failures.length, indicators: q.results.length };
+    }
     let review = null;
     if (args.review) {
         const r = reviewInCi(ctx, root, args.base, args.review);
@@ -160,8 +168,8 @@ export function runVerify(ctx, args) {
         ],
         result: failures.length
             ? `${failures.length} failure(s) on the checked-out tree`
-            : `${commits.length} commit(s) carry their trailer, ${rs.gates.length} gate(s) pass over ${diff.files.length} file(s)${exemptions.length ? `, ${exemptions.length} exempt file(s)` : ''}, the audit is green${approval?.signer ? `, the approval is signed by ${approval.signer}` : ''}${review ? `, the CI review is ${review.result}` : ''}`,
-        data: { failures, commits: commits.length, base: diff.base, audit: failedChecks.map((c) => c.id), exemptions, approval, review },
+            : `${commits.length} commit(s) carry their trailer, ${rs.gates.length} gate(s) pass over ${diff.files.length} file(s)${exemptions.length ? `, ${exemptions.length} exempt file(s)` : ''}, the audit is green${approval?.signer ? `, the approval is signed by ${approval.signer}` : ''}${review ? `, the CI review is ${review.result}` : ''}${quality ? `, ${quality.indicators} quality indicator(s) hold` : ''}`,
+        data: { failures, commits: commits.length, base: diff.base, audit: failedChecks.map((c) => c.id), exemptions, approval, review, quality },
         exit: failures.length ? EXIT.CHECK_FAILED : EXIT.OK,
     };
 }
