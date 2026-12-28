@@ -1,7 +1,7 @@
 // Stack detection: proposes commands. Nothing detected is trusted until the owner confirms it.
 import fs from 'node:fs';
 import path from 'node:path';
-import type { Commands } from './config.ts';
+import type { Commands, Indicator } from './config.ts';
 
 export interface Detection { stack: string; commands: Commands; signals: string[]; package_manager: string | null }
 
@@ -27,4 +27,53 @@ export function detectStack(root: string): Detection {
   if (sln) return { stack: 'dotnet', package_manager: 'nuget', signals: [sln], commands: { build: 'dotnet build', lint: 'dotnet format --verify-no-changes', typecheck: null, test: 'dotnet test' } };
   if (exists(root, 'pubspec.yaml')) return { stack: 'dart', package_manager: 'pub', signals: ['pubspec.yaml'], commands: { build: null, lint: 'dart analyze', typecheck: null, test: 'dart test' } };
   return { stack: 'unknown', signals: ['no known manifest found'], package_manager: null, commands: none };
+}
+
+/**
+ * The quality indicators a project's own tools can already measure, proposed like the commands: nothing runs before
+ * the owner confirms. Only a tool the project carries (a dependency, a config file, a script) is proposed; a tool it
+ * does not have is the rule set's to recommend, as a gate with status `absent`.
+ */
+export interface IndicatorProposal { indicators: Indicator[]; signals: string[]; sonar: boolean }
+
+export function detectIndicators(root: string, limits: { coverage: number; duplication: number }): IndicatorProposal {
+  const out: Indicator[] = [];
+  const signals: string[] = [];
+  const sonar = exists(root, 'sonar-project.properties');
+  if (sonar) signals.push('sonar-project.properties: SonarQube judges this project in its pipeline; the indicators below are its local counterpart');
+  if (exists(root, 'package.json')) {
+    let pkg: { scripts?: Record<string, string>; dependencies?: Record<string, string>; devDependencies?: Record<string, string> } = {};
+    try { pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')); } catch { /* unreadable manifest: nothing proposed */ }
+    const scripts = pkg.scripts ?? {};
+    const deps = { ...(pkg.dependencies ?? {}), ...(pkg.devDependencies ?? {}) };
+    const pm = exists(root, 'pnpm-lock.yaml') ? 'pnpm' : exists(root, 'yarn.lock') ? 'yarn' : exists(root, 'bun.lockb') || exists(root, 'bun.lock') ? 'bun' : 'npm';
+    const runScript = (s: string): string => (pm === 'npm' ? `npm run ${s}` : `${pm} run ${s}`);
+    const coverage = ['test:coverage', 'coverage', 'test:cov'].find((s) => s in scripts);
+    if (coverage) {
+      out.push({ id: 'coverage', dimension: 'coverage', command: runScript(coverage), measure: 'lcov', report: 'coverage/lcov.info', better: 'higher', threshold: limits.coverage, scope: 'project' });
+      signals.push(`script ${coverage}: line coverage read from coverage/lcov.info (the lcov reporter must be on)`);
+    }
+    if ('jscpd' in deps || exists(root, '.jscpd.json')) {
+      out.push({ id: 'duplication', dimension: 'duplication', command: `npx jscpd --threshold ${limits.duplication} src`, measure: 'exit', better: 'lower', scope: 'project' });
+      signals.push('jscpd: duplication held to the threshold by its own exit code');
+    }
+    if ('knip' in deps || exists(root, 'knip.json') || exists(root, 'knip.jsonc')) {
+      out.push({ id: 'dead-code', dimension: 'dead-code', command: 'npx knip', measure: 'exit', better: 'lower', scope: 'project' });
+      signals.push('knip: unused files, exports and dependencies');
+    }
+    if (exists(root, 'package-lock.json')) {
+      out.push({ id: 'vulnerabilities', dimension: 'vulnerabilities', command: 'npm audit --audit-level=high', measure: 'exit', better: 'lower', scope: 'project' });
+      signals.push('package-lock.json: npm audit needs no installation');
+    }
+  }
+  const semgrep = ['.semgrep.yml', '.semgrep.yaml'].find((f) => exists(root, f)) ?? (exists(root, '.semgrep') ? '.semgrep' : null);
+  if (semgrep) {
+    out.push({ id: 'sast', dimension: 'security', command: `semgrep scan --error --config ${semgrep} --baseline-commit {base}`, measure: 'exit', better: 'lower', scope: 'new-code' });
+    signals.push(`${semgrep}: semgrep on the new code only (--baseline-commit)`);
+  }
+  if (exists(root, '.gitleaks.toml') || exists(root, '.gitleaksignore')) {
+    out.push({ id: 'secrets', dimension: 'secrets', command: 'gitleaks git --redact --no-banner', measure: 'exit', better: 'lower', scope: 'project' });
+    signals.push('gitleaks config: secrets in the history');
+  }
+  return { indicators: out, signals, sonar };
 }

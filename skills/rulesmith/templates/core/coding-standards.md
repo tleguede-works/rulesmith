@@ -211,8 +211,8 @@ gates:
   - id: no-bare-suppression
     rule: coding-standards.md §Type Safety
     on: "{{src glob}}"
-    forbid: '@ts-ignore|@ts-nocheck|@ts-expect-error(?!\s*:?\s*\S)|(eslint-disable(-next-line|-line)?|noqa|type:\s*ignore|pragma warning disable|nolint|@Suppress\w*\(|#\[allow\()(?![^\n]*(\s--\s|\s//\s|\s#\s|—|reason))'
-    fix: fix the code the suppression hides; if it must stay, write why on the same line
+    forbid: '@ts-ignore|@ts-nocheck|@ts-expect-error(?!\s*:?\s*\S)|(eslint-disable(-next-line|-line)?|noqa|type:\s*ignore|pragma warning disable|nolint|nosemgrep|NOSONAR|nosec|gitleaks:allow|@Suppress\w*\(|#\[allow\()(?![^\n]*(\s--\s|\s//\s|\s#\s|—|reason))'
+    fix: fix the code the suppression hides; if it must stay (a reviewed security hotspot included), write why on the same line
   - id: file-size
     rule: architecture.md §File Size & Partitioning
     on: "{{src glob}}"

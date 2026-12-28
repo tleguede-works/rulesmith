@@ -4,6 +4,7 @@ import path from 'node:path';
 import type { Config } from './config.ts';
 import { buildMap } from './mapper.ts';
 import { headCommit, gitVersion } from './git.ts';
+import { measureIndicator } from './quality.ts';
 
 export interface GateResult { module: string; id: 'build' | 'lint' | 'typecheck' | 'test'; command: string | null; status: 'green' | 'red' | 'absent'; exit_code: number | null; duration_ms: number; output_tail: string }
 export interface IndicatorResult { id: string; command: string | null; status: 'measured' | 'absent' | 'failed'; value: number | null; better: 'higher' | 'lower'; output_tail: string }
@@ -29,13 +30,11 @@ export function deriveMode(hasSource: boolean, gates: GateResult[], indicators: 
   return 'greenfield';
 }
 
-/** Run each configured indicator and read its number. */
+/** Run each project-wide indicator and read its number. A new-code indicator measures a change, not the project: it has no baseline. */
 export function measureIndicators(root: string, cfg: Config, env: NodeJS.ProcessEnv): IndicatorResult[] {
-  return (cfg.indicators ?? []).map((ind) => {
-    const r = run(root, ind.command, env);
-    const m = new RegExp(ind.pattern).exec(r.out);
-    const value = m ? Number(m[1]) : NaN;
-    return { id: ind.id, command: ind.command, status: Number.isFinite(value) ? 'measured' : 'failed', value: Number.isFinite(value) ? value : null, better: ind.better, output_tail: tail(r.out) };
+  return (cfg.indicators ?? []).filter((ind) => (ind.scope ?? 'project') === 'project').map((ind) => {
+    const m = measureIndicator(root, ind, env, null);
+    return { id: ind.id, command: ind.command, status: m.value !== null ? 'measured' : 'failed', value: m.value, better: ind.better, output_tail: m.output_tail };
   });
 }
 

@@ -187,6 +187,7 @@ you have not checked.
 | The rules themselves, to copy and fill | [`templates/core/`](templates/core/) (always), [`templates/domain/`](templates/domain/) (by signal), [`templates/tech/`](templates/tech/) and [`templates/tech/variants/`](templates/tech/variants/) (by stack) |
 | Which templates a stack selects | [stack detection](references/stack-detection.md) |
 | Scan and mode (Step 0b) | [baseline scan](references/baseline-scan.md) |
+| Quality gates, SonarQube dimensions, indicators | [sonar mapping](references/sonar-mapping.md) |
 | Existing code or rules (Step 3) | [existing project protocol](references/existing-project-protocol.md) |
 | Source ladder (R4, Step 2) | [documentation sources](references/documentation-sources.md) |
 | Monorepo | [monorepo strategy](references/monorepo-strategy.md) |

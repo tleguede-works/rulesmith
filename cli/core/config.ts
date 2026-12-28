@@ -7,8 +7,24 @@ import { globToRegExp } from './glob.ts';
 import { RulesmithError, EXIT } from './output.ts';
 
 export interface Commands { build: string | null; lint: string | null; typecheck: string | null; test: string | null }
-/** A measured number beyond pass/fail (coverage, duplication, vulnerabilities). `pattern` has one capture group. */
-export interface Indicator { id: string; command: string; pattern: string; better: 'higher' | 'lower' }
+/** The quality dimensions a SonarQube quality gate judges, plus the ones it leaves to other tools. */
+export const DIMENSIONS = ['reliability', 'maintainability', 'security', 'hotspots', 'coverage', 'duplication', 'vulnerabilities', 'secrets', 'dead-code'] as const;
+export type Dimension = (typeof DIMENSIONS)[number];
+export const MEASURES = ['pattern', 'exit', 'lcov'] as const;
+export type Measure = (typeof MEASURES)[number];
+
+/**
+ * A measured number beyond pass/fail (coverage, duplication, vulnerabilities).
+ * - `measure: pattern` (the default) reads the number from the output with `pattern`, which has one capture group.
+ * - `measure: exit` counts the run as 0 findings on exit 0 and 1 otherwise: for a tool whose verdict is its exit code.
+ * - `measure: lcov` runs the command, then reads the line coverage from the lcov report (`report`, default coverage/lcov.info).
+ * `scope: new-code` measures what the change adds: `{base}` in the command is replaced by the base commit, and an lcov
+ * indicator counts only the lines the range adds. `threshold` is the absolute limit; without one, the baseline is the limit.
+ */
+export interface Indicator {
+  id: string; command: string; pattern?: string; better: 'higher' | 'lower';
+  dimension?: Dimension; threshold?: number; scope?: 'project' | 'new-code'; measure?: Measure; report?: string;
+}
 
 /** One path exception. A reason is optional for compatibility, and required by the audit for new entries. */
 export interface ExceptionEntry { path: string; reason?: string }

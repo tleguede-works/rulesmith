@@ -7,7 +7,8 @@ import { projectFiles } from "./mapper.js";
 import { ENTRY_FILE, RULES_DIR, projectDir } from "./paths.js";
 import { decisionsDir } from "./rules-state.js";
 import { parseGates } from "./gates.js";
-import { allowedDoors, gateExceptions, normalizeExceptionList, omissionExceptions } from "./config.js";
+import { allowedDoors, gateExceptions, normalizeExceptionList, omissionExceptions, DIMENSIONS, MEASURES } from "./config.js";
+import { indicatorProblems } from "./quality.js";
 import { rx } from "./facts.js";
 import { globToRegExp } from "./glob.js";
 export { RULES_DIR };
@@ -253,7 +254,7 @@ function thresholds(r) {
 }
 // What couples a rule to the tool: its paths, its commands, its markers. The bare word is not coupling (a project may contain a
 // folder or a skill named rulesmith).
-const COUPLING = /\.rulesmith\b|\brulesmith\s+(?:init|audit|status|check|review|approve|waive|wire|map|baseline|doctor|sync|where|domain|ask|questions|answer|hook|guard|verify|help)\b|<!--\s*rulesmith:/gi;
+const COUPLING = /\.rulesmith\b|\brulesmith\s+(?:init|audit|status|check|review|approve|waive|wire|map|baseline|doctor|sync|where|domain|ask|questions|answer|hook|guard|verify|quality|finish|help)\b|<!--\s*rulesmith:/gi;
 function toolCoupling(r) {
     const offenders = [];
     for (const [f, t] of targets(r))
@@ -310,6 +311,7 @@ function gatesAreCommands(r) {
         for (const l of m[1].split('\n'))
             spans.add(l.trim());
     const commands = [...r.cfg.modules.flatMap((m) => Object.values(m.commands)), ...(r.cfg.indicators ?? []).map((i) => i.command)].filter((c) => !!c);
+    offenders.push(...indicatorProblems(r.cfg, DIMENSIONS, MEASURES).map((p) => `config ${p}`));
     for (const c of new Set(commands))
         if (![...spans].some((s) => s === c || s.includes(c)))
             offenders.push(`gate command "${c}" is configured but no rule states it`);

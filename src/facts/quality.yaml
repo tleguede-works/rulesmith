@@ -1,3 +1,7 @@
 # Default quality thresholds quoted by the rule templates; a project's own baseline overrides them (ratchet mode).
 coverage-min: 80
 duplication-max: 3
+# SonarQube's default for cognitive complexity per function (rule S3776); the lint rule that enforces it is named in coding-standards.md.
+cognitive-complexity-max: 15
+# The time the Stop hook (rulesmith finish) may spend on the lint and typecheck commands before it lets the turn end, said aloud.
+finish-timeout-seconds: 180

@@ -5,6 +5,9 @@ import { readText, writeAtomic, sha256 } from "./fsx.js";
 import { configPath } from "./paths.js";
 import { globToRegExp } from "./glob.js";
 import { RulesmithError, EXIT } from "./output.js";
+/** The quality dimensions a SonarQube quality gate judges, plus the ones it leaves to other tools. */
+export const DIMENSIONS = ['reliability', 'maintainability', 'security', 'hotspots', 'coverage', 'duplication', 'vulnerabilities', 'secrets', 'dead-code'];
+export const MEASURES = ['pattern', 'exit', 'lcov'];
 export function omissionExceptions(c) {
     return (c.exceptions?.omissions ?? [])
         .map((e) => ({ file: String(e?.file ?? '').trim(), reason: cleanReason(e?.reason) }))
