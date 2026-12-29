@@ -1,6 +1,6 @@
 {
   "name": "@tleguede-works/rulesmith",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Project rule sets for coding agents: generate them, audit them, and gate a commit on them.",
   "type": "module",
   "license": "Apache-2.0",
