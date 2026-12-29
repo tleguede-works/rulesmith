@@ -14,6 +14,12 @@ import { gitUser } from "../core/git.js";
 import { readWaiver, writeWaiver, removeWaiver } from "../core/rules-gate.js";
 import { projectRoot, requireHuman } from "./common.js";
 import { wrap } from "../core/wrap.js";
+import { partition } from "../core/scope.js";
+import { wireOpenCode as wireOpenCodeScoped, wireClaude as wireClaudeScoped, writeClaudeScoped } from "../../src/adapters/index.js";
+import { journeyOf, openMigrationRows } from "../core/journey.js";
+import { readBaseline } from "./baseline.js";
+import { readMap } from "./map.js";
+import { buildMap } from "../core/mapper.js";
 const asList = (v) => (Array.isArray(v) ? v.map(String) : []);
 const auditLines = (cs) => cs.flatMap((c) => [`${c.status.toUpperCase().padEnd(5)} ${c.id} — ${c.detail}`, ...c.offenders.map((o) => `        ${o}`)]);
 function load(ctx) {
@@ -24,6 +30,27 @@ function load(ctx) {
     return { root, cfg, facts, rs: loadRuleSet(root, cfg, facts, st.domains), st };
 }
 const CHANGED_AFTER_APPROVAL = 'a rule file changed after approval: it needs a new approval';
+/** The owner's path: the situation comes from the recorded baseline, else the map, else the files Git sees. */
+function journeyFor(root, cfg, st, agentTodo, approval) {
+    const baseline = readBaseline(root);
+    const map = readMap(root);
+    const hasSource = baseline ? baseline.has_source : map ? Object.keys(map.languages).length > 0 : Object.keys(buildMap(root).languages).length > 0;
+    const migration = path.join(root, 'MIGRATION.md');
+    return journeyOf({
+        hasSource, baseline, cfg, approval, agentTodo,
+        openQuestions: st.questions.filter((q) => q.status === 'open').length,
+        askedQuestions: st.questions.length,
+        migrationRows: openMigrationRows(fs.existsSync(migration) ? fs.readFileSync(migration, 'utf8') : null),
+    });
+}
+const STEP_KIND = { done: 'done', now: 'doing', todo: 'todo' };
+/** The path as a person reads it: one line per step, who acts, and where they stand (in words too: the plain theme has no marks). */
+function journeyLines(j) {
+    return [
+        { kind: 'info', text: j.situation === 'new-project' ? `New project: ${j.why}` : `Existing project: ${j.why}` },
+        ...j.steps.map((x) => ({ kind: STEP_KIND[x.state], text: `${x.who === 'owner' ? 'you   ' : 'agent '} ${x.label}${x.detail ? ` — ${x.detail}` : ''}${x.state === 'todo' ? '' : ` [${x.state === 'done' ? 'done' : 'next'}]`}` })),
+    ];
+}
 /** Everything that stops `status` from being green, with the exit code each reason carries. */
 function blockers(root, rs, st, facts, cfgConfirmed) {
     const domains = [...asList(facts['rules.core-domains']), ...asList(facts['rules.optional-domains'])];
@@ -100,9 +127,16 @@ export async function runRules(ctx, sub, pos, a) {
             throw new RulesmithError('E-USAGE-DOMAIN', a.domain ? `unknown domain "${a.domain}"` : 'a domain name is required (--domain <name>)', `use one of: ${domains.join(', ')}`, EXIT.USAGE);
         if (!a.text?.trim())
             throw new RulesmithError('E-USAGE-TEXT', 'a question needs text', 'rulesmith ask --domain <d> --text "<question>"', EXIT.USAGE);
+        // A malformed choice is refused here: once recorded, "recommended" cannot be picked and the only answer left is the whole list.
+        const options = a.options ? a.options.split('|').map((x) => x.trim()).filter(Boolean) : [];
+        const recommended = a.recommended?.trim() || null;
+        if (a.options !== undefined && options.length < 2)
+            throw new RulesmithError('E-USAGE-OPTIONS', `--options "${a.options}" holds ${options.length} choice(s): separate two or more choices with |`, 'rulesmith ask --domain <d> --text "<question>" --options "<a>|<b>" --recommended "<a>"', EXIT.USAGE);
+        if (recommended && options.length && !options.includes(recommended))
+            throw new RulesmithError('E-USAGE-RECOMMENDED', `--recommended "${recommended}" is not one of the options: ${options.join(' | ')}`, 'give the recommendation as one of the --options, written the same way', EXIT.USAGE);
         st.counters.question += 1;
         const id = `Q${st.counters.question}`;
-        st.questions.push({ id, domain: a.domain, text: a.text.trim(), recommended: a.recommended ?? null, options: a.options ? a.options.split('|').map((x) => x.trim()) : [], status: 'open', asked_at: ctx.now().toISOString() });
+        st.questions.push({ id, domain: a.domain, text: a.text.trim(), recommended, options, status: 'open', asked_at: ctx.now().toISOString() });
         writeRulesState(root, st);
         return { title: 'rulesmith ask', result: `Question ${id} recorded (${a.domain}).`, next: 'rulesmith questions', data: { id }, exit: EXIT.OK };
     }
@@ -180,10 +214,16 @@ export async function runRules(ctx, sub, pos, a) {
             throw new RulesmithError('E-WIRE-GUEST', 'the guest profile does not touch shared configuration files', 'add .rulesmith/rules/*.md to the instructions of your own local configuration');
         const tool = a.tool ?? cfg.tool ?? 'opencode';
         const notes = [];
+        const { always, scoped } = partition(rs.ruleFiles);
+        const scopedFiles = scoped.map((s) => s.file);
         if (tool === 'opencode' || tool === 'both')
-            notes.push(wireOpenCode(root));
-        if (tool === 'claude-code' || tool === 'both')
-            notes.push(wireClaude(root, [...rs.ruleFiles.keys()]));
+            notes.push(scoped.length ? wireOpenCodeScoped(root, always, scopedFiles) : wireOpenCode(root));
+        if (tool === 'claude-code' || tool === 'both') {
+            notes.push(scoped.length ? wireClaudeScoped(root, always, scopedFiles) : wireClaude(root, [...rs.ruleFiles.keys()]));
+            const copies = writeClaudeScoped(root, scoped);
+            if (copies.written.length || copies.removed.length)
+                notes.push(`.claude/rules: ${copies.written.length} path-scoped rule(s) written, ${copies.removed.length} stale copy removed.`);
+        }
         return { title: 'rulesmith wire', result: notes.join(' '), next: 'rulesmith audit', exit: EXIT.OK };
     }
     if (sub === 'status') {
@@ -198,8 +238,13 @@ export async function runRules(ctx, sub, pos, a) {
         const openQuestions = st.questions.some((q) => q.status === 'open');
         const noStatus = b.check.map((x) => x.match(/^domain (\S+) has no status/)?.[1]).filter((x) => !!x);
         const other = b.check.filter((x) => !/^domain \S+ has no status/.test(x));
+        const journey = journeyFor(root, cfg, st, b.check.length, waiver ? 'waived' : b.approval);
+        const cleanupNext = journey.situation === 'existing-project' && journey.cleanup.length
+            ? `the rules hold every new commit; ${journey.cleanup.length} item(s) of existing debt are left (data.journey.cleanup): to clean them up, ask the agent for the rulesmith clean-up, one item per commit`
+            : undefined;
         const view = {
             header: `Project rules · ${waiver ? `waived by ${waiver.by}` : b.approval === 'approved' ? 'approved' : 'not approved yet'}`, sections: [
+                { label: 'Your path', lines: journeyLines(journey) },
                 ...(noStatus.length ? [{ label: 'Domains', lines: [{ kind: 'fail', text: `${noStatus.length} without a status:` }, ...wrap(noStatus.join(', '), 80).map((t) => ({ text: `  ${t}` })), { text: '  write .rulesmith/rules/<name>.md, then: rulesmith domain <name> --status covered' }, { text: '  or omit it: rulesmith domain <name> --status not-applicable|unknown-blocking --reason "<signal>"' }] }] : []),
                 ...(other.length ? [{ label: 'Audit', lines: other.map((x) => ({ kind: 'fail', text: x })) }] : []),
                 ...(b.human.length ? [{ label: 'Owner', lines: b.human.map((x) => ({ kind: 'wait', text: x })) }] : []),
@@ -222,8 +267,8 @@ export async function runRules(ctx, sub, pos, a) {
                     ? `fix the items marked TO FIX (first: ${b.check[0]})${b.human.length ? '; keep working while the owner settles the NEEDS HUMAN items' : ''}`
                     : exit === EXIT.HUMAN_DECISION
                         ? (openQuestions ? 'rulesmith questions, then put the round to the owner word for word' : `ask the owner: ${b.human[0]}`)
-                        : (b.approval === 'approved' ? undefined : 'ask the owner to run `rulesmith approve --by "<name>"` in their own terminal'),
-            data: { approval: waiver ? 'waived' : b.approval, waiver: waiver ?? null, profile: cfg.profile, ...(guestNote ? { ci_verifies_rules: false, guest_note: guestNote } : {}), human: b.human, to_fix: b.check, agent_todo: b.check, owner_todo: b.human, audit: b.checks.map((c) => { const d = checkData(c); return c.status === 'fail' ? d : { id: d.id, status: d.status }; }), problems: problemsOf(b, st), files_to_fix: [...new Set(b.checks.filter((c) => c.status === 'fail').flatMap((c) => checkData(c).files))] }, exit,
+                        : (b.approval === 'approved' ? cleanupNext : 'ask the owner to run `rulesmith approve --by "<name>"` in their own terminal'),
+            data: { journey, approval: waiver ? 'waived' : b.approval, waiver: waiver ?? null, profile: cfg.profile, ...(guestNote ? { ci_verifies_rules: false, guest_note: guestNote } : {}), human: b.human, to_fix: b.check, agent_todo: b.check, owner_todo: b.human, audit: b.checks.map((c) => { const d = checkData(c); return c.status === 'fail' ? d : { id: d.id, status: d.status }; }), problems: problemsOf(b, st), files_to_fix: [...new Set(b.checks.filter((c) => c.status === 'fail').flatMap((c) => checkData(c).files))] }, exit,
         };
     }
     if (sub === 'approve') {

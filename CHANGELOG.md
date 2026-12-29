@@ -1,5 +1,60 @@
 # Changelog
 
+## Unreleased (scoped rules)
+
+- **A guided session for someone who does not know Rulesmith.** Typing `/rulesmith`, or loading the skill with no
+  instruction, now takes the owner along:
+  - it says where the project stands;
+  - on an existing project it settles the goal once: rules for new code only, or rules plus a plan for the old code;
+  - it explains each command only the owner may run, and asks its questions through the tool's question prompt;
+  - it closes with what the next commit goes through (`references/guided-session.md`).
+
+  OpenCode gets a `/rulesmith` command (`.opencode/commands/rulesmith.md`). In Claude Code, `/rulesmith` is the skill
+  itself, and the plugin command starts the guided session when it gets no argument.
+- **The owner's path in `rulesmith status`.**
+  - "Your path" gives the situation (new or existing project), each step with who acts, and the step that comes next.
+  - `--json` gives the same as `data.journey`.
+  - Once the rules are approved, `journey.cleanup` lists the existing debt: red gates, indicators past their limit or
+    never measured, and open `MIGRATION.md` rows. `next` then points at the clean-up.
+- **The clean-up of existing code**, in the guided session:
+  - an inventory, then a staged plan in `MIGRATION.md`;
+  - one item per commit through the gate;
+  - the owner's `baseline --update` locks each gain.
+- `rulesmith init` ends with a next step a person can follow: confirm the commands, then type `/rulesmith` in the
+  agent.
+- `rulesmith ask` refuses a question the owner could not answer cleanly:
+  - options that are not separated with `|`, so fewer than two choices;
+  - a recommendation that is not one of the options.
+  Before, `--answer recommended` was then refused, and the only answer accepted was the whole list.
+- The skill never answers a question for the owner: a question nobody replied to stays open. On a new project it
+  writes no rule for a stack nobody chose. It reads nothing outside the project and its own folder. It writes the
+  questions in the owner's language, and records the replies the owner gives in the conversation.
+- Fix: `coding-standards.md` and `dependency-security.md` said "a the decision record entry", and every project copied
+  the typo.
+- Fix: when `git ls-files` did not run, the project map saw no file, and the baseline took an existing project for an
+  empty one (`has_source: false`, greenfield). It now stops with `E-PREREQ-GIT`.
+
+- **Path-scoped rule files.** A rule file whose front matter has `paths:` loads when the agent works on a file its globs
+  match, instead of in every session. `rulesmith sync` and `wire` carry the scope to each tool from the one source in
+  `.rulesmith/rules/`: Claude Code gets `.claude/rules/rulesmith-<name>.md` with the same `paths:` and no `@` import;
+  OpenCode lists the always-loaded files one by one in `instructions` and a new plugin, `.opencode/plugins/rulesmith-rules.js`,
+  adds a scoped rule to the session from the first matching file. A project with no scoped rule keeps its glob and its
+  imports unchanged.
+- The audit refuses a `paths:` that matches no file of the project (`index`), and a wiring that would load a scoped rule
+  in every session or lacks its copy or plugin (`wiring`); `sync --check` reports the same as drift.
+- The skill scopes a domain whose files a glob can name (migrations, UI, API, tests, CLI, jobs, delivery) and never a core
+  file, `AGENTS.md` or a cross-cutting domain (`rule-file-template.md`, "Path-scoped rule files").
+- OpenCode projects get the new plugin file at their next `rulesmith sync`; until then `sync --check` reports it.
+- Checked end to end with real agents: Claude Code 2.1 loads a `.claude/rules/` copy when the agent reads a matching file,
+  and the OpenCode 2.2 plugin adds the rule to the system prompt from the next model call after the matching tool call.
+- Fix: the OpenCode rules plugin added bare strings to the system prompt, which OpenCode 2 refuses (`Schema validation
+  failed`, every turn); it now adds `{ type: 'text', text }` parts there, returns the event from each hook and never throws.
+- Fix: `template-coverage` read an overlay name only up to its first hyphen, so `overlay: node-express — …` and
+  `overlay: typescript-javascript — …` could never satisfy it; every Express, TypeScript or Expo project failed the audit.
+- `budget` reports the lines loaded every session apart from the lines in path-scoped files.
+- `sync` and `doctor` warn when an older personal rulesmith skill (`~/.claude/skills/rulesmith`) would be loaded by
+  Claude Code in place of the project's current copy: run `rulesmith setup`.
+
 ## Unreleased
 
 - **Measured quality gates, the SonarQube dimensions before the pipeline.** An indicator in `config.yaml` gains `dimension`,

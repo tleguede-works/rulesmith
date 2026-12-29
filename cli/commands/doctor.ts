@@ -129,9 +129,9 @@ export function runDoctor(ctx: Ctx, args: DoctorArgs = {}): Result {
     for (const t of (cfgTool === 'both' ? ['opencode', 'claude-code'] : [cfgTool]) as ('opencode' | 'claude-code')[]) {
       const d = skillDrift(ctx.kitRoot, skillHome(ctx.env, t));
       if (!d.length) pass(`the rulesmith skill is installed for ${t}`);
-      else warn(`the rulesmith skill for ${t} is ${d[0] === 'not installed' ? 'not installed' : 'different from the copy this CLI ships'} (${skillHome(ctx.env, t)}): run rulesmith setup --tool ${t}`);
+      else warn(`the rulesmith skill for ${t} is ${d[0] === 'not installed' ? 'not installed' : `different from the copy this CLI ships${t === 'claude-code' ? ', and Claude Code loads it in place of the project\'s copy' : ''}`} (${skillHome(ctx.env, t)}): run rulesmith setup --tool ${t}`);
       if (!fs.existsSync(configPath(root))) continue;
-      // The project's own copy, which the tool prefers inside this project.
+      // The project's own copy. OpenCode prefers it inside this project; Claude Code prefers the personal one when both exist.
       const local = projectSkillDir(root, t);
       const rel = path.relative(root, local).split(path.sep).join('/');
       const l = skillDrift(ctx.kitRoot, local);

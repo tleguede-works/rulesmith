@@ -72,6 +72,33 @@ it"), so a blocked agent repairs the cause instead of the symptom; the audit ref
 and `approve` show how many bans a gate or a tool holds and how many only a reviewer remembers: a correction that keeps
 coming back belongs in a gate.
 
+### Path-scoped rule files
+
+A rule file loads in every session unless its front matter scopes it:
+
+```markdown
+---
+paths:
+  - "**/migrations/**"
+  - "prisma/schema.prisma"
+---
+# Database Migrations
+```
+
+A scoped rule loads when the agent reads or writes a file one of its globs matches. A model follows each rule better
+when the unrelated ones are not in its context, so the migration rules stay out while a component is edited.
+`rulesmith sync` carries the scope to each tool from the one source in `.rulesmith/rules/`:
+
+| Tool | Always-loaded rules | Path-scoped rules |
+|---|---|---|
+| Claude Code | `@` imports in `CLAUDE.md` | a generated copy in `.claude/rules/rulesmith-<name>.md` with the same `paths:`, which Claude Code loads natively; no import |
+| OpenCode | listed one by one in `instructions` (no glob, which would load the scoped ones too) | `.opencode/plugins/rulesmith-rules.js` adds the rule to the session's system prompt from the first matching file it reads, edits or patches |
+
+The core files, `AGENTS.md` and the cross-cutting domains are never scoped; the skill scopes a domain only when a glob
+can name its files ([rule file template](skills/rulesmith/references/rule-file-template.md), "Path-scoped rule files").
+A scope changes what the agent reads, never what the gates check. The audit refuses a `paths:` that matches no file of
+the project, an import or an instruction that would load a scoped rule every session, and a missing or edited copy.
+
 ### Measured quality gates (the SonarQube dimensions, before the pipeline)
 
 A SonarQube quality gate judges reliability, maintainability, security, security hotspots, coverage and duplication, on the
@@ -238,10 +265,36 @@ V1 permission keys, which OpenCode 2 still translates.
 
 ## Quickstart
 
+You do not need to know the commands. Run two of them in your terminal, then let the agent
+guide you:
+
 ```
 rulesmith init            # detect the stack and the commands, write the tool files
-rulesmith init --confirm  # owner, in a terminal: confirm the commands, install the hooks
-# then ask the agent to run the rulesmith skill
+rulesmith init --confirm  # check the commands every commit will run, install the hooks
+```
+
+Open OpenCode or Claude Code in the project and type `/rulesmith`, or just ask for help with
+the project rules. The skill starts a guided session:
+
+1. It says where the project stands (`rulesmith status` prints it as **Your path**): a new
+   project or an existing one, which steps are done, which are yours.
+2. On an existing project it asks one question first:
+   - rules for new code only, where the existing code stays as it is and nothing new may
+     make it worse;
+   - or rules plus a staged plan for the old code.
+3. It asks the questions the code cannot answer, through the tool's own question prompt, and
+   explains each command that only you can run.
+4. It writes and audits the rules, then tells you what the next commit will go through.
+
+Once the rules are approved, `/rulesmith` also runs the **clean-up** of an existing project:
+- red gates, indicators past their limit and the open rows of `MIGRATION.md`, listed by
+  `rulesmith status --json` under `journey.cleanup`;
+- fixed one item per commit, each through the gate;
+- after each item, you run `rulesmith baseline --update` so the gain cannot slide back.
+
+The commands behind it, for reference:
+
+```
 rulesmith audit           # 15 checks, a failure is a defect to fix
 rulesmith status          # domains, questions, approval standing
 rulesmith approve --by "<your name>"   # owner only, in a terminal
@@ -335,6 +388,9 @@ gives `items` (status, message, files, fix) and `audit_failures`.
 - The `Stop` hook ships with the Claude Code plugin; OpenCode has no equivalent wired yet. It runs only the lint and
   typecheck commands, within `quality.finish-timeout-seconds` (180 s); a timeout lets the turn end with a message, and a
   refusal is not repeated when nothing changed since, so the agent can always stop. Tests and indicators stay with pre-push.
+- A path-scoped rule in OpenCode depends on its plugin seeing the file: a file the agent reaches only through a shell
+  command (`cat`, `sed`) does not bring the rule in. The OpenCode plugin API is moving from V1 to V2; the plugin
+  registers on both. Claude Code loads its copies itself, and a file read with a read-like shell command counts there.
 - A rule with no command, threshold or ban is prose. The audit cuts prose first; the
   `gates:` block is what makes a rule executable.
 

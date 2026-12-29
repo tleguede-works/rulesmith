@@ -6,6 +6,7 @@ import { detectStack } from "./detect.js";
 import { sha256 } from "./fsx.js";
 import { parseYaml } from "./yaml.js";
 import { headCommit } from "./git.js";
+import { RulesmithError, EXIT } from "./output.js";
 const MANIFESTS = ['package.json', 'go.mod', 'Cargo.toml', 'pyproject.toml', 'requirements.txt', 'pom.xml', 'build.gradle', 'build.gradle.kts', 'pubspec.yaml'];
 const WORKSPACE_FILES = ['pnpm-workspace.yaml', 'go.work'];
 /** Directories whose manifests describe samples or third-party code, never a module of this project. */
@@ -14,6 +15,9 @@ const SOURCE_EXT = new Set(['ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs', 'py', 'go', 
 /** Files Git knows or would add (respects .gitignore, so node_modules and build output stay out). */
 export function projectFiles(root) {
     const r = spawnSync('git', ['ls-files', '--cached', '--others', '--exclude-standard'], { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    // An empty list from a Git that did not run would read as a project with no source, and the scan would pick the wrong mode.
+    if (r.error || r.status !== 0)
+        throw new RulesmithError('E-PREREQ-GIT', `git ls-files did not run: ${r.error?.message ?? ((r.stderr || '').trim() || `exit ${r.status}`)}`, 'install Git and put it on PATH, then run the command again', EXIT.MISSING_PREREQ);
     // Rulesmith's own folders and the tool files it generates are not the project's source.
     return r.stdout.split('\n').map((l) => l.trim()).filter((l) => l && !/^\.(rulesmith|opencode|claude)\//.test(l)).sort();
 }

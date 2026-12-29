@@ -108,7 +108,8 @@ export async function runInit(ctx: Ctx, args: InitArgs): Promise<Result> {
     title: 'rulesmith init',
     steps,
     result: `Rulesmith adopted (${profile} profile, ${tool})${warnings.length ? `, with ${warnings.length} warning(s) above` : ''}. Detected commands, not yet confirmed: ${cmds}`,
-    next: 'ask the owner to run `rulesmith init --confirm` in their own terminal, and run the rulesmith skill meanwhile: the confirmation does not block the drafting',
+    // Read by a person who just ran init in a terminal, or by the agent that ran it: each finds its own next step.
+    next: `run rulesmith init --confirm in this terminal to check the commands the gates will run, then open ${tool === 'claude-code' ? 'Claude Code' : tool === 'opencode' ? 'OpenCode' : 'OpenCode or Claude Code'} in this folder and type /rulesmith: it guides you through the rest (an agent that ran init: run the rulesmith skill; the confirmation is the owner's and does not block the drafting)`,
     data: { profile, tool, commands, modules: map.modules.length, confirmed: false, indicators: proposal.indicators.map((i) => i.id), sonar: proposal.sonar },
     exit: EXIT.OK,
   };

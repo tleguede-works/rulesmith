@@ -9,6 +9,7 @@ import { decisionsDir } from "./rules-state.js";
 import { parseGates } from "./gates.js";
 import { allowedDoors, gateExceptions, normalizeExceptionList, omissionExceptions, DIMENSIONS, MEASURES } from "./config.js";
 import { indicatorProblems } from "./quality.js";
+import { partition, scopeProblems, claudeRulePath, claudeRuleContent } from "./scope.js";
 import { rx } from "./facts.js";
 import { globToRegExp } from "./glob.js";
 export { RULES_DIR };
@@ -119,15 +120,27 @@ function claudeWiring(r, id) {
     const text = readText(file);
     const imports = new Set([...text.matchAll(/^@(\S+)\s*$/gm)].map((m) => m[1]));
     const offenders = [];
+    const { always, scoped } = partition(r.ruleFiles);
     if (r.entryPath && !imports.has(ENTRY_FILE))
         offenders.push('CLAUDE.md does not import AGENTS.md');
-    for (const f of r.ruleFiles.keys())
+    for (const f of always)
         if (!imports.has(f))
             offenders.push(`CLAUDE.md does not import ${f}`);
+    for (const s of scoped) {
+        if (imports.has(s.file))
+            offenders.push(`CLAUDE.md imports the path-scoped ${s.file}, which then loads in every session`);
+        if (s.problems.length)
+            continue;
+        const copy = path.join(r.root, claudeRulePath(s.file));
+        if (!fs.existsSync(copy))
+            offenders.push(`${claudeRulePath(s.file)} is missing: the path-scoped ${s.file} never loads in Claude Code`);
+        else if (readText(copy) !== claudeRuleContent(s))
+            offenders.push(`${claudeRulePath(s.file)} differs from ${s.file} (run rulesmith sync)`);
+    }
     for (const i of imports)
         if (!fs.existsSync(path.join(r.root, i)))
             offenders.push(`CLAUDE.md imports ${i} which does not exist`);
-    return { id, status: offenders.length ? 'fail' : 'pass', detail: offenders.length ? 'wiring is broken' : `CLAUDE.md imports AGENTS.md and ${r.ruleFiles.size} rule file(s)`, offenders: offenders.length ? [...offenders, 'run rulesmith wire'] : [] };
+    return { id, status: offenders.length ? 'fail' : 'pass', detail: offenders.length ? 'wiring is broken' : `CLAUDE.md imports AGENTS.md and ${always.length} rule file(s)${scoped.length ? `; ${scoped.length} path-scoped rule(s) load from .claude/rules/` : ''}`, offenders: offenders.length ? [...offenders, 'run rulesmith wire'] : [] };
 }
 function openCodeWiring(r, id) {
     const jsonc = path.join(r.root, 'opencode.jsonc');
@@ -141,6 +154,22 @@ function openCodeWiring(r, id) {
     if (!Array.isArray(ins) || ins.length === 0)
         return { id, status: 'fail', detail: 'no "instructions" key: no rule is loaded', offenders: ['run rulesmith wire'] };
     const offenders = [];
+    const { always, scoped } = partition(r.ruleFiles);
+    if (scoped.length) {
+        // Some rules are path-scoped: a glob over the rules folder would load them in every session, so each other file is listed.
+        const list = ins.map(String);
+        if (list.includes(`${RULES_DIR}/*.md`))
+            offenders.push(`instructions load ${RULES_DIR}/*.md, which loads the path-scoped rules in every session`);
+        for (const s of scoped)
+            if (list.includes(s.file))
+                offenders.push(`instructions list the path-scoped ${s.file}, which then loads in every session`);
+        for (const f of always)
+            if (!list.includes(f))
+                offenders.push(`instructions do not load ${f}`);
+        if (!fs.existsSync(path.join(r.root, '.opencode', 'plugins', 'rulesmith-rules.js')))
+            offenders.push('.opencode/plugins/rulesmith-rules.js is missing: the path-scoped rules never load in OpenCode (run rulesmith sync)');
+        return { id, status: offenders.length ? 'fail' : 'pass', detail: offenders.length ? 'wiring is broken' : `instructions list ${always.length} rule file(s); ${scoped.length} path-scoped rule(s) load through the rules plugin`, offenders: offenders.length ? [...offenders, 'run rulesmith wire'] : [] };
+    }
     let covered = false;
     for (const p of ins.map(String)) {
         if (p.includes('*')) {
@@ -178,6 +207,7 @@ function index(r) {
         offenders.push(`no rule file in ${RULES_DIR}/`);
     if (!r.entryPath)
         offenders.push(`${ENTRY_FILE} is missing`);
+    offenders.push(...scopeProblems(partition(r.ruleFiles).scoped, r.files));
     return { id, status: offenders.length ? 'fail' : 'pass', detail: offenders.length ? 'the index and the rule files disagree' : `${listed.size} rule file(s) indexed`, offenders };
 }
 function placeholders(r) {
@@ -342,16 +372,19 @@ function budget(r) {
     const entryLines = r.entryText.split('\n').length;
     if (entryLines > entryMax)
         offenders.push(`${ENTRY_FILE} has ${entryLines} lines outside the managed block, ceiling ${entryMax}`);
-    let total = 0;
+    let total = 0, always = 0;
+    const scoped = new Set(partition(r.ruleFiles).scoped.map((x) => x.file));
     for (const [f, t] of r.ruleFiles) {
         const n = t.split('\n').length;
         total += n;
+        if (!scoped.has(f))
+            always += n;
         if (n > fileMax)
             offenders.push(`${f} has ${n} lines, ceiling ${fileMax}: trim tutorial prose, or split the file by responsibility`);
     }
     return {
         id: 'budget', status: offenders.length ? 'fail' : 'pass',
-        detail: offenders.length ? 'a file is over its ceiling' : `entry ${entryLines} lines; ${r.ruleFiles.size} rule file(s), ${total} lines in total, all loaded every session (ceiling ${fileMax} per file; the total is reported, not a gate)`,
+        detail: offenders.length ? 'a file is over its ceiling' : `entry ${entryLines} lines; ${r.ruleFiles.size} rule file(s), ${total} lines in total, ${scoped.size ? `${always} loaded every session and ${total - always} in ${scoped.size} path-scoped file(s)` : 'all loaded every session'} (ceiling ${fileMax} per file; the total is reported, not a gate)`,
         offenders,
     };
 }
@@ -475,7 +508,7 @@ function overlayProblems(r, dir, english) {
     const out = [];
     const manifest = r.manifestText.toLowerCase();
     const minWords = Number(r.facts['rules.omission-reason-min-words'] ?? 3);
-    const lines = [...r.report.matchAll(/^\s*[-*]?\s*(no overlay|overlay):\s*`?([\w-]+?)(?:\.md)?`?\s*[—–-]+\s*(.+)$/gmi)].map((m) => ({ none: /^no/i.test(m[1]), name: m[2].toLowerCase(), reason: m[3].trim() }));
+    const lines = [...r.report.matchAll(/^\s*[-*]?\s*(no overlay|overlay):\s*`?([\w-]+)(?:\.md)?`?\s*(?:[—–]+|\s-+)\s*(.+)$/gmi)].map((m) => ({ none: /^no/i.test(m[1]), name: m[2].toLowerCase(), reason: m[3].trim() }));
     const heads = new Set([...r.ruleFiles.values()].flatMap((t) => t.replace(/<!--[\s\S]*?-->/g, '').split('\n').filter((l) => /^#{2,5}\s/.test(l)).map(headingKey)));
     const signals = new Map();
     for (const [key, spec] of Object.entries(r.facts)) {

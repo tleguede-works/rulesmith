@@ -108,7 +108,7 @@ export function runSetup(ctx, args) {
     return {
         title: 'rulesmith setup', steps: targets.map(({ tool: t, dir }) => `${t}: ${dir}`),
         result: `the rulesmith skill (${files.size} files) is installed for ${targets.map((t) => t.tool).join(' and ')}`,
-        next: 'open the tool in a project and ask it to set up rulesmith',
+        next: 'in a project, run rulesmith init, then open the tool there and type /rulesmith: the skill guides you through the rest',
         data: { tool, locations: targets.map((t) => t.dir), files: files.size }, exit: EXIT.OK,
     };
 }
