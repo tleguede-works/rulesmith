@@ -9,8 +9,8 @@ plus a read-only reviewer that has to cite the rule it applies. It works with Cl
 OpenCode.
 
 ```sh
-npm i -g https://github.com/tleguede-works/rulesmith/archive/refs/tags/v0.3.0.tar.gz   # no token, see Install
-rulesmith init                        # then ask your agent to run the rulesmith skill
+npm i -g https://github.com/tleguede-works/rulesmith/archive/refs/tags/v0.4.0.tar.gz   # no token, see Install
+rulesmith init                        # then type /rulesmith in your agent: it guides you
 ```
 
 ## Why it exists
@@ -218,7 +218,7 @@ The approval signature (above) is what the owner vouches for.
 **Terminal / CI, no token (the release archive)**
 
 ```
-npm i -g https://github.com/tleguede-works/rulesmith/archive/refs/tags/v0.3.0.tar.gz
+npm i -g https://github.com/tleguede-works/rulesmith/archive/refs/tags/v0.4.0.tar.gz
 rulesmith setup           # done by the global install; run it again after an upgrade
 ```
 

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased (scoped rules)
+## 0.4.0
 
 - **A guided session for someone who does not know Rulesmith.** Typing `/rulesmith`, or loading the skill with no
   instruction, now takes the owner along:
