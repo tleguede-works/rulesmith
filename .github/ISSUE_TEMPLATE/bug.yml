@@ -1,0 +1,15 @@
+name: Bug report
+description: The CLI, a hook or the guard misbehaves
+body:
+  - type: input
+    attributes: { label: Version, description: Rulesmith version and tool (Claude Code or OpenCode) }
+    validations: { required: true }
+  - type: input
+    attributes: { label: System, description: Operating system and Node version }
+    validations: { required: true }
+  - type: textarea
+    attributes: { label: Steps to reproduce }
+    validations: { required: true }
+  - type: textarea
+    attributes: { label: Expected and actual result, description: Remove secrets from the output }
+    validations: { required: true }

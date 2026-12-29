@@ -4,12 +4,12 @@
   "version": "0.4.0",
   "description": "Project rule sets for coding agents: generate them, audit them, and block a commit until the change respects them.",
   "author": {
-    "name": "Thibaut Leguede",
+    "name": "LEGUEDE Komlagan Thibaut Legrand",
     "url": "https://github.com/tleguede-works"
   },
   "homepage": "https://github.com/tleguede-works/rulesmith",
   "repository": "https://github.com/tleguede-works/rulesmith",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "keywords": [
     "rules",
     "agents",

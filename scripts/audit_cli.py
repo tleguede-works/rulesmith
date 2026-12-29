@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# From the cli-design skill (adapts clig.dev). CC BY-SA 4.0, not Apache-2.0: see CREDITS.md.
 """Audit a command-line program against the mechanically checkable clig.dev rules.
 
 Only harmless invocations are made: --help, -h, --version, an unknown flag, and

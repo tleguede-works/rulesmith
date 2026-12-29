@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **The licence is now Apache 2.0**, with a `NOTICE` file. Releases up to 0.4.0 stay under MIT. What Rulesmith writes into
+  your project belongs to your project (`GENERATED-OUTPUT.md`).
+- `CREDITS.md`, `CONTRIBUTING.md`, a code of conduct, a security policy and issue and pull request templates.
+- The README is shorter; the reference moved to `docs/`.
+
 ## 0.4.0
 
 - **A guided session for someone who does not know Rulesmith.** Typing `/rulesmith`, or loading the skill with no

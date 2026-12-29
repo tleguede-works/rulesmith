@@ -1,0 +1,11 @@
+name: Missing stack or domain
+description: Rulesmith has no rules for something your project uses
+body:
+  - type: input
+    attributes: { label: Stack or domain }
+    validations: { required: true }
+  - type: textarea
+    attributes: { label: How a project is recognised, description: Manifest, dependency or file }
+    validations: { required: true }
+  - type: textarea
+    attributes: { label: Rules that matter and their sources }

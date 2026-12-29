@@ -2,7 +2,7 @@
   "name": "rulesmith",
   "description": "Rulesmith: project rule sets enforced at commit time.",
   "owner": {
-    "name": "Thibaut Leguede"
+    "name": "LEGUEDE Komlagan Thibaut Legrand"
   },
   "plugins": [
     {
