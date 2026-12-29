@@ -164,7 +164,7 @@ What this file owns is the **discipline** every such list must follow:
   with no enforcement column is a preference, and will be treated as one.
 - **A ban is a decision, and a closed one.** Deviating is
   `AGENTS.md` §Escalation Rules, not a per-file judgement call. If the project
-  genuinely needs to deviate, that is a the decision record entry and the ban is
+  genuinely needs to deviate, that is a decision record entry and the ban is
   amended there.
 - **A ban that is not enforced is not a ban.** If nothing checks it, it is
   documentation — and documentation in a rules file is the thing this whole

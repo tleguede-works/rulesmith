@@ -185,7 +185,7 @@ three weeks later.
 ## When Blocked
 
 - A fix requires an architecture change: **stop and ask**. A vulnerability that
-  requires restructuring is a the decision record entry, not a clever workaround.
+  requires restructuring is a decision record entry, not a clever workaround.
 - A scan is red and the finding is unreachable: **prove it**, in a sentence
   naming the path. Then use the disposition table above — do not pass the gate
   by asserting it.

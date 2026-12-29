@@ -1,6 +1,6 @@
 ---
 name: rulesmith
-description: Produces the rule set a coding agent follows in a project - the entry file AGENTS.md plus scoped rule files in .rulesmith/rules, filled from a template library selected by the detected stack, on any stack. Load it when rulesmith status names the rules step, or when the owner asks for project rules, coding standards for agents, or an audit of existing instruction files.
+description: Produces the rule set a coding agent follows in a project - the entry file AGENTS.md plus scoped rule files in .rulesmith/rules, filled from a template library selected by the detected stack, on any stack. Load it when rulesmith status names the rules step; when the owner types /rulesmith or just "rulesmith", asks to be guided, or asks for project rules, coding standards for agents, or an audit of existing instruction files; or when they ask to clean up existing code against the approved rules.
 ---
 
 # rulesmith
@@ -32,12 +32,27 @@ Rule files are written in the project language (`language` in `.rulesmith/config
 
 ## Procedure
 
+**Guided session.** When an owner is in the session, take them along. This holds whenever
+the skill loads with no instruction, or with plain words instead of a command. The owner
+may not know Rulesmith at all. Follow [guided session](references/guided-session.md):
+
+1. Before any other command, say where the project stands from `rulesmith status --json` → `data.journey`.
+2. Settle the goal once: rules for new code only, or rules plus a plan for the old code.
+3. Explain each command the owner has to run in their own terminal.
+4. Ask questions through the tool's question tool.
+5. Close with what the next commit goes through.
+
+The same file holds the **clean-up** of existing code once the rules are approved. A run
+nobody watches follows the steps below as written.
+
 **Finding the CLI.** Use `rulesmith` when it is on PATH. Otherwise read
 `.rulesmith/local/cli` at the project root: it holds the absolute path of the CLI that
 `init` and `sync` ran from, and every command below runs as `node "<that path>" <command>`.
 If neither exists, stop and ask the owner to install it (`npm i -g @tleguede-works/rulesmith`,
 which also runs `rulesmith setup`). Never search the npm install directory for the CLI or
-the kit: this skill's own folder holds the templates and references.
+the kit: this skill's own folder holds the templates and references. Read nothing outside the
+project and this skill's folder: the CLI's source, other folders on the machine and other
+projects are not inputs. What a check expects is in its output (`--json`, `rulesmith help <command>`).
 Run `rulesmith status --json` first and follow `next`. An owner step (`init --confirm`,
 a question, the approval) runs in parallel with the drafting: never stop the procedure to
 wait for it. The rule set is not done until every file under `.rulesmith/rules/` exists.
@@ -58,7 +73,7 @@ each gap with `rulesmith ask --domain <d> --text "<question>" --options "<a>|<b>
 run `rulesmith questions`, and put the round to the owner word for word. Record each reply
 with `rulesmith answer <Qn> --answer "<reply>" --by "<owner name>"`: the CLI marks it as relayed by
 you and `approve` shows it to the owner, so record the reply word for word, never your reading
-of it. With `answers: human` in the config, the owner types the answer in a terminal. Keep drafting the
+of it. Never answer for the owner: a question nobody replied to stays open. With `answers: human` in the config, the owner types the answer in a terminal. Keep drafting the
 domains the questions do not touch.
 
 ### Step 2 — Verify against real sources
@@ -195,6 +210,7 @@ you have not checked.
 | Which templates a stack selects | [stack detection](references/stack-detection.md) |
 | Scan and mode (Step 0b) | [baseline scan](references/baseline-scan.md) |
 | Quality gates, SonarQube dimensions, indicators | [sonar mapping](references/sonar-mapping.md) |
+| Taking the owner along; the three situations; the clean-up of existing code | [guided session](references/guided-session.md) |
 | Existing code or rules (Step 3) | [existing project protocol](references/existing-project-protocol.md) |
 | Source ladder (R4, Step 2) | [documentation sources](references/documentation-sources.md) |
 | Monorepo | [monorepo strategy](references/monorepo-strategy.md) |

@@ -16,6 +16,8 @@ export const AGENT_PATH = (tool: 'opencode' | 'claude-code'): string =>
   tool === 'opencode' ? '.opencode/agents/rules-reviewer.md' : '.claude/agents/rules-reviewer.md';
 export const COMMAND_PATH = (tool: 'opencode' | 'claude-code'): string =>
   tool === 'opencode' ? '.opencode/commands/rules-review.md' : '.claude/commands/rules-review.md';
+/** OpenCode's `/rulesmith`: the guided entry for someone who does not know the tool. Claude Code has it from the skill itself. */
+export const GUIDE_COMMAND_PATH = '.opencode/commands/rulesmith.md';
 export const PLUGIN_PATH = '.opencode/plugins/rulesmith-guard.js';
 /** The OpenCode plugin that loads a path-scoped rule when the agent works on one of its files. */
 export const RULES_PLUGIN_PATH = '.opencode/plugins/rulesmith-rules.js';
@@ -56,6 +58,21 @@ export function commandFile(tool: 'opencode' | 'claude-code' = 'claude-code'): s
   ].join('\n');
 }
 
+/** `/rulesmith` in OpenCode: load the skill and run its guided session, with the owner's words if they gave any. */
+export function guideCommandFile(): string {
+  return [
+    '---',
+    'description: Rulesmith, guided - set up, finish or clean up the project rules, one step at a time.',
+    '---',
+    '',
+    'Load the `rulesmith` skill and run its guided session (the skill\'s "Guided session" section): the owner may not',
+    'know Rulesmith, so the session says where the project stands, what comes next and who acts, before acting.',
+    '',
+    'What the owner asked, if anything: $ARGUMENTS',
+    '',
+  ].join('\n');
+}
+
 export interface SyncFile { path: string; content: string }
 
 /** The files a project needs for one tool. `cliPath` is the absolute entry the hook runs. */
@@ -65,6 +82,7 @@ export function filesFor(tool: 'opencode' | 'claude-code', kitRoot: string, cliP
   if (tool === 'opencode') {
     out.push({ path: AGENT_PATH('opencode'), content: convertAgent(agent) });
     out.push({ path: COMMAND_PATH('opencode'), content: commandFile('opencode') });
+    out.push({ path: GUIDE_COMMAND_PATH, content: guideCommandFile() });
     const plugin = readText(path.join(kitRoot, 'src', 'adapters', 'opencode', 'guard-plugin.js'));
     out.push({ path: PLUGIN_PATH, content: injectFacts(plugin, facts).result });
     out.push({ path: RULES_PLUGIN_PATH, content: readText(path.join(kitRoot, 'src', 'adapters', 'opencode', 'rules-plugin.js')) });

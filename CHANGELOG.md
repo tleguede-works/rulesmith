@@ -2,6 +2,38 @@
 
 ## Unreleased (scoped rules)
 
+- **A guided session for someone who does not know Rulesmith.** Typing `/rulesmith`, or loading the skill with no
+  instruction, now takes the owner along:
+  - it says where the project stands;
+  - on an existing project it settles the goal once: rules for new code only, or rules plus a plan for the old code;
+  - it explains each command only the owner may run, and asks its questions through the tool's question prompt;
+  - it closes with what the next commit goes through (`references/guided-session.md`).
+
+  OpenCode gets a `/rulesmith` command (`.opencode/commands/rulesmith.md`). In Claude Code, `/rulesmith` is the skill
+  itself, and the plugin command starts the guided session when it gets no argument.
+- **The owner's path in `rulesmith status`.**
+  - "Your path" gives the situation (new or existing project), each step with who acts, and the step that comes next.
+  - `--json` gives the same as `data.journey`.
+  - Once the rules are approved, `journey.cleanup` lists the existing debt: red gates, indicators past their limit or
+    never measured, and open `MIGRATION.md` rows. `next` then points at the clean-up.
+- **The clean-up of existing code**, in the guided session:
+  - an inventory, then a staged plan in `MIGRATION.md`;
+  - one item per commit through the gate;
+  - the owner's `baseline --update` locks each gain.
+- `rulesmith init` ends with a next step a person can follow: confirm the commands, then type `/rulesmith` in the
+  agent.
+- `rulesmith ask` refuses a question the owner could not answer cleanly:
+  - options that are not separated with `|`, so fewer than two choices;
+  - a recommendation that is not one of the options.
+  Before, `--answer recommended` was then refused, and the only answer accepted was the whole list.
+- The skill never answers a question for the owner: a question nobody replied to stays open. On a new project it
+  writes no rule for a stack nobody chose. It reads nothing outside the project and its own folder. It writes the
+  questions in the owner's language, and records the replies the owner gives in the conversation.
+- Fix: `coding-standards.md` and `dependency-security.md` said "a the decision record entry", and every project copied
+  the typo.
+- Fix: when `git ls-files` did not run, the project map saw no file, and the baseline took an existing project for an
+  empty one (`has_source: false`, greenfield). It now stops with `E-PREREQ-GIT`.
+
 - **Path-scoped rule files.** A rule file whose front matter has `paths:` loads when the agent works on a file its globs
   match, instead of in every session. `rulesmith sync` and `wire` carry the scope to each tool from the one source in
   `.rulesmith/rules/`: Claude Code gets `.claude/rules/rulesmith-<name>.md` with the same `paths:` and no `@` import;

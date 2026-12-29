@@ -7,6 +7,7 @@ import type { Commands } from './config.ts';
 import { sha256 } from './fsx.ts';
 import { parseYaml } from './yaml.ts';
 import { headCommit } from './git.ts';
+import { RulesmithError, EXIT } from './output.ts';
 
 export interface ModuleInfo { name: string; path: string; stack: string; package_manager: string | null; manifests: string[]; commands: Commands }
 export interface ProjectMap {
@@ -24,6 +25,8 @@ const SOURCE_EXT = new Set(['ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs', 'py', 'go', 
 /** Files Git knows or would add (respects .gitignore, so node_modules and build output stay out). */
 export function projectFiles(root: string): string[] {
   const r = spawnSync('git', ['ls-files', '--cached', '--others', '--exclude-standard'], { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  // An empty list from a Git that did not run would read as a project with no source, and the scan would pick the wrong mode.
+  if (r.error || r.status !== 0) throw new RulesmithError('E-PREREQ-GIT', `git ls-files did not run: ${r.error?.message ?? ((r.stderr || '').trim() || `exit ${r.status}`)}`, 'install Git and put it on PATH, then run the command again', EXIT.MISSING_PREREQ);
   // Rulesmith's own folders and the tool files it generates are not the project's source.
   return r.stdout.split('\n').map((l) => l.trim()).filter((l) => l && !/^\.(rulesmith|opencode|claude)\//.test(l)).sort();
 }

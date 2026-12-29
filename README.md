@@ -265,10 +265,36 @@ V1 permission keys, which OpenCode 2 still translates.
 
 ## Quickstart
 
+You do not need to know the commands. Run two of them in your terminal, then let the agent
+guide you:
+
 ```
 rulesmith init            # detect the stack and the commands, write the tool files
-rulesmith init --confirm  # owner, in a terminal: confirm the commands, install the hooks
-# then ask the agent to run the rulesmith skill
+rulesmith init --confirm  # check the commands every commit will run, install the hooks
+```
+
+Open OpenCode or Claude Code in the project and type `/rulesmith`, or just ask for help with
+the project rules. The skill starts a guided session:
+
+1. It says where the project stands (`rulesmith status` prints it as **Your path**): a new
+   project or an existing one, which steps are done, which are yours.
+2. On an existing project it asks one question first:
+   - rules for new code only, where the existing code stays as it is and nothing new may
+     make it worse;
+   - or rules plus a staged plan for the old code.
+3. It asks the questions the code cannot answer, through the tool's own question prompt, and
+   explains each command that only you can run.
+4. It writes and audits the rules, then tells you what the next commit will go through.
+
+Once the rules are approved, `/rulesmith` also runs the **clean-up** of an existing project:
+- red gates, indicators past their limit and the open rows of `MIGRATION.md`, listed by
+  `rulesmith status --json` under `journey.cleanup`;
+- fixed one item per commit, each through the gate;
+- after each item, you run `rulesmith baseline --update` so the gain cannot slide back.
+
+The commands behind it, for reference:
+
+```
 rulesmith audit           # 15 checks, a failure is a defect to fix
 rulesmith status          # domains, questions, approval standing
 rulesmith approve --by "<your name>"   # owner only, in a terminal
