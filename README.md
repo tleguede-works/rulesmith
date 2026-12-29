@@ -9,7 +9,7 @@ plus a read-only reviewer that has to cite the rule it applies. It works with Cl
 OpenCode.
 
 ```sh
-npm i -g https://github.com/tleguede-works/rulesmith/archive/refs/tags/v0.4.0.tar.gz   # no token, see Install
+npm i -g https://github.com/tleguede-works/rulesmith/archive/refs/tags/v0.5.0.tar.gz   # no token, see Install
 rulesmith init                        # then type /rulesmith in your agent: it guides you
 ```
 
@@ -76,7 +76,7 @@ A blocked gate says how to fix the cause. CI matters because it catches a skippe
 **Terminal and CI (Node 22.6 or later, no token)**
 
 ```
-npm i -g https://github.com/tleguede-works/rulesmith/archive/refs/tags/v0.4.0.tar.gz
+npm i -g https://github.com/tleguede-works/rulesmith/archive/refs/tags/v0.5.0.tar.gz
 ```
 
 For OpenCode, GitHub Packages, upgrades and what the install writes on your machine, see

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0
 
 - **The licence is now Apache 2.0**, with a `NOTICE` file. Releases up to 0.4.0 stay under MIT. What Rulesmith writes into
   your project belongs to your project (`GENERATED-OUTPUT.md`).
@@ -62,7 +62,7 @@
 - `sync` and `doctor` warn when an older personal rulesmith skill (`~/.claude/skills/rulesmith`) would be loaded by
   Claude Code in place of the project's current copy: run `rulesmith setup`.
 
-## Unreleased
+## 0.5.0
 
 - **Measured quality gates, the SonarQube dimensions before the pipeline.** An indicator in `config.yaml` gains `dimension`,
   `threshold`, `scope: project | new-code`, `measure: pattern | exit | lcov` and `report`. `rulesmith quality` runs them and

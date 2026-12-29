@@ -12,7 +12,7 @@ Every way to install Rulesmith, and what `rulesmith setup` writes.
 **Terminal / CI, no token (the release archive)**
 
 ```
-npm i -g https://github.com/tleguede-works/rulesmith/archive/refs/tags/v0.4.0.tar.gz
+npm i -g https://github.com/tleguede-works/rulesmith/archive/refs/tags/v0.5.0.tar.gz
 rulesmith setup           # done by the global install; run it again after an upgrade
 ```
 
