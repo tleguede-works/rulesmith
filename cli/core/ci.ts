@@ -12,7 +12,7 @@ export function workflowContent(version: string): string {
   return [
     '# Written by `rulesmith sync`. It re-runs the audit and the gates over every commit of the pull request, and refuses a commit',
     '# whose hooks did not run (--no-verify, a clone without hooks). Add `--signers .github/allowed_signers` to bind the approval to the',
-    '# owner (README, "A signed approval").',
+    '# owner (docs/ci-and-approval.md, "A signed approval").',
     'name: rulesmith',
     '',
     'on:',

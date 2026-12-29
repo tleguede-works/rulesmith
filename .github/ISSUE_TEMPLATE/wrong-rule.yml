@@ -1,0 +1,12 @@
+name: Wrong rule
+description: A rule is wrong or outdated
+body:
+  - type: input
+    attributes: { label: Template and section, placeholder: "templates/tech/go.md, §Errors" }
+    validations: { required: true }
+  - type: textarea
+    attributes: { label: What is wrong }
+    validations: { required: true }
+  - type: input
+    attributes: { label: Source that says otherwise, description: Official documentation or standard }
+    validations: { required: true }

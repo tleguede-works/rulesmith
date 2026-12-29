@@ -3,7 +3,8 @@
   "version": "0.4.0",
   "description": "Project rule sets for coding agents: generate them, audit them, and gate a commit on them.",
   "type": "module",
-  "license": "MIT",
+  "license": "Apache-2.0",
+  "author": "LEGUEDE Komlagan Thibaut Legrand (https://github.com/tleguede-works)",
   "engines": {
     "node": ">=22.6"
   },
@@ -20,6 +21,9 @@
     ".claude-plugin",
     "README.md",
     "LICENSE",
+    "NOTICE",
+    "GENERATED-OUTPUT.md",
+    "CREDITS.md",
     "scripts/postinstall.mjs"
   ],
   "scripts": {
